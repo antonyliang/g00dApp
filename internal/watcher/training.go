@@ -6,10 +6,10 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	goruntime "runtime"
+
 	"slices"
 	"strings"
-	"sync"
+
 	"time"
 
 	"g00dApp/internal/models"
@@ -69,7 +69,7 @@ func (w *Watcher) GetTrainingStats() (models.TrainingStats, error) {
 	}
 	cached := w.loadTrainingRunsLocked(dir)
 	fresh, stale := partitionTrainingRuns(files, cached)
-	parsed := parseTrainingRuns(dir, stale)
+	parsed := w.parseTrainingRuns(dir, stale)
 	runs := maps.Clone(fresh)
 	maps.Copy(runs, parsed)
 
@@ -150,48 +150,28 @@ func partitionTrainingRuns(files []statsFile, cached map[string]trainingRun) (fr
 	return fresh, stale
 }
 
-// parseTrainingRuns parses files on a bounded worker pool. Files that fail to
-// parse are absent from the result, so the next call retries them.
-func parseTrainingRuns(dir string, files []statsFile) map[string]trainingRun {
-	results := make([]*trainingRun, len(files))
-	jobs := make(chan int)
-	var wg sync.WaitGroup
-	for range min(goruntime.NumCPU(), maxScanWorkers, len(files)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := range jobs {
-				if run, err := parseTrainingRun(dir, files[i]); err == nil {
-					results[i] = &run
-				}
-			}
-		}()
+// Reuse the same augmented plays as Trainer. Keep training.json as a compact
+// index so a warm Statistics view needs no full history reads.
+func (w *Watcher) parseTrainingRuns(dir string, files []statsFile) map[string]trainingRun {
+	groups := make(map[string][]historyRequest)
+	for _, f := range files {
+		info, err := parser.ParseFilename(f.name)
+		if err != nil {
+			continue
+		}
+		file := historyFile(filepath.Clean(dir), info.ScenarioName)
+		groups[file] = append(groups[file], historyRequest{filepath.Join(dir, f.name), f.modTime})
 	}
-	for i := range files {
-		jobs <- i
-	}
-	close(jobs)
-	wg.Wait()
-
 	runs := make(map[string]trainingRun, len(files))
-	for i, run := range results {
-		if run != nil {
-			runs[files[i].name] = *run
+	for file, requests := range groups {
+		entries := w.historyEntries(file, requests, forTotals)
+		for _, e := range entries {
+			if e.Training != nil {
+				runs[e.FileName] = *e.Training
+			}
 		}
 	}
 	return runs
-}
-
-func parseTrainingRun(dir string, file statsFile) (trainingRun, error) {
-	info, err := parser.ParseFilename(file.name)
-	if err != nil {
-		return trainingRun{}, err
-	}
-	events, stats, err := parser.ParseStatsFile(filepath.Join(dir, file.name))
-	if err != nil {
-		return trainingRun{}, err
-	}
-	return summarizeRun(info, file.modTime, stats, events), nil
 }
 
 // summarizeRun projects a parsed stats file onto its training summary. Pure.

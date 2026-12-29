@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"g00dApp/internal/models"
+	"g00dApp/internal/parser"
 )
 
 // errSchemaMismatch signals that a decoded cache uses a different schema version
@@ -34,6 +35,8 @@ type playCacheEntry struct {
 	FileName string         `json:"fileName"`
 	Stats    map[string]any `json:"stats"`
 	ModTime  int64          `json:"modTime"`
+	// Older v2 entries lack event-derived timing. Never infer it from Duration.
+	Training *trainingRun `json:"training,omitempty"`
 }
 
 // playCacheFile is the serialized shape of plays.json.
@@ -44,7 +47,13 @@ type playCacheFile struct {
 
 // recordToEntry projects a parsed record onto its trimmed cache summary. Pure.
 func recordToEntry(rec models.ScenarioRecord, modNanos int64) playCacheEntry {
+	var training *trainingRun
+	if info, err := parser.ParseFilename(rec.FileName); err == nil {
+		run := summarizeRun(info, modNanos, rec.Stats, rec.Events)
+		training = &run
+	}
 	return playCacheEntry{
+		Training: training,
 		FilePath: rec.FilePath,
 		FileName: rec.FileName,
 		Stats:    rec.Stats,

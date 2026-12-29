@@ -24,6 +24,7 @@ func statsTestdataDir(t *testing.T) string {
 
 func newTestWatcher(t *testing.T, path string) *Watcher {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
 	return New(context.Background(), effects.Discard(), models.WatcherConfig{Path: path}, cache.NewService())
 }
 
@@ -116,20 +117,6 @@ func TestGetScenarioHistory_ParseCacheReused(t *testing.T) {
 		if !reflect.DeepEqual(first[i].Stats, second[i].Stats) {
 			t.Fatalf("record %d stats differ between calls", i)
 		}
-	}
-
-	// Cache should be populated for the matched files, holding augmented stats.
-	w.parseCacheMu.Lock()
-	n := len(w.parseCache)
-	for path, c := range w.parseCache {
-		if _, ok := c.stats["Accuracy"]; !ok {
-			w.parseCacheMu.Unlock()
-			t.Fatalf("cached stats for %s missing derived field (not augmented)", path)
-		}
-	}
-	w.parseCacheMu.Unlock()
-	if n != len(first) {
-		t.Fatalf("parseCache size = %d, want %d", n, len(first))
 	}
 
 	// Mutating a returned record's stats must not corrupt the cache (the returned

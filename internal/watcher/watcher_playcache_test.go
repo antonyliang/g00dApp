@@ -172,7 +172,7 @@ func TestPlayCacheHit_FreshVsStale(t *testing.T) {
 	w.playCacheLoaded = true
 	w.playCacheMu.Unlock()
 
-	rec, ok := w.playCacheHit(path, 555)
+	rec, ok := w.cachedPlay(path, 555)
 	if !ok {
 		t.Fatal("expected a cache hit for matching modtime")
 	}
@@ -182,23 +182,13 @@ func TestPlayCacheHit_FreshVsStale(t *testing.T) {
 	if score, _ := rec.Stats["Score"].(float64); score != 321.0 {
 		t.Fatalf("reconstructed Score = %v, want 321", rec.Stats["Score"])
 	}
-	if len(rec.Events) != 0 {
-		t.Fatal("reconstructed record should carry no events")
-	}
-
-	// Mutating the returned stats must not corrupt the cache (it is a clone).
-	rec.Stats["Score"] = -1.0
-	if again, _ := w.playCacheHit(path, 555); again.Stats["Score"].(float64) != 321.0 {
-		t.Fatal("caller mutation leaked into the cache")
-	}
-
-	if _, ok := w.playCacheHit(path, 999); ok {
+	if _, ok := w.cachedPlay(path, 999); ok {
 		t.Fatal("stale modtime should be a miss")
 	}
-	if _, ok := w.playCacheHit(path, 0); ok {
+	if _, ok := w.cachedPlay(path, 0); ok {
 		t.Fatal("zero modtime should be a miss")
 	}
-	if _, ok := w.playCacheHit("/nope", 555); ok {
+	if _, ok := w.cachedPlay("/nope", 555); ok {
 		t.Fatal("unknown path should be a miss")
 	}
 }

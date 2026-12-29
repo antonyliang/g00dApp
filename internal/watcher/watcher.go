@@ -3,6 +3,7 @@ package watcher
 import (
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -47,10 +48,8 @@ type Watcher struct {
 	warnf  func(string, ...any)
 	errorf func(string, ...any)
 
-	// parseCache caches parsed stats files keyed by full path, used by
-	// GetScenarioHistory to avoid re-parsing unchanged files across calls.
-	parseCache   map[string]cachedParse
-	parseCacheMu sync.Mutex
+	historyMu sync.Mutex
+	histories map[string]map[string]playCacheEntry
 
 	// playCache is the on-disk summary cache (plays.json). It lets warm starts
 	// skip re-parsing files whose modtime is unchanged. cacheSvc handles the
@@ -67,32 +66,23 @@ type Watcher struct {
 	onScenarioParsed func(models.ScenarioRecord)
 }
 
-// cachedParse holds a parsed file's already-augmented stats along with the
-// file's modification time so we can detect when re-parsing is needed. We do not
-// retain the per-kill event table: it is only an input to augmentStats and can
-// be large, so caching it would multiply the memory a long history needs.
-type cachedParse struct {
-	modTime time.Time
-	stats   map[string]any
-}
-
 // New returns a new Watcher with the given config. cacheSvc may be nil, in which
 // case the on-disk play cache is disabled and every start parses from raw files.
 func New(ctx context.Context, fx effects.Effects, cfg models.WatcherConfig, cacheSvc *cache.Service) *Watcher {
 	w := &Watcher{
-		ctx:        ctx,
-		cfg:        cfg,
-		seen:       make(map[string]struct{}),
-		parseCache: make(map[string]cachedParse),
-		playCache:  make(map[string]playCacheEntry),
-		parseFile:  parseFile,
-		cacheSvc:   cacheSvc,
-		emit:       fx.Emit,
-		warnf:      fx.Warnf,
-		errorf:     fx.Errorf,
+		ctx:       ctx,
+		cfg:       cfg,
+		seen:      make(map[string]struct{}),
+		playCache: make(map[string]playCacheEntry),
+		parseFile: parseFile,
+		cacheSvc:  cacheSvc,
+		emit:      fx.Emit,
+		warnf:     fx.Warnf,
+		errorf:    fx.Errorf,
 	}
 	if cacheSvc != nil {
 		cacheSvc.RegisterOnClear(w.forgetTraining)
+		cacheSvc.RegisterOnClear(w.forgetPlays)
 	}
 	return w
 }
@@ -184,12 +174,16 @@ func (w *Watcher) Clear() {
 	w.seen = make(map[string]struct{})
 	w.recent = nil
 	w.mu.Unlock()
-	w.parseCacheMu.Lock()
-	w.parseCache = make(map[string]cachedParse)
-	w.parseCacheMu.Unlock()
+	w.forgetPlays()
+}
+
+func (w *Watcher) forgetPlays() {
+	w.historyMu.Lock()
+	defer w.historyMu.Unlock()
 	w.playCacheMu.Lock()
 	w.playCache = make(map[string]playCacheEntry)
 	w.playCacheLoaded = false
+	w.histories = nil
 	w.playCacheMu.Unlock()
 }
 
@@ -460,14 +454,30 @@ func (w *Watcher) scanBatchContext(ctx context.Context, paths []string) {
 	recs := make([]*models.ScenarioRecord, n)
 	modTimes := make([]int64, n)
 	var jobs []parseJob
+	hits := make(map[int]playCacheEntry)
+	archives := make(map[string]map[string]playCacheEntry)
 
 	// Partition into cache hits (reconstruct, no parse) and misses (parse pool).
 	for i, path := range paths {
 		if fi, err := os.Stat(path); err == nil {
 			modTimes[i] = fi.ModTime().UnixNano()
 		}
-		if rec, ok := w.playCacheHit(path, modTimes[i]); ok {
-			recs[i] = &rec
+		e, ok := w.cachedPlay(path, modTimes[i])
+		if !ok && w.cacheSvc != nil {
+			if info, err := parser.ParseFilename(filepath.Base(path)); err == nil {
+				file := historyFile(filepath.Dir(path), info.ScenarioName)
+				if archives[file] == nil {
+					w.historyMu.Lock()
+					archives[file] = maps.Clone(w.loadHistory(file))
+					w.historyMu.Unlock()
+				}
+				e, ok = archives[file][path]
+				ok = ok && e.Stats != nil && entryFresh(e, modTimes[i])
+			}
+		}
+		if ok {
+			hits[i] = e
+			recs[i] = &models.ScenarioRecord{FilePath: path, FileName: e.FileName, Stats: cloneStats(e.Stats)}
 			continue
 		}
 		jobs = append(jobs, parseJob{idx: i, path: path})
@@ -484,11 +494,15 @@ func (w *Watcher) scanBatchContext(ctx context.Context, paths []string) {
 			continue // parse failed or file vanished; it will be retried next scan
 		}
 		if w.applyParsedContext(ctx, *rec) {
-			entries = append(entries, recordToEntry(*rec, modTimes[i]))
+			if e, ok := hits[i]; ok {
+				entries = append(entries, e)
+			} else {
+				entries = append(entries, recordToEntry(*rec, modTimes[i]))
+			}
 		}
 	}
 
-	if ctx.Err() == nil {
+	if ctx.Err() == nil && (len(hits) != n || len(archives) > 0 || len(entries) != w.playCount()) {
 		w.replacePlayCache(entries)
 	}
 }
@@ -546,23 +560,17 @@ sendJobs:
 	wg.Wait()
 }
 
-// playCacheHit returns a reconstructed record when the cache holds a fresh entry
-// (matching modtime) for path.
-func (w *Watcher) playCacheHit(path string, modNanos int64) (models.ScenarioRecord, bool) {
+func (w *Watcher) playCount() int {
 	w.playCacheMu.Lock()
-	entry, ok := w.playCache[path]
-	w.playCacheMu.Unlock()
-	if !ok || !entryFresh(entry, modNanos) {
-		return models.ScenarioRecord{}, false
-	}
+	defer w.playCacheMu.Unlock()
+	return len(w.playCache)
+}
 
-	rec := models.ScenarioRecord{
-		FilePath: entry.FilePath,
-		FileName: entry.FileName,
-		Stats:    cloneStats(entry.Stats),
-		Events:   nil,
-	}
-	return rec, true
+func (w *Watcher) cachedPlay(path string, modNanos int64) (playCacheEntry, bool) {
+	w.playCacheMu.Lock()
+	defer w.playCacheMu.Unlock()
+	e, ok := w.playCache[path]
+	return e, ok && e.Stats != nil && entryFresh(e, modNanos)
 }
 
 // ensurePlayCacheLoaded lazily loads plays.json once. On any problem (missing,
@@ -894,45 +902,13 @@ func (w *Watcher) GetLastScores(scenarioName string, limit int) []models.Scenari
 	if limit > 0 && len(matches) > limit {
 		matches = matches[:limit]
 	}
-	scores := make([]models.ScenarioScore, 0, len(matches))
-	for _, match := range matches {
-		fi, err := os.Stat(match.path)
-		if err != nil {
-			continue
-		}
-		stats, err := w.parseCached(match.path, fi.ModTime(), match.info)
-		if err != nil {
-			continue
-		}
-		scores = append(scores, models.ScenarioScore{Score: util.ToFloat(stats["Score"]), DatePlayed: match.info.DatePlayed.Format(time.RFC3339)})
+	records := w.readHistory(matches)
+	scores := make([]models.ScenarioScore, 0, len(records))
+	for _, r := range records {
+		date, _ := r.Stats["Date Played"].(string)
+		scores = append(scores, models.ScenarioScore{Score: util.ToFloat(r.Stats["Score"]), DatePlayed: date})
 	}
 	return scores
-}
-
-// parseCached returns the augmented stats for a file, using the parse cache keyed
-// by full path and the file's modification time. On a modtime miss it parses the
-// file, runs augmentStats (discarding the events afterward — they are only an
-// input), and stores the augmented map. It always returns a shallow copy so the
-// caller (and the IPC layer) can never mutate the cached instance.
-func (w *Watcher) parseCached(fullPath string, modTime time.Time, info parser.FilenameInfo) (map[string]any, error) {
-	w.parseCacheMu.Lock()
-	if c, ok := w.parseCache[fullPath]; ok && c.modTime.Equal(modTime) {
-		out := cloneStats(c.stats)
-		w.parseCacheMu.Unlock()
-		return out, nil
-	}
-	w.parseCacheMu.Unlock()
-
-	events, stats, err := parser.ParseStatsFile(fullPath)
-	if err != nil {
-		return nil, err
-	}
-	augmentStats(info, stats, events)
-
-	w.parseCacheMu.Lock()
-	w.parseCache[fullPath] = cachedParse{modTime: modTime, stats: stats}
-	w.parseCacheMu.Unlock()
-	return cloneStats(stats), nil
 }
 
 // cloneStats returns a shallow copy of a stats map. Values are primitives
@@ -956,27 +932,7 @@ func (w *Watcher) GetScenarioHistory(scenarioName string) []models.ScenarioRecor
 		return nil
 	}
 
-	records := make([]models.ScenarioRecord, 0, len(matches))
-	for _, m := range matches {
-		fi, err := os.Stat(m.path)
-		if err != nil {
-			continue
-		}
-		stats, err := w.parseCached(m.path, fi.ModTime(), m.info)
-		if err != nil {
-			// Skip files that fail to parse (e.g., mid-write), same as GetLastScores.
-			continue
-		}
-
-		rec := models.ScenarioRecord{
-			FilePath: m.path,
-			FileName: filepath.Base(m.path),
-			Stats:    stats,
-			Events:   nil, // keep IPC payload small
-		}
-		records = append(records, rec)
-	}
-	return records
+	return w.readHistory(matches)
 }
 
 func cloneRecord(rec models.ScenarioRecord) models.ScenarioRecord {
