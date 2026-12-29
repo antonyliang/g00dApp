@@ -194,7 +194,7 @@ export function BenchmarkProgress({
                                     visibleRankIndices={visibleRankIndices}
                                     energy={standing.energy}
                                     groupIndex={firstGroup + gi}
-                                    playCount={playCountFor(playCountMap, s.name)}
+                                    playCount={playCountFor(playCountMap, s.name) || null}
                                     handleContextMenu={handleContextMenu}
                                     openHistory={openHistory}
                                     openInSessions={openInSessions}

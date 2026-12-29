@@ -6,7 +6,7 @@ import { ChevronUp, Eraser, Target } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EventsOn } from '../../../wailsjs/runtime'
 import { Dropdown } from '../../components/shared/Dropdown'
-import { InlineBenchmarkRows, type MenuRankSelection } from '../../components/trainer/InlineBenchmarkRows'
+import { InlineBenchmarkRows } from '../../components/trainer/InlineBenchmarkRows'
 import { RankScrollControls } from '../../components/trainer/RankScrollControls'
 import { PinnedRow } from '../../components/trainer/PinnedRow'
 import { ThresholdTracker } from '../../components/trainer/ThresholdTracker'
@@ -36,8 +36,13 @@ const THRESHOLD_OPTIONS = [
   { label: '85%', value: '0.85' },
 ]
 
-const INLINE_COLUMNS: BenchmarkColumnFlags = {
+const PLAYED_COLUMNS: BenchmarkColumnFlags = {
   showTargetCol: true,
+  showHistoryCol: false,
+}
+
+const MENU_COLUMNS: BenchmarkColumnFlags = {
+  showTargetCol: false,
   showHistoryCol: false,
 }
 
@@ -119,8 +124,13 @@ export function TrainerPage() {
   // Scenarios played this session; decides which benchmark rows are shown.
   const playedKeys = useMemo(() => new Set(plays.map(p => p.key)), [plays])
 
-  // The inline rows' Plays column shows all-time totals, as the Benchmarks tab
-  // does; the session count lives in each scenario's header instead.
+  // Menu ranks always show this session, independent of the goal period or resets.
+  const sessionPlayCounts = useMemo(
+    () => normalizePlayCounts((activeSession?.items ?? []).map(item => [getScenarioName(item), 1])),
+    [activeSession],
+  )
+
+  // The separate Played list retains its all-time counts.
   const rawTotalPlayCounts = useScenarioPlayCounts()
   const totalPlayCounts = useMemo(() => normalizePlayCounts(rawTotalPlayCounts), [rawTotalPlayCounts])
 
@@ -168,18 +178,18 @@ export function TrainerPage() {
 
   const rowsFor = useCallback((
     refs: readonly BenchmarkRowRef[],
-    selection?: MenuRankSelection,
+    activeKey?: string,
   ) => (
     <InlineBenchmarkRows
       refs={refs}
-      selection={selection}
-      columns={INLINE_COLUMNS}
+      activeKey={activeKey}
+      columns={activeKey == null ? PLAYED_COLUMNS : MENU_COLUMNS}
       settings={settings}
-      playCounts={totalPlayCounts}
+      playCounts={activeKey == null ? totalPlayCounts : sessionPlayCounts}
       threshold={threshold}
       actions={actions}
     />
-  ), [settings, totalPlayCounts, threshold, actions])
+  ), [settings, totalPlayCounts, sessionPlayCounts, threshold, actions])
 
   return (
     <div className="h-full overflow-auto">

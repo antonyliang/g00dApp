@@ -24,7 +24,7 @@ type BenchmarkScenarioRowProps = {
   energy: EnergyResult | null
   /** The group's position among all of the benchmark's groups. */
   groupIndex?: number
-  playCount: number
+  playCount: number | null
   handleContextMenu: (e: MouseEvent, scenario: string, thresholds: number[]) => void
   openHistory: (scenario: string, thresholds: number[]) => void
   openInSessions: (scenario: string) => void
@@ -86,7 +86,7 @@ export function BenchmarkScenarioRow({
         </div>
       )}
       <div />
-      <div className="text-[12px] text-secondary flex items-center">{playCount || MISSING_STR}</div>
+      <div className="text-[12px] text-secondary flex items-center">{playCount ?? MISSING_STR}</div>
       <div className="text-[12px] text-primary flex items-center">{formatNumber(score)}</div>
       {visibleRankIndices.map((ri) => {
         const r = ranks[ri]

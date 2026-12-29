@@ -75,12 +75,16 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   localStorage.clear()
   vi.useRealTimers()
 })
 
 describe('Trainer play counts', () => {
   it('groups menu ranks before play and keeps session and all-time counts separate', async () => {
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      return this.textContent === 'Alpha' ? 354 : 150
+    })
     function useStoreState() { return useStore(state => state) }
     let store!: ReturnType<typeof useStoreState>
     function ConnectStore() { store = useStoreState(); return null }
@@ -100,6 +104,12 @@ describe('Trainer play counts', () => {
     ])
     expect(ranks.getAllByRole('button', { name: /^(Alpha|Beta)$/ }).map(b => b.textContent)).toEqual(['Alpha', 'Beta', 'Beta'])
     expect(ranks.queryByText('Outside menu')).toBeNull()
+    expect(ranks.queryByText('Target')).toBeNull()
+    expect(ranks.getAllByText('0')).toHaveLength(3)
+    for (const button of ranks.getAllByRole('button', { name: /^(Alpha|Beta)$/ })) {
+      const grid = button.closest<HTMLElement>('[style*="grid-template-columns"]')!
+      expect(parseFloat(grid.style.gridTemplateColumns)).toBeGreaterThanOrEqual(354)
+    }
     expect(ranks.getByRole('button', { name: 'Alpha' }).closest('[aria-current="true"]')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Select Beta' }))
     expect(ranks.getByRole('button', { name: 'Alpha' }).closest('[aria-current="true"]')).toBeNull()
@@ -110,7 +120,12 @@ describe('Trainer play counts', () => {
     await act(async () => store.setScenarios(runs))
 
     expect(screen.getByTitle('2 plays counted in this period, at any sensitivity')).toBeTruthy()
-    expect(ranks.getByText('57')).toBeTruthy()
+    expect(ranks.queryByText('57')).toBeNull()
+    expect(ranks.getByText('2')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Count plays for'), { target: { value: 'today' } })
+    await act(async () => store.setScenarios([...runs, run(99, NOW - 60 * minute, 'Alpha')]))
+    expect(ranks.getByText('2')).toBeTruthy()
+    expect(ranks.getAllByText('0')).toHaveLength(2)
     expect(ranks.getByText('Iron')).toBeTruthy()
     fireEvent.click(ranks.getByRole('button', { name: 'Rank column settings for VT S5 · Novice' }))
     const dialog = within(screen.getByRole('dialog'))
@@ -146,6 +161,8 @@ it('scrolls the Played ranks independently with no scenarios in Training Progres
   await act(async () => { fireEvent.click(screen.getByText('Load untracked runs')) })
   const played = screen.getByRole('region', { name: 'Played scenarios' })
   expect(within(played).getByRole('button', { name: /Rank column settings/ })).toBeTruthy()
+  expect(within(played).getByText('Target')).toBeTruthy()
+  expect(within(played).getByText('57')).toBeTruthy()
   const scrollBy = vi.fn()
   Object.defineProperties(played, {
     clientWidth: { value: 600 }, scrollWidth: { value: 1000 }, scrollBy: { value: scrollBy },

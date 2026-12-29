@@ -18,7 +18,6 @@ import type { TargetMode } from '../../lib/benchmarks/target'
 import { Button } from '../shared/Button'
 import { ConfirmModal } from '../shared/ConfirmModal'
 import { Modal } from '../shared/Modal'
-import type { MenuRankSelection } from './InlineBenchmarkRows'
 import { RankScrollControls } from './RankScrollControls'
 import { ScenarioBlock } from './ScenarioBlock'
 
@@ -26,7 +25,7 @@ type ThresholdTrackerProps = {
   tracker: ReturnType<typeof useThresholdTracker>
   window: ProgressWindow | null
   menuIndex: BenchmarkRowIndex
-  renderRanks: (rows: readonly BenchmarkRowRef[], selection: MenuRankSelection) => ReactNode
+  renderRanks: (rows: readonly BenchmarkRowRef[], activeKey: string) => ReactNode
   /**
    * Fraction of a scenario's high score a fresh goal opens at when it has no
    * existing goal to clone a target from — the threshold the user has selected.
@@ -139,9 +138,6 @@ export function ThresholdTracker({
     (n, p) => n + p.goals.filter(g => g.achievedAt != null).length,
     0,
   )
-  const rankModes = useMemo(() => new Map(tracked.map(({ name }) => [
-    normalizeScenarioKey(name), modeByName.get(name) ?? overrides?.get(normalizeScenarioKey(name)) ?? 'raw',
-  ] as const)), [tracked, modeByName, overrides])
 
   return (
     <section aria-label="Training progress">
@@ -269,7 +265,7 @@ export function ThresholdTracker({
         </div>
         <div tabIndex={0} role="region" aria-label="Training menu ranks" ref={rankViewport} className="overflow-x-auto">
           <div className="w-full min-w-max">
-            {renderRanks(menuIndex.refs, { activeKey: normalizeScenarioKey(active.name), modes: rankModes })}
+            {renderRanks(menuIndex.refs, normalizeScenarioKey(active.name))}
           </div>
         </div>
       </section>}

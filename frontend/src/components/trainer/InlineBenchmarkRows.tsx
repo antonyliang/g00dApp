@@ -1,27 +1,21 @@
 import { Settings2 } from 'lucide-react'
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { useBenchmarkVisibility } from '../../hooks/useBenchmarkVisibility'
 import { INLINE_SCENARIO_COL_WIDTH, RANK_MIN_WIDTH } from '../../lib/benchmarks/layout'
 import { RankVisibilityControls } from '../benchmarks/BenchmarkControls'
 import { Modal } from '../shared/Modal'
 import type { BenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
-import type { TargetMode } from '../../lib/benchmarks/target'
+import { useFittedScenarioWidth } from '../../hooks/useResizableScenarioColumn'
 import { benchmarkColumnsTemplate, type BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
 import type { BenchmarkRowRef } from '../../lib/trainer/benchmarkRefs'
-import { playCountFor } from '../../lib/utils'
 import { BenchmarkScenarioRow } from '../benchmarks/BenchmarkScenarioRow'
 import { CompactBenchmarkHeader } from './CompactBenchmarkHeader'
-
-export type MenuRankSelection = {
-  activeKey: string
-  modes: ReadonlyMap<string, TargetMode>
-}
 
 type InlineBenchmarkRowsProps = {
   /** All menu rows, or the matches for one untracked scenario. */
   refs: readonly BenchmarkRowRef[]
   columns: BenchmarkColumnFlags
-  selection?: MenuRankSelection
+  activeKey?: string
   /** App settings, for the per-scenario target formula. Fetched once per page. */
   settings: any
   /** Play counts keyed by `normalizeScenarioKey`. */
@@ -32,6 +26,9 @@ type InlineBenchmarkRowsProps = {
 }
 
 export const InlineBenchmarkRows = memo(function InlineBenchmarkRows({ refs, ...props }: InlineBenchmarkRowsProps) {
+  const container = useRef<HTMLDivElement>(null)
+  const fitted = useFittedScenarioWidth(props.activeKey == null ? null : container, refs)
+  const scenarioWidth = props.activeKey == null ? INLINE_SCENARIO_COL_WIDTH : fitted
   const groups = useMemo(() => {
     const byDifficulty = new Map<number, BenchmarkRowRef[]>()
     for (const row of refs) {
@@ -43,8 +40,8 @@ export const InlineBenchmarkRows = memo(function InlineBenchmarkRows({ refs, ...
   }, [refs])
   if (!groups.length) return null
   return (
-    <div className="mt-3 p-2 rounded bg-surface-3 space-y-3">
-      {groups.map(rows => <BenchmarkGroup key={rows[0].benchmarkId} refs={rows} {...props} />)}
+    <div ref={container} className="mt-3 p-2 rounded bg-surface-3 space-y-3">
+      {groups.map(rows => <BenchmarkGroup key={rows[0].benchmarkId} refs={rows} scenarioWidth={scenarioWidth} {...props} />)}
     </div>
   )
 })
@@ -52,14 +49,14 @@ export const InlineBenchmarkRows = memo(function InlineBenchmarkRows({ refs, ...
 // Each difficulty has its own visibility preferences. Keep the tracks fixed
 // so hiding a rank also shrinks the scrollable width without shifting Score.
 function BenchmarkGroup({
-  refs, columns, selection, settings, playCounts, threshold, actions,
-}: InlineBenchmarkRowsProps) {
+  refs, columns, activeKey, scenarioWidth, settings, playCounts, threshold, actions,
+}: InlineBenchmarkRowsProps & { scenarioWidth: number }) {
   const first = refs[0]
   const [showSettings, setShowSettings] = useState(false)
   const visibility = useBenchmarkVisibility(first.filteredProgress, first.benchmarkId)
   const template = benchmarkColumnsTemplate({
     ...columns,
-    scenarioWidth: INLINE_SCENARIO_COL_WIDTH,
+    scenarioWidth,
     visibleRankCount: visibility.visibleRankIndices.length,
     hasEnergy: false,
     rankTrack: `${RANK_MIN_WIDTH}px`,
@@ -81,7 +78,7 @@ function BenchmarkGroup({
       </div>
       <CompactBenchmarkHeader template={template} columns={columns} visibleRanks={visibility.visibleRanks} />
       {refs.map(row => (
-        <div key={row.key} aria-current={selection?.activeKey === row.scenarioKey || undefined}
+        <div key={row.key} aria-current={activeKey === row.scenarioKey || undefined}
           className="training-rank-row grid gap-1 py-1 rounded"
           style={{ gridTemplateColumns: template }}>
           <BenchmarkScenarioRow
@@ -91,12 +88,11 @@ function BenchmarkGroup({
             showTargetCol={columns.showTargetCol}
             showHistoryCol={columns.showHistoryCol}
             threshold={threshold}
-            mode={selection?.modes.get(row.scenarioKey)}
             settings={settings}
             ranks={row.ranks}
             visibleRankIndices={visibility.visibleRankIndices}
             energy={null}
-            playCount={playCountFor(playCounts, row.scenario.name)}
+            playCount={playCounts.get(row.scenarioKey) ?? (activeKey == null ? null : 0)}
             // The row knows its scenario's thresholds but not its
             // benchmark's rank ladder, so bind that here.
             handleContextMenu={(e, name, thresholds) =>
@@ -111,7 +107,7 @@ function BenchmarkGroup({
         <Modal isOpen onClose={() => setShowSettings(false)} title={`Rank columns · ${label}`} width="600px" height="auto">
           <div className="p-4 space-y-4">
             <p className="text-sm text-secondary">
-              These settings also apply in Benchmarks. Auto-hide checks {selection ? 'the scenarios in this menu' : 'scenarios played in the selected period'}.
+              These settings also apply in Benchmarks. Auto-hide checks {activeKey != null ? 'the scenarios in this menu' : 'scenarios played in the selected period'}.
             </p>
             <RankVisibilityControls {...visibility} />
           </div>
