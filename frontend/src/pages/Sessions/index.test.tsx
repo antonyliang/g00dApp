@@ -9,8 +9,11 @@ import { groupSessions, orderedScenarios } from '../../lib/sessions'
 import type { Session } from '../../types/domain'
 import type { ScenarioRecord } from '../../types/ipc'
 
-// Layout/analytics are independently covered; this adapter renders the page's actual row and detail content.
-vi.mock('../../components/shared/ListDetail', () => ({ ListDetail: ({ items, renderItem, detail, detailHeader }: { items: unknown[]; renderItem: (item: unknown) => ReactNode; detail: ReactNode; detailHeader: ReactNode }) => <><nav aria-label="Sessions list">{items.map(renderItem)}</nav><main>{detailHeader}{detail}</main></> }))
+// Supply a desktop width because jsdom does not measure layout.
+vi.mock('react-virtualized', async importOriginal => ({
+  ...await importOriginal<typeof import('react-virtualized')>(),
+  AutoSizer: ({ children }: { children: (size: { width: number }) => ReactNode }) => children({ width: 960 }),
+}))
 vi.mock('./tabs/Overview', () => ({ OverviewTab: ({ session }: { session: Session }) => <output data-testid="selected-session">{session.id}</output> }))
 vi.mock('./tabs/ProgressAll', () => ({ ProgressAllTab: () => null }))
 
@@ -62,4 +65,15 @@ it('keeps the pick across page changes but not across restarts', async () => {
   renderAt('/remount')
   await waitFor(() => expect(selected()).toContain(olderId))
   expect(JSON.stringify({ ...localStorage })).not.toContain(olderId)
+})
+
+it('searches sessions directly without interrupting the selected session', async () => {
+  renderAt('/search')
+  await waitFor(() => expect(selected()).toContain(latestId))
+  const results = within(screen.getByRole('navigation'))
+  expect(results.getAllByRole('button')[0].getAttribute('aria-pressed')).toBe('true')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search sessions' }), { target: { value: 'older' } })
+  expect(selected()).toContain(latestId)
+  fireEvent.click(results.getByRole('button'))
+  expect(selected()).toContain(olderId)
 })

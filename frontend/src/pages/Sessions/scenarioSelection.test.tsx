@@ -28,9 +28,9 @@ vi.mock('react-chartjs-2', async () => {
   })
   return { Line, Bar: Empty, Scatter: Empty, Radar: Empty, Doughnut: Empty }
 })
-vi.mock('../../components/shared/ListDetail', () => ({
-  ListDetail: ({ items, renderItem, detail, detailHeader }: { items: unknown[]; renderItem: (item: unknown) => ReactNode; detail: ReactNode; detailHeader: ReactNode }) =>
-    <><nav>{items.map(renderItem)}</nav><main>{detailHeader}{detail}</main></>,
+vi.mock('react-virtualized', async importOriginal => ({
+  ...await importOriginal<typeof import('react-virtualized')>(),
+  AutoSizer: ({ children }: { children: (size: { width: number }) => ReactNode }) => children({ width: 960 }),
 }))
 
 const DAY = 86_400_000
@@ -44,7 +44,7 @@ const stats: TrainingStats = {
 let store: { setScenarios: (items: ScenarioRecord[]) => void; addScenario: (item: ScenarioRecord) => void }
 const Connect = () => { store = useStore(s => s); return null }
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
-const dropdown = () => within(screen.getByRole('main')).getAllByRole('button', { name: 'Scenario' })[0]
+const dropdown = () => within(screen.getByRole('region', { name: /details$/ })).getAllByRole('button', { name: 'Scenario' })[0]
 const chartedScores = () => screen.getByLabelText('Charted scores').textContent
 
 async function renderAt(path: string, runs: ScenarioRecord[] = loaded) {
@@ -152,10 +152,10 @@ describe('Overview and Scenarios with a shared selection', () => {
     await renderAt('/sessions?scenario=Old%20Scenario')
     cleanup()
     await renderAt('/scenarios', [])
-    expect(screen.getByRole('main').textContent).toContain('Old Scenario')
+    expect(screen.getByRole('region', { name: /details$/ }).textContent).toContain('Old Scenario')
     act(() => store.setScenarios(loaded))
     await settle()
-    expect(screen.getByRole('main').textContent).toContain('Old Scenario')
+    expect(screen.getByRole('region', { name: /details$/ }).textContent).toContain('Old Scenario')
     expect(chartedScores()).toBe('400,500')
     cleanup()
     await renderAt('/sessions')
@@ -164,9 +164,20 @@ describe('Overview and Scenarios with a shared selection', () => {
 
   it('honours a scenario requested in the Scenarios URL', async () => {
     await renderAt('/scenarios?scenario=ADAD%20Trance')
-    expect(screen.getByRole('main').textContent).toContain('✦ ADAD Trance')
+    expect(screen.getByRole('region', { name: /details$/ }).textContent).toContain('✦ ADAD Trance')
     fireEvent.click(screen.getByRole('button', { name: /^Recent B/ }))
     await settle()
     expect(chartedScores()).toBe('9')
   })
+})
+
+it('defaults to most recently played and searches across the scenario list', async () => {
+  await renderAt('/scenarios', [run(1, NOW - 120000, 'Alpha'), run(2, NOW, 'Zulu')])
+  expect(screen.getByRole('button', { name: 'Sort' }).textContent).toContain('Most recently played')
+  const results = within(screen.getByRole('navigation'))
+  expect(results.getAllByRole('button')[0].textContent).toContain('Zulu')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search scenarios' }), { target: { value: 'alp' } })
+  fireEvent.click(results.getByRole('button'))
+  await settle()
+  expect(screen.getByRole('region', { name: 'Scenarios details' }).textContent).toContain('Alpha')
 })

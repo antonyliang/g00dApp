@@ -1,11 +1,9 @@
 import { useNow } from '../../hooks/useNow'
 import { sessionView, filterSessionViews, type SessionFilter } from '../../lib/sessionView'
 import { selectedSessionId, sessionPick } from '../../lib/sessions'
-import { ListFilter, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Dropdown } from '../../components/shared/Dropdown';
-import { Input } from '../../components/shared/Input';
 import { ListDetail } from '../../components/shared/ListDetail';
 import { Tabs } from '../../components/shared/Tabs';
 import { usePageState } from '../../hooks/usePageState';
@@ -28,7 +26,6 @@ export function SessionsPage() {
   const now = useNow()
   const locale = navigator.language
   const views = useMemo(() => sessions.map(session => sessionView(session, now, locale)), [sessions, now, locale])
-  const [showFilters, setShowFilters] = useState(false)
 
   const activeView = views.find(view => view.session.id === activeId) ?? null
   const activeSession = activeView?.session ?? null
@@ -37,57 +34,34 @@ export function SessionsPage() {
 
   const filteredViews = useMemo(() => filterSessionViews(views, search, filter, highScores), [views, search, filter, highScores])
 
-  const hasFilters = search.trim().length > 0 || filter !== 'all'
-
   return (
     <div className="space-y-4 h-full flex flex-col p-4">
       <div className="flex-1 min-h-0">
         <ListDetail
           id="sessions:recent"
-          title="Recent Sessions"
-          actions={
-            <button
-              className={`p-1 rounded hover:bg-surface-3 ${hasFilters ? 'text-accent' : showFilters ? 'text-primary' : 'text-secondary'}`}
-              title="Filter"
-              onClick={() => setShowFilters(!showFilters)}
-            >
-              <ListFilter size={14} />
-            </button>
-          }
-          listHeader={showFilters ? (
-            <div className="p-2 space-y-2">
-              <Input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search sessions..."
-                icon={<Search size={14} />}
-                autoFocus
-                fullWidth
-                size="sm"
-              />
-              <div>
-                <div className="text-xs text-secondary mb-1">Filter By</div>
-                <Dropdown
-                  value={filter}
-                  onChange={value => setFilter(value as SessionFilter)}
-                  fullWidth
-                  options={[
-                    { label: 'All Sessions', value: 'all' },
-                    { label: 'Includes High Score', value: 'highscore' },
-                    { label: '5+ Runs', value: '5' },
-                    { label: '10+ Runs', value: '10' },
-                    { label: '20+ Runs', value: '20' },
-                  ]}
-                />
-              </div>
-            </div>
-          ) : null}
+          title="Sessions"
+          search={search}
+          filterKey={filter}
+          onSearch={setSearch}
+          filters={<>
+            <Dropdown
+              value={filter}
+              onChange={value => setFilter(value as SessionFilter)}
+              label="Filter"
+              options={[
+                { label: 'All Sessions', value: 'all' },
+                { label: 'Includes High Score', value: 'highscore' },
+                { label: '5+ Runs', value: '5' },
+                { label: '10+ Runs', value: '10' },
+                { label: '20+ Runs', value: '20' },
+              ]}
+            />
+          </>}
           items={filteredViews}
-          getKey={(view) => view.session.id}
           renderItem={(view) => {
             const sess = view.session
             return (
-              <button key={sess.id} onClick={() => setPickedId(sessionPick(sessions, sess.id))} className={`w-full text-left p-2 rounded border ${activeId === sess.id ? 'bg-surface-3 border-primary' : 'border-primary hover:bg-surface-3'}`}>
+              <button key={sess.id} aria-pressed={activeId === sess.id} onClick={() => setPickedId(sessionPick(sessions, sess.id))} className={`min-w-0 w-full text-left px-2 py-1 rounded border ${activeId === sess.id ? 'bg-surface-3 border-accent' : 'border-primary hover:bg-surface-3'}`}>
                 <div className="flex justify-between items-center">
                   <div className="font-medium text-primary flex items-center gap-2">
                     <span title={view.dateTitle}>{view.dateLabel}</span>

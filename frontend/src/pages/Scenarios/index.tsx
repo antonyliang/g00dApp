@@ -1,4 +1,4 @@
-import { Search, Target } from 'lucide-react';
+import { Target } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EventsOn } from '../../../wailsjs/runtime';
@@ -6,7 +6,6 @@ import { PerformanceVsSensChart } from '../../components/sessions/PerformanceVsS
 import { ScenarioMetricsPanel } from '../../components/sessions/ScenarioMetricsPanel';
 import { ScenarioPlaysPerDayChart } from '../../components/scenarios/ScenarioPlaysPerDayChart';
 import { Dropdown } from '../../components/shared/Dropdown';
-import { Input } from '../../components/shared/Input';
 import { ListDetail } from '../../components/shared/ListDetail';
 import { useFavoriteBenchmarkFilters } from '../../hooks/useFavoriteBenchmarkFilters';
 import { usePageState } from '../../hooks/usePageState';
@@ -29,7 +28,7 @@ export function ScenariosPage() {
   const [sp, setSp] = useSearchParams()
   const [search, setSearch] = useState('')
   const [watchPath, setWatchPath] = useState<string>('stats')
-  const [sortMode, setSortMode] = usePageState<SortMode>('scenarios:sort', 'az')
+  const [sortMode, setSortMode] = usePageState<SortMode>('scenarios:sort', 'recent')
   const [benchFilter, setBenchFilter] = usePageState<string>('scenarios:benchFilter', 'all')
   const benchOptions = useFavoriteBenchmarkFilters()
   const { tracked, track } = useThresholdTracker()
@@ -77,7 +76,7 @@ export function ScenariosPage() {
   // scenario was last selected there (and vice versa).
   const [selection, setSelection] = usePageState<string>('selectedScenario', '', { scope: 'global' })
   const requestedName = sp.get('scenario')
-  const activeName = resolveSelectedScenario(names, requestedName || selection)
+  const activeName = resolveSelectedScenario(sortedNames, requestedName || selection)
   // Selecting here pins the choice so the Sessions tab's auto-select-last-played
   // doesn't override it when the user switches back.
   const [, setAutoSelectLast] = usePageState<boolean>('autoSelectLast', true, { scope: 'global' })
@@ -134,51 +133,41 @@ export function ScenariosPage() {
       <div className="flex-1 min-h-0">
         <ListDetail
           id="scenarios:list"
-          title={`Scenarios (${filteredNames.length})`}
-          listHeader={
-            <div className="p-2 space-y-2">
-              <Input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search scenarios..."
-                icon={<Search size={14} />}
-                fullWidth
-                size="sm"
-              />
-              <div className="flex flex-wrap gap-2">
-                <Dropdown
-                  size="sm"
-                  label="Sort"
-                  value={sortMode}
-                  onChange={(v) => setSortMode(v as SortMode)}
-                  options={[
-                    { label: 'Alphabetical (A-Z)', value: 'az' },
-                    { label: 'Reverse alphabetical (Z-A)', value: 'za' },
-                    { label: 'Most recently played', value: 'recent' },
-                    { label: 'Least recently played', value: 'oldest' },
-                  ]}
-                />
-                <Dropdown
-                  size="sm"
-                  label="Benchmark"
-                  value={benchFilter}
-                  onChange={(v) => setBenchFilter(v)}
-                  options={[
-                    { label: 'All benchmarks', value: 'all' },
-                    ...benchOptions.map(o => ({ label: o.label, value: o.id })),
-                  ]}
-                />
-              </div>
-            </div>
-          }
+          title="Scenarios"
+          search={search}
+          filterKey={`${sortMode}:${benchFilter}`}
+          onSearch={setSearch}
+          filters={<>
+            <Dropdown
+              size="sm"
+              label="Sort"
+              value={sortMode}
+              onChange={(v) => setSortMode(v as SortMode)}
+              options={[
+                { label: 'Alphabetical (A-Z)', value: 'az' },
+                { label: 'Reverse alphabetical (Z-A)', value: 'za' },
+                { label: 'Most recently played', value: 'recent' },
+                { label: 'Least recently played', value: 'oldest' },
+              ]}
+            />
+            <Dropdown
+              size="sm"
+              label="Benchmark"
+              value={benchFilter}
+              onChange={(v) => setBenchFilter(v)}
+              options={[
+                { label: 'All benchmarks', value: 'all' },
+                ...benchOptions.map(o => ({ label: o.label, value: o.id })),
+              ]}
+            />
+          </>}
           items={filteredNames}
-          getKey={(n) => n}
           renderItem={(n) => {
             const count = playCounts.get(n) ?? byName.get(n)?.score.length ?? 0
             const lastPlayed = lastPlayedByName.get(n)
             return (
-              <button key={n} onClick={() => selectName(n)}
-                className={`w-full text-left p-2 rounded border ${activeName === n ? 'bg-surface-3 border-primary' : 'border-primary hover:bg-surface-3'}`}>
+              <button key={n} aria-pressed={activeName === n} onClick={() => selectName(n)}
+                className={`min-w-0 w-full text-left px-2 py-1 rounded border ${activeName === n ? 'bg-surface-3 border-accent' : 'border-primary hover:bg-surface-3'}`}>
                 <div className="font-medium text-primary truncate" title={n}>{n}</div>
                 <div className="text-xs text-secondary">
                   {count} {count === 1 ? 'play' : 'plays'}
