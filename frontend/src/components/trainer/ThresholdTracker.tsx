@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { useUIState } from '../../hooks/useUIState'
 import { useTrainingProgress } from '../../hooks/useTrainingProgress'
 import { scenariosScenarioPath } from '../../lib/routes'
+import { useScenarioRankOverlay } from '../../hooks/useScenarioRankOverlay'
+import type { BenchmarkRowIndex } from '../../lib/trainer/benchmarkRefs'
 import { scenarioSummary } from '../../lib/trainer/summary'
 import type { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { formatNumber, normalizeScenarioKey } from '../../lib/utils'
@@ -27,6 +29,7 @@ type ThresholdTrackerProps = {
    * page uses it for that scenario's benchmark rows; passing an opaque node keeps
    * benchmark data out of this component entirely.
    */
+  historyIndex?: BenchmarkRowIndex
   extrasFor?: (scenarioName: string, mode: TargetMode) => ReactNode
   /**
    * Fraction of a scenario's high score a fresh goal opens at when it has no
@@ -43,6 +46,7 @@ export function ThresholdTracker({
   tracker,
   window,
   extrasFor,
+  historyIndex,
   defaultRatio = DEFAULT_TARGET_RATIO,
   overrides,
   onOverride,
@@ -71,6 +75,7 @@ export function ThresholdTracker({
   // Resetting a scenario cannot be undone (its earlier plays never count again),
   // so it asks first too.
   const [pendingReset, setPendingReset] = useState<string | null>(null)
+  const [allGoals, setAllGoals] = useUIState('trainer:allGoals', false)
   const [selected, setSelected] = useUIState<string>('trainer:activeScenario', '')
   const rankViewport = useRef<HTMLDivElement>(null)
 
@@ -119,10 +124,19 @@ export function ThresholdTracker({
   }, [needsLatching, progressByName, latchAchieved])
 
   const active = progressByName.get(selected) ?? progresses[0]
+  const overlay = useScenarioRankOverlay(active?.name ?? '', 'trainer:showRanks')
+  const favorite = active && historyIndex?.byScenario.get(normalizeScenarioKey(active.name))
+    ?.find(ref => ref.scenario.thresholds?.length && ref.ranks.length)
+  const historyRanks = overlay.scoreRanks
+    ? { ...overlay.scoreRanks, label: overlay.benchName ?? 'Benchmark' }
+    : favorite ? {
+      ranks: favorite.ranks, thresholds: favorite.scenario.thresholds,
+      label: [favorite.benchLabel, favorite.difficultyName].filter(Boolean).join(' · '),
+    } : undefined
   const activeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    activeButton.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [active?.name, tracker.menuRevision])
+    if (!allGoals) activeButton.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [active?.name, tracker.menuRevision, allGoals])
 
   const showClearedAt = clearedAt != null && clearedAt === window?.from
   const latchedCount = progresses.reduce(
@@ -133,10 +147,15 @@ export function ThresholdTracker({
 
   return (
     <section aria-label="Training progress">
-      <div className="grid items-start gap-4 lg:gap-7 md:grid-cols-[minmax(16rem,32%)_minmax(0,1fr)]">
+      <div className={`grid items-start gap-4 lg:gap-7 ${allGoals ? 'grid-cols-1' : 'md:grid-cols-[minmax(16rem,34%)_minmax(0,1fr)]'}`}>
         <aside className="min-w-0">
           <div className="flex items-center gap-2 px-2 py-2 text-secondary">
-            <h2 className="text-[11px] font-mono font-semibold uppercase tracking-widest grow">Scenarios</h2>
+            <h2 className="text-sm font-semibold tracking-normal grow">Scenarios</h2>
+            {tracked.length > 0 && <button type="button" aria-pressed={allGoals}
+              onClick={() => setAllGoals(!allGoals)}
+              className="text-xs whitespace-nowrap border border-primary rounded px-2 py-1 hover:text-primary aria-pressed:text-primary aria-pressed:font-semibold aria-pressed:border-accent">
+              All goals
+            </button>}
             <span className="text-xs">{progresses.filter(p => p.complete).length} / {tracked.length} complete</span>
             <button className="p-1 rounded hover:bg-surface-3 hover:text-primary" onClick={() => setShowSettings(true)}
               title="Training Progress settings" aria-label="Training Progress settings">
@@ -144,9 +163,11 @@ export function ThresholdTracker({
             </button>
           </div>
           {showClearedAt && <p className="text-secondary text-xs mx-2 mb-2">Counting plays since {formatClearedAt(clearedAt)}</p>}
-          <ol className="overflow-y-auto max-h-52 md:max-h-[clamp(16rem,calc(100vh-22rem),46rem)]">
+          <ol className={allGoals
+            ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,23rem),1fr))] gap-x-5'
+            : 'overflow-y-auto max-h-72 md:max-h-[clamp(21rem,calc(100vh-19rem),52rem)]'}>
             {progresses.map((p, i) => {
-              const { current, qualified, required } = scenarioSummary(p)
+              const { targets, qualified, required } = scenarioSummary(p)
               const scoring = overrides?.get(normalizeScenarioKey(p.name)) ?? detected.get(p.name)
               const isActive = p === active
               const dropClass = dragIndex == null || overIndex !== i || i === dragIndex ? ''
@@ -173,18 +194,28 @@ export function ThresholdTracker({
                     onDragEnd={endDrag}>
                     <GripVertical size={15} />
                   </span>
-                  <button className="flex flex-1 gap-2.5 items-center text-left py-3 lg:py-4 pr-3 min-w-0"
+                  <button className="flex flex-1 gap-2.5 items-center text-left py-2.5 pr-3 min-w-0"
                     ref={isActive ? activeButton : undefined}
                     aria-label={`Select ${p.name}`} aria-pressed={isActive}
                     onClick={() => setSelected(p.name)}>
-                    <span className="font-mono text-xs opacity-75">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="tabular-nums text-xs opacity-75">{String(i + 1).padStart(2, '0')}</span>
                     <span className="flex-1 min-w-0">
-                      <strong className="block truncate text-[15px]" title={p.name}>{p.name}</strong>
+                      <strong className={`block text-[15px] font-semibold ${allGoals ? 'break-words' : 'truncate'}`} title={p.name}>{p.name}</strong>
                       <span className={`block truncate text-[13px] ${isActive ? 'text-[var(--shell-muted)]' : 'text-secondary'}`}>
-                        {scoring === 'decay' ? 'Gauntlet' : scoring === 'raw' ? '60 s' : 'Unknown'} · {current?.threshold != null ? `${formatNumber(current.threshold)} target` : 'No target yet'}
+                        {scoring === 'decay' ? 'Gauntlet' : scoring === 'raw' ? '60 s' : 'Unknown'} · {targets.length > 1 ? `${targets.length} targets` : targets.length ? `${formatNumber(targets[0])} target` : 'No target yet'}
+                      </span>
+                      <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] tabular-nums">
+                        {p.goals.map(g => (
+                          <span key={g.goal.id} className={`inline-flex items-center gap-1 ${g.complete ? isActive ? 'text-[var(--shell-muted)]' : 'text-success' : ''}`}>
+                            {g.complete && <Check size={12} aria-label="Complete" />}
+                            {g.goal.cm360 == null ? 'Any' : `${formatNumber(g.goal.cm360)} cm`}
+                            {targets.length > 1 && ` ≥ ${formatNumber(g.threshold)}`}
+                            <b className="font-semibold ml-0.5">{g.qualified}/{g.goal.required}</b>
+                          </span>
+                        ))}
                       </span>
                     </span>
-                    <span className={`tabular-nums text-sm shrink-0 ${isActive ? 'text-emerald-200' : 'text-success'}`}
+                    <span className={`tabular-nums text-sm shrink-0 ${isActive ? 'text-[var(--shell-accent)]' : p.complete ? 'text-success' : 'text-secondary'}`}
                       title={`${qualified} of ${required} qualifying runs`}>
                       {p.complete ? <Check size={17} aria-label="All goals met" /> : `${qualified} / ${required}`}
                     </span>
@@ -203,6 +234,7 @@ export function ThresholdTracker({
         {active ? (
           <ScenarioBlock
             key={tracker.menuRevision + ':' + active.name}
+            historyRanks={historyRanks}
             progress={active}
             runs={runsByName.get(active.name)}
             ready={overrides != null && runsByName.has(active.name)}

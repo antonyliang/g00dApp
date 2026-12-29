@@ -205,3 +205,21 @@ it('switches scenario analysis without dropping the current selection', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Add to menu' }))
   expect(screen.getByRole('button', { name: 'Open in Train' })).toBeTruthy()
 })
+
+it('shows ranks by default across Review and remembers an opt-out for just that chart', async () => {
+  await renderAt('/scenarios?scenario=Recent%20B')
+  const rankToggles = () => screen.getAllByText('Benchmark ranks').map(label => within(label.parentElement!))
+  expect(rankToggles()[0].getByRole('tab', { selected: true }).textContent).toBe('On')
+  fireEvent.click(rankToggles()[0].getByRole('tab', { name: 'Off' }))
+
+  cleanup()
+  await renderAt('/sessions?scenario=Recent%20B')
+  expect(rankToggles().map(toggle => toggle.getByRole('tab', { selected: true }).textContent)).toEqual(['On', 'On'])
+  fireEvent.click(screen.getByRole('button', { name: 'Overview' }))
+  expect(rankToggles()[0].getByRole('tab', { selected: true }).textContent).toBe('On')
+
+  cleanup()
+  await renderAt('/scenarios?scenario=Recent%20B')
+  expect(rankToggles()[0].getByRole('tab', { selected: true }).textContent).toBe('Off')
+  fireEvent.click(rankToggles()[0].getByRole('tab', { name: 'On' }))
+})

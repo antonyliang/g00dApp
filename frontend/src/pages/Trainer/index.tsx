@@ -145,6 +145,12 @@ export function TrainerPage() {
     [tracked],
   )
 
+  // History is available before the first play of the day, unlike session rows.
+  const historyIndex = useMemo(
+    () => buildBenchmarkRowIndex({ favorites, benchmarks, progresses, playedKeys: trackedKeys, visibility }),
+    [favorites, benchmarks, progresses, trackedKeys, visibility],
+  )
+
   const untrackedScenarios = useMemo(
     () => groupByScenario(
       excludeScenarioKeys(index.refs, trackedKeys).filter(r => untrackedPlayedKeys.has(r.scenarioKey)),
@@ -201,10 +207,10 @@ export function TrainerPage() {
   }, [index, rowsFor])
 
   return (
-    <div className="h-full overflow-auto">
+    <div className="training-workspace h-full overflow-auto">
       <div className="max-w-[1500px] mx-auto px-4 lg:px-[4vw] pt-5 lg:pt-6 pb-8 space-y-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 title={menu} className="flex-auto min-w-0 truncate font-bold text-[clamp(1.75rem,3vw,2.625rem)] tracking-[-0.04em] leading-tight">
+          <h1 title={menu} className="flex-auto min-w-0 truncate font-semibold text-2xl lg:text-[28px] tracking-normal leading-tight">
             {menu || 'Training menu'}
           </h1>
           <select aria-label="Count plays for" className="bg-surface-2 border border-primary rounded-lg px-2 py-2 text-sm"
@@ -225,6 +231,7 @@ export function TrainerPage() {
         <ThresholdTracker
           tracker={tracker}
           window={progressWindow}
+          historyIndex={historyIndex}
           extrasFor={extrasFor}
           defaultRatio={threshold}
           overrides={overrides}

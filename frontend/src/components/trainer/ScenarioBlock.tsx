@@ -1,7 +1,7 @@
 import { Check, CircleHelp, Plus, RotateCcw, Timer, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import type { ScoringOverride, ScoringType } from '../../lib/trainer/scoring'
-import { scenarioSummary } from '../../lib/trainer/summary'
+import { scenarioSummary, type HistoryRanks } from '../../lib/trainer/summary'
 import type { GoalPatch, ScenarioRun, TrackedProgress } from '../../lib/trainer/tracker'
 import { formatNumber } from '../../lib/utils'
 import { GoalRow } from './GoalRow'
@@ -9,6 +9,7 @@ import { PlayChip } from './PlayChip'
 import { ScoreTrend } from './ScoreTrend'
 
 type ScenarioBlockProps = {
+  historyRanks?: HistoryRanks
   progress: TrackedProgress
   runs: readonly ScenarioRun[] | undefined
   detected: ScoringType
@@ -24,11 +25,11 @@ type ScenarioBlockProps = {
 }
 
 export function ScenarioBlock({
-  progress, runs, detected, override, ready, onOverride,
+  historyRanks, progress, runs, detected, override, ready, onOverride,
   onAddGoal, onRemoveGoal, onUpdateGoal, onReopenGoal, onResetProgress, onRemove,
 }: ScenarioBlockProps) {
   const { name, goals, personalBest, playCount } = progress
-  const { current, qualified, required } = scenarioSummary(progress)
+  const { current, targets, qualified, required } = scenarioSummary(progress)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
@@ -39,11 +40,11 @@ export function ScenarioBlock({
   return (
     <article aria-label="Active scenario" className="bg-surface-2 border border-primary rounded-2xl p-4 lg:p-6 min-w-0">
       <div className="flex flex-wrap items-center gap-2.5">
-        <h2 className="text-xl lg:text-2xl leading-tight tracking-tight font-semibold flex-auto break-words min-w-0">{name}</h2>
+        <h2 className="text-xl leading-tight tracking-normal font-semibold flex-auto break-words min-w-0">{name}</h2>
         <label
           className={`inline-flex items-center gap-1.5 rounded-md text-xs font-semibold py-1.5 px-2 ${
             scoring === 'decay' ? 'bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-warning'
-              : scoring === 'raw' ? 'bg-[var(--success-wash)] text-success' : 'bg-surface-3 text-secondary'
+              : scoring === 'raw' ? 'bg-surface-3 text-secondary' : 'bg-surface-3 text-secondary'
           }`}
           title="Scoring for new targets. Existing targets stay fixed until edited."
         >
@@ -69,7 +70,7 @@ export function ScenarioBlock({
         </button>
       </div>
       {error && <p role="alert" className="text-sm text-danger mt-2">Couldn’t save scoring</p>}
-      {runs ? <ScoreTrend runs={runs} target={current?.threshold ?? null}
+      {runs ? <ScoreTrend runs={runs} target={current?.threshold ?? targets[0] ?? null} targets={targets} overlay={historyRanks}
         seedRatio={current?.goal.seedRatio} personalBest={personalBest} />
         : <p role="status" className="text-sm text-secondary py-6">Waiting for score history…</p>}
 
@@ -111,30 +112,27 @@ export function ScenarioBlock({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2.5">
+          <div className="space-y-2 tabular-nums">
             {goals.map(g => (
-              <div key={g.goal.id} className={`rounded-lg p-3 border space-y-2.5 ${g === current && !g.complete
-                ? 'bg-[var(--success-wash)] border-success' : 'border-primary'}`}>
-                <div className="flex items-center justify-between gap-1.5 tabular-nums flex-wrap">
-                  <strong>{g.goal.cm360 == null ? 'Any' : `${formatNumber(g.goal.cm360)} cm/360`}</strong>
-                  <span className="flex items-center gap-1">
-                    {g.complete && <Check aria-label="Complete" size={14} className="text-success" />}
-                    {g.qualified} / {g.goal.required}
-                  </span>
-                </div>
+              <div key={g.goal.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
+                <strong className="min-w-24 font-medium">{g.goal.cm360 == null ? 'Any' : `${formatNumber(g.goal.cm360)} cm/360`}</strong>
+                {targets.length > 1 && <span className="w-20 text-secondary" title="Target score">≥ {formatNumber(g.threshold)}</span>}
                 <div role="progressbar" aria-label={`Goal at ${g.goal.cm360 == null ? 'any sensitivity' : g.goal.cm360 + ' cm/360'}`}
                   aria-valuemin={0} aria-valuemax={g.goal.required} aria-valuenow={g.qualified}
-                  className="flex gap-1 h-1.5">
+                  className="flex gap-1 h-1.5 min-w-16 flex-1">
                   {g.goal.required <= 12
                     ? Array.from({ length: g.goal.required }, (_, i) =>
-                      <span key={i} className={`grow rounded-full ${i < g.qualified ? 'bg-success' : 'bg-border-secondary'}`} />)
+                      <span key={i} className={`grow rounded-full ${i < g.qualified ? g.complete ? 'bg-success' : 'bg-accent' : 'bg-border-secondary'}`} />)
                     : <span className="w-full bg-border-secondary rounded-full">
-                      <span className="block bg-success h-full rounded-full" style={{ width: `${100 * g.qualified / g.goal.required}%` }} />
+                      <span className={`block h-full rounded-full ${g.complete ? 'bg-success' : 'bg-accent'}`} style={{ width: `${100 * g.qualified / g.goal.required}%` }} />
                     </span>}
                 </div>
-                {g.threshold !== current?.threshold && <div className="text-secondary text-xs">Target {formatNumber(g.threshold)}</div>}
+                <span className="flex justify-end items-center gap-1 min-w-16">
+                  {g.complete && <Check aria-label="Complete" size={14} className="text-success" />}
+                  {g.qualified} / {g.goal.required}
+                </span>
                 {g.plays.length > 0 && (
-                  <div className="flex items-center flex-wrap gap-1">
+                  <div className="w-full flex items-center flex-wrap gap-1">
                     {g.plays.filter(p => !p.overflow).slice(-4).map((play, i) => <PlayChip key={i} play={play} />)}
                     {g.overflowCount > 0 && <span className="text-secondary text-xs" title="Extra qualifying plays">+{g.overflowCount}</span>}
                   </div>

@@ -67,3 +67,9 @@ div > .dock-label { display: block; }
   .training-dock { padding-block: 7px; }
   .dock-play { padding-block: 9px; }
 }
+
+/* Use Windows UI lettering for the training readout with the default font.
+   Keep the alternative Inter and JetBrains Mono preferences intact. */
+.font-montserrat .training-workspace, .font-montserrat .training-dock {
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}

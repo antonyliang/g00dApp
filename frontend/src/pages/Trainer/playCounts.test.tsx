@@ -75,6 +75,8 @@ describe('Trainer play counts', () => {
         <StoreProvider><ConnectStore /><TrainerPage /></StoreProvider>
       </MemoryRouter>,
     )
+    await act(async () => store.setScenarios([]))
+    expect(within(screen.getByRole('figure')).getByText('Iron 50')).toBeTruthy()
     await act(async () => store.setScenarios(runs))
 
     expect(screen.getByTitle('2 plays counted in this period, at any sensitivity')).toBeTruthy()

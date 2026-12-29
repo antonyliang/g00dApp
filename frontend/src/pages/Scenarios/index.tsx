@@ -234,7 +234,7 @@ function ScenarioDetail({ scenarioName, scenarios, view }: { view: DetailView; s
       <ul className="list-disc pl-5 text-secondary">
         <li>Score uses the left axis; Accuracy and Real Avg TTK use their own right axes.</li>
         <li>Use "Window" to limit to recent runs (last 20 / 40 plays); the trend line and its slope update to match.</li>
-        <li>Enable "Benchmark ranks" to shade the rank zones and thresholds of the benchmark currently open on the Benchmarks tab.</li>
+        <li>"Benchmark ranks" shows the rank zones and thresholds of the open benchmark.</li>
       </ul>
     </div>
   )

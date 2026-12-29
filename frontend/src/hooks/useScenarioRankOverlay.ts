@@ -23,7 +23,7 @@ export type ScenarioRankOverlay = {
  * while the overlay is enabled.
  */
 export function useScenarioRankOverlay(scenarioName: string, showRanksKey: string): ScenarioRankOverlay {
-  const [showRanks, setShowRanks] = usePageState<boolean>(showRanksKey, false)
+  const [showRanks, setShowRanks] = usePageState<boolean>(showRanksKey, true)
   const [openBenchId] = useUIState<string | null>('global:openBenchmark', null)
   const { bench, progress } = useOpenedBenchmarkProgress({ id: showRanks ? openBenchId : null })
 

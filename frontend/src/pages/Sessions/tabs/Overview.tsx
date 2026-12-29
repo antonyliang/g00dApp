@@ -67,7 +67,7 @@ export function OverviewTab({ session }: OverviewTabProps) {
 
   // Optional benchmark rank-zone overlay, fed by the benchmark currently open on
   // the Benchmarks tab. Reuses benchProgress fetched above for the progress card.
-  const [showRanks, setShowRanks] = usePageState<boolean>('overview:showRanks', false)
+  const [showRanks, setShowRanks] = usePageState<boolean>('overview:showRanks', true)
   const scoreRanks = useMemo(() => {
     if (!showRanks) return null
     const s = findScenarioInProgress(benchProgress, effectiveName)
@@ -85,7 +85,7 @@ export function OverviewTab({ session }: OverviewTabProps) {
       <ul className="list-disc pl-5 text-secondary">
         <li>Score uses the left axis.</li>
         <li>Accuracy (%) and Real Avg TTK (s) use their own right axes.</li>
-        <li>Enable "Benchmark ranks" to overlay the rank zones of the benchmark currently open on the Benchmarks tab.</li>
+        <li>"Benchmark ranks" shades the rank zones of the open benchmark.</li>
       </ul>
     </div>
   )
