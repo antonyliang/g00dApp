@@ -2,13 +2,14 @@ import { CircleHelp, Plus, RotateCcw, Timer, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import type { ScoringOverride, ScoringType } from '../../lib/trainer/scoring'
 import { scenarioSummary, type HistoryRanks } from '../../lib/trainer/summary'
-import type { GoalPatch, ScenarioRun, TrackedProgress } from '../../lib/trainer/tracker'
+import { defaultTargetFor, type GoalPatch, type ScenarioRun, type TrackedProgress } from '../../lib/trainer/tracker'
 import { GoalRow } from './GoalRow'
 import { ScoreTrend } from './ScoreTrend'
 
 type ScenarioBlockProps = {
   historyRanks?: HistoryRanks
   progress: TrackedProgress
+  thresholdRatio: number
   runs: readonly ScenarioRun[] | undefined
   detected: ScoringType
   override: ScoringOverride
@@ -23,7 +24,7 @@ type ScenarioBlockProps = {
 }
 
 export function ScenarioBlock({
-  historyRanks, progress, runs, detected, override, ready, onOverride,
+  historyRanks, progress, thresholdRatio, runs, detected, override, ready, onOverride,
   onAddGoal, onRemoveGoal, onUpdateGoal, onReopenGoal, onResetProgress, onRemove,
 }: ScenarioBlockProps) {
   const { name, goals, personalBest, playCount } = progress
@@ -31,6 +32,7 @@ export function ScenarioBlock({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const scoring = override === 'auto' ? detected : override
+  const preview = ready ? defaultTargetFor(personalBest, thresholdRatio, scoring === 'decay' ? 'decay' : 'raw') : null
   const Icon = scoring === 'decay' ? Zap : scoring === 'raw' ? Timer : CircleHelp
   const label = detected === 'decay' ? 'Gauntlet' : detected === 'raw' ? '60s · raw' : 'Unknown (raw)'
 
@@ -68,7 +70,7 @@ export function ScenarioBlock({
       </div>
       {error && <p role="alert" className="text-sm text-danger mt-2">Couldn’t save scoring</p>}
       {runs ? <ScoreTrend runs={runs} target={current?.threshold ?? targets[0] ?? null} targets={targets} overlay={historyRanks}
-        seedRatio={current?.goal.seedRatio} personalBest={personalBest} />
+        preview={preview} thresholdRatio={thresholdRatio} personalBest={personalBest} />
         : <p role="status" className="text-sm text-secondary py-6">Waiting for score history…</p>}
 
       <div className="pt-4 mt-5 border-t border-primary text-sm">

@@ -236,6 +236,7 @@ export function ThresholdTracker({
             key={tracker.menuRevision + ':' + active.name}
             historyRanks={historyRanks}
             progress={active}
+            thresholdRatio={defaultRatio}
             runs={runsByName.get(active.name)}
             ready={overrides != null && runsByName.has(active.name)}
             detected={detected.get(active.name) ?? 'unknown'}
@@ -282,7 +283,8 @@ export function ThresholdTracker({
             Tracked scenarios and goals persist across restarts. Play counts and completions
             reset at the end of the selected period. New goals use the selected threshold
             ({Math.round(defaultRatio * 100)}%) and the scenario's personal best to set an
-            editable target. Leave cm/360 blank to accept plays at any sensitivity.
+            editable target. The preview above the chart updates when you change the threshold.
+            Existing goals keep their saved scores. Leave cm/360 blank to accept plays at any sensitivity.
           </div>
           <div className="text-sm text-secondary">
             Each play counts toward the strictest goal it clears that still has room.

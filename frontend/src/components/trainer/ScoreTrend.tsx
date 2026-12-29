@@ -8,7 +8,8 @@ type Props = {
   target: number | null
   targets: number[]
   overlay?: HistoryRanks
-  seedRatio?: number
+  preview: number | null
+  thresholdRatio: number
   personalBest: number | null
 }
 
@@ -16,7 +17,7 @@ const caption = 'text-sm text-secondary'
 const metric = 'text-2xl font-semibold leading-tight'
 const ink = 'var(--score-line, var(--accent-primary))'
 
-export function ScoreTrend({ runs, target: automatic, targets, overlay, seedRatio, personalBest }: Props) {
+export function ScoreTrend({ runs, target: automatic, targets, overlay, preview, thresholdRatio, personalBest }: Props) {
   const [inspect, setInspect] = useState<ScenarioRun | null>(null)
   const [comparison, setComparison] = useState<number | null>(null)
   const manual = targets.length > 1 && comparison != null && targets.includes(comparison)
@@ -24,7 +25,7 @@ export function ScoreTrend({ runs, target: automatic, targets, overlay, seedRati
   const { points, ticks, targetY, bands } = useMemo(() => recentPlot(runs, target, overlay), [runs, target, overlay])
   const latest = points.at(-1)?.run
   const inspected = points.find(point => point.run === inspect)?.run
-  const delta = latest && target != null ? latest.score - target : null
+  const delta = latest && preview != null ? latest.score - preview : null
   const path = points.map(p => `${p.x},${p.y}`).join(' ')
   const hasSens = points.some(p => p.run.cm360 != null)
 
@@ -35,19 +36,13 @@ export function ScoreTrend({ runs, target: automatic, targets, overlay, seedRati
           <dt className={caption}>Last score</dt>
           <dd className={metric}>{formatNumber(latest?.score)}</dd>
           {delta != null && <dd className={`text-xs ${delta >= 0 ? 'text-success' : 'text-secondary'}`}>
-            {delta > 0 ? '+' : ''}{formatNumber(delta)} vs target
+            {delta > 0 ? '+' : ''}{formatNumber(delta)} vs preview
           </dd>}
         </div>
         <div className="grow">
-          <dt className={caption}>Target{targets.length <= 1 && seedRatio != null && ` · ${formatNumber(seedRatio * 100)}%`}</dt>
-          <dd className={metric}>
-            {targets.length > 1 ? (
-              <select aria-label="Chart target" className="bg-surface-2 cursor-pointer" value={manual ? comparison : ''}
-                onChange={event => setComparison(event.target.value === '' ? null : Number(event.target.value))}>
-                <option value="">{formatNumber(automatic)} · Auto</option>
-                {targets.map(score => <option key={score} value={score}>{formatNumber(score)}</option>)}
-              </select>
-            ) : formatNumber(target)}
+          <dt className={caption}>Target preview · {formatNumber(thresholdRatio * 100)}%</dt>
+          <dd className={metric} title="Based on your current personal best. Saved goals stay unchanged.">
+            {formatNumber(preview)}
           </dd>
         </div>
         <div className="grow">
@@ -101,7 +96,16 @@ export function ScoreTrend({ runs, target: automatic, targets, overlay, seedRati
             <span>{inspected
               ? `${new Date(inspected.ts).toLocaleString()} · ${formatNumber(inspected.score)}${inspected.cm360 != null ? ' · ' + formatNumber(inspected.cm360) + ' cm/360' : ''}`
               : `Last ${points.length} ${points.length === 1 ? 'run' : 'runs'}`}</span>
-            {target != null && <span className="flex gap-2 items-center"><span className="w-5 border-t border-dashed border-secondary" />Target {formatNumber(target)}</span>}
+            {target != null && <span className="flex gap-2 items-center">
+              <span className="w-5 border-t border-dashed border-secondary" />
+              {targets.length > 1 ? (
+                <select aria-label="Chart target" className="bg-surface-2 text-primary cursor-pointer" value={manual ? comparison : ''}
+                  onChange={event => setComparison(event.target.value === '' ? null : Number(event.target.value))}>
+                  <option value="">Goal {formatNumber(automatic)} · Auto</option>
+                  {targets.map(score => <option key={score} value={score}>Goal {formatNumber(score)}</option>)}
+                </select>
+              ) : `Goal ${formatNumber(target)}`}
+            </span>}
           </figcaption>
           {bands.length > 0 && <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2">
             <span>{overlay?.label}</span>
