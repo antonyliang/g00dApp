@@ -1,0 +1,88 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "shell",
+      "label": "Wails: Build for Windows",
+      "command": "wails",
+      "args": [
+        "build",
+        "-trimpath",
+        "-webview2",
+        "embed",
+        "-ldflags",
+        "-s -w",
+        "-platform",
+        "windows/amd64"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [
+        "$go"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "detail": "Build g00dApp app for Windows (cross-compilation)"
+    },
+    {
+      "type": "shell",
+      "label": "Wails: Dev",
+      "command": "wails",
+      "args": [
+        "dev"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": {
+        "kind": "none"
+      },
+      "detail": "Run wails dev"
+    },
+    {
+      "type": "shell",
+      "label": "Version: Bump",
+      "command": "bash",
+      "args": [
+        "scripts/bump_version.sh",
+        "${input:newVersion}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": {
+        "kind": "none"
+      },
+      "detail": "Prompt for a version and update AppVersion (Go) and wails.json info.productVersion"
+    },
+    {
+      "type": "shell",
+      "label": "Windows: Build Portable ZIP",
+      "command": "bash",
+      "args": [
+        "scripts/build_portable_zip.sh"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": {
+        "kind": "build"
+      },
+      "detail": "Build portable ZIP: g00dApp-<version>-windows-amd64-portable.zip and write checksums"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "newVersion",
+      "type": "promptString",
+      "description": "Enter new semantic version (e.g., 4.2.0)",
+      "default": "0.0.0"
+    }
+  ]
+}

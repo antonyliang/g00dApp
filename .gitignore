@@ -1,0 +1,10 @@
+build/bin
+
+node_modules
+dist
+
+.env
+
+frontend/package.json.md5
+*.syso
+build/portable/

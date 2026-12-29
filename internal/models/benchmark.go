@@ -1,0 +1,82 @@
+package models
+
+type Benchmark struct {
+	BenchmarkName   string                `json:"benchmarkName"`
+	RankCalculation string                `json:"rankCalculation"`
+	Abbreviation    string                `json:"abbreviation"`
+	Color           string                `json:"color"`
+	SpreadsheetURL  string                `json:"spreadsheetURL"`
+	Difficulties    []BenchmarkDifficulty `json:"difficulties"`
+}
+
+type BenchmarkDifficulty struct {
+	DifficultyName     string              `json:"difficultyName"`
+	KovaaksBenchmarkID int                 `json:"kovaaksBenchmarkId"`
+	Sharecode          string              `json:"sharecode"`
+	RankColors         map[string]string   `json:"rankColors"`
+	Categories         []BenchmarkCategory `json:"categories"`
+}
+
+type BenchmarkCategory struct {
+	CategoryName  string                 `json:"categoryName"`
+	Color         string                 `json:"color,omitempty"`
+	Subcategories []BenchmarkSubcategory `json:"subcategories"`
+}
+
+type BenchmarkSubcategory struct {
+	SubcategoryName string `json:"subcategoryName"`
+	ScenarioCount   int    `json:"scenarioCount"`
+	Color           string `json:"color,omitempty"`
+}
+
+type RankDef struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
+type ScenarioProgress struct {
+	Name         string    `json:"name"`
+	Score        float64   `json:"score"`
+	ScenarioRank int       `json:"scenarioRank"`
+	Thresholds   []float64 `json:"thresholds"`
+	Progress     float64   `json:"progress"`
+}
+
+type ProgressGroup struct {
+	Name      string             `json:"name,omitempty"`
+	Color     string             `json:"color,omitempty"`
+	Scenarios []ScenarioProgress `json:"scenarios"`
+}
+
+type ProgressCategory struct {
+	Name   string          `json:"name"`
+	Color  string          `json:"color,omitempty"`
+	Groups []ProgressGroup `json:"groups"`
+}
+
+type BenchmarkProgress struct {
+	OverallRank       int                `json:"overallRank"`
+	BenchmarkProgress float64            `json:"benchmarkProgress"`
+	Ranks             []RankDef          `json:"ranks"`
+	Categories        []ProgressCategory `json:"categories"`
+}
+
+// CatalogStatus says which benchmark catalog is in effect.
+type CatalogStatus struct {
+	// Source is "built-in" for the catalog embedded in the app, or "evxl" for
+	// one synced from evxl.app.
+	Source string `json:"source"`
+	// SyncedAt is when the evxl catalog was synced (RFC 3339); empty when built-in.
+	SyncedAt string `json:"syncedAt"`
+	Count    int    `json:"count"`
+}
+
+// CatalogSyncResult reports what a sync from evxl.app changed, relative to the
+// catalog in effect before it. Names are benchmarkNames.
+type CatalogSyncResult struct {
+	Added    []string `json:"added"`
+	Changed  []string `json:"changed"`
+	Removed  []string `json:"removed"`
+	Count    int      `json:"count"`
+	SyncedAt string   `json:"syncedAt"`
+}

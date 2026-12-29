@@ -1,0 +1,47 @@
+import { expect, it, vi } from 'vitest'
+import { createScenarioHistoryCache } from './scenarioHistoryCache'
+import type { ScenarioRecord } from '../types/ipc'
+const deferred = () => { let resolve!: (value: ScenarioRecord[]) => void; let reject!: (reason: Error) => void; const promise = new Promise<ScenarioRecord[]>((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
+const record = (name: string): ScenarioRecord => ({ filePath: name, fileName: name, stats: { Scenario: name }, events: [] })
+
+it('invalidates unselected scenarios and ignores older responses in cache and state', async () => {
+  const first = deferred(), second = deferred()
+  const fetch = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  const cache = createScenarioHistoryCache(fetch)
+  cache.load('A')
+  cache.invalidate('A')
+  cache.load('A')
+  second.resolve([record('fresh')]); await second.promise; await Promise.resolve()
+  first.resolve([record('old')]); await first.promise; await Promise.resolve()
+  expect(cache.snapshot('A').records[0].filePath).toBe('fresh')
+  cache.invalidate('A')
+  expect(cache.snapshot('A').records).toEqual([])
+})
+it('resets active subscriptions, rejects old-directory results and retries failed remounts', async () => {
+  const old = deferred(), fresh = deferred()
+  const fetch = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise)
+  const cache = createScenarioHistoryCache(fetch)
+  const listener = vi.fn()
+  const off = cache.subscribe('A', listener)
+  cache.load('A'); cache.clear()
+  old.resolve([record('old-directory')]); await old.promise; await Promise.resolve()
+  expect(cache.snapshot('A').records).toEqual([])
+  fresh.reject(new Error('offline')); await fresh.promise.catch(() => {}); await Promise.resolve()
+  expect(cache.snapshot('A').loading).toBe(false)
+  off()
+  const next = deferred(); fetch.mockReturnValueOnce(next.promise)
+  const offNext = cache.subscribe('A', listener); cache.load('A')
+  next.resolve([record('new-directory')]); await next.promise; await Promise.resolve()
+  expect(cache.snapshot('A').records[0].filePath).toBe('new-directory')
+  expect(listener).toHaveBeenCalled()
+  offNext()
+})
+it('refreshes a history cached under another spelling of the invalidated name', async () => {
+  const fetch = vi.fn(async (name: string) => [record(name)])
+  const cache = createScenarioHistoryCache(fetch)
+  const off = cache.subscribe('ADAD Trance', () => {})
+  cache.load('ADAD Trance'); cache.load('Other')
+  cache.invalidate('✦ ADAD Trance')
+  expect(fetch.mock.calls.map(([name]) => name)).toEqual(['ADAD Trance', 'Other', 'ADAD Trance'])
+  off()
+})

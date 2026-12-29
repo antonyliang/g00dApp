@@ -1,0 +1,18 @@
+{
+	"name": "g00dApp",
+	"build": {
+		"dockerfile": "Dockerfile"
+	},
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"bradlc.vscode-tailwindcss",
+				"golang.go"
+			]
+		}
+	}
+	// "mounts": [
+	// 	"source=C:/Program Files (x86)/Steam,target=/mnt/steam,type=bind,consistency=cached",
+	// 	"source=C:/Program Files (x86)/Steam/steamapps/common/FPSAimTrainer/FPSAimTrainer,target=/mnt/kovaaks,type=bind,consistency=cached"
+	// ]
+}

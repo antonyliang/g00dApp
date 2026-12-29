@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+import { StoreProvider } from '../../hooks/useStore'
+import { NOW, run } from '../../lib/analysis/testFixtures'
+import { makeGoal } from '../../lib/trainer/tracker'
+import { TrainerPage } from './index'
+
+const api = vi.hoisted(() => ({
+  getScenarioHistory: vi.fn(),
+  getSettings: vi.fn(),
+  saveScenarioNote: vi.fn(),
+  getBenchmarks: async () => [],
+  getFavoriteBenchmarks: async () => [],
+  getAllBenchmarkProgresses: async () => ({ progresses: {}, failures: {} }),
+  getScenarioPlayCounts: async () => ({}),
+}))
+vi.mock('../../lib/internal', () => api)
+vi.mock('../../../wailsjs/runtime', () => ({ EventsOn: () => () => {} }))
+afterEach(cleanup)
+
+it('waits for saved scoring and applies corrections only to future targets', async () => {
+  localStorage.setItem('trainer:thresholdTracker', JSON.stringify([
+    { name: 'A', goals: [makeGoal('g1')] },
+    { name: 'B', goals: [makeGoal('g1')] },
+  ]))
+  let receive!: (settings: unknown) => void
+  api.getSettings.mockReturnValue(new Promise(resolve => { receive = resolve }))
+  api.getScenarioHistory.mockImplementation(async (name: string) =>
+    [60, 65, 70].map((duration, i) => run(1000 - duration, NOW - i * 120000, name, {
+      Duration: duration + 5, 'Pause Duration': 5, 'Challenge Start': '11:59:00', 'Fight Time': 1,
+    })),
+  )
+  await act(async () => {
+    render(
+      <MemoryRouter initialEntries={['/trainer']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <StoreProvider><TrainerPage /></StoreProvider>
+      </MemoryRouter>,
+    )
+  })
+  expect(screen.getAllByText('PB 940')).toHaveLength(2)
+  expect(screen.getAllByPlaceholderText('score')).toHaveLength(2)
+  await act(async () => receive({ scenarioNotes: { B: { formula: 'raw', notes: 'practice', sens: '20' } } }))
+  expect(screen.getByDisplayValue('937')).toBeTruthy()
+  expect(screen.getByDisplayValue('893')).toBeTruthy()
+  const select = screen.getByLabelText<HTMLSelectElement>('Scoring for B')
+  expect(select.value).toBe('raw')
+  await act(async () => { fireEvent.change(select, { target: { value: 'auto' } }) })
+  expect(api.saveScenarioNote).toHaveBeenCalledWith('B', 'practice', '20', '')
+  expect(select.selectedOptions[0].textContent).toContain('Gauntlet')
+  fireEvent.click(screen.getByTitle('Add another goal for B'))
+  expect(screen.getAllByDisplayValue('937')).toHaveLength(2)
+  expect(screen.getByDisplayValue('893')).toBeTruthy()
+})

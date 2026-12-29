@@ -1,0 +1,4 @@
+testdata/stats/** -text -whitespace
+frontend/wailsjs/** linguist-generated=true -whitespace
+licenses/** -whitespace
+*.sh text eol=lf
