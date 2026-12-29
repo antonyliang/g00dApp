@@ -1,5 +1,7 @@
-import { CircleHelp, Plus, RotateCcw, Timer, Trash2, Zap } from 'lucide-react'
+import { CircleHelp, Play, Plus, RotateCcw, Timer, Trash2, X, Zap } from 'lucide-react'
 import { useState } from 'react'
+import { LaunchScenario } from '../../../wailsjs/go/main/App'
+import { Button } from '../shared/Button'
 import type { ScoringOverride, ScoringType } from '../../lib/trainer/scoring'
 import { scenarioSummary, type HistoryRanks } from '../../lib/trainer/summary'
 import { defaultTargetFor, type GoalPatch, type ScenarioRun, type TrackedProgress } from '../../lib/trainer/tracker'
@@ -31,6 +33,17 @@ export function ScenarioBlock({
   const { current, targets, qualified, required } = scenarioSummary(progress)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
+  const [launching, setLaunching] = useState(false)
+  const [launchError, setLaunchError] = useState('')
+
+  async function play() {
+    setLaunching(true)
+    setLaunchError('')
+    try { await LaunchScenario(name) }
+    catch (reason) { setLaunchError(`Could not open ${name} in KovaaK’s. ${String(reason)}`) }
+    finally { setLaunching(false) }
+  }
+
   const scoring = override === 'auto' ? detected : override
   const preview = ready ? defaultTargetFor(personalBest, thresholdRatio, scoring === 'decay' ? 'decay' : 'raw') : null
   const Icon = scoring === 'decay' ? Zap : scoring === 'raw' ? Timer : CircleHelp
@@ -39,7 +52,13 @@ export function ScenarioBlock({
   return (
     <article aria-label="Active scenario" className="bg-surface-2 border border-primary rounded-2xl p-4 lg:p-6 min-w-0">
       <div className="flex flex-wrap items-center gap-2.5">
-        <h2 className="text-xl leading-tight tracking-normal font-semibold flex-auto break-words min-w-0">{name}</h2>
+        <div className="flex items-center gap-2.5 flex-auto min-w-0">
+          <h2 className="text-xl leading-tight tracking-normal font-semibold break-words min-w-0">{name}</h2>
+          <Button type="button" variant="accent" className="shrink-0" disabled={launching} onClick={play}
+            aria-label={`Play ${name} in KovaaK’s`}>
+            <Play size={15} fill="currentColor" />{launching ? 'Opening…' : 'Play'}
+          </Button>
+        </div>
         <label
           className={`inline-flex items-center gap-1.5 rounded-md text-xs font-semibold py-1.5 px-2 ${
             scoring === 'decay' ? 'bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-warning'
@@ -68,6 +87,12 @@ export function ScenarioBlock({
           <Trash2 size={15} />Remove scenario
         </button>
       </div>
+      {launchError && (
+        <div role="alert" className="flex items-center gap-2 text-sm text-danger mt-2">
+          {launchError}
+          <button type="button" aria-label="Dismiss launch error" onClick={() => setLaunchError('')}><X size={16} /></button>
+        </div>
+      )}
       {error && <p role="alert" className="text-sm text-danger mt-2">Couldn’t save scoring</p>}
       {runs ? <ScoreTrend runs={runs} target={current?.threshold ?? targets[0] ?? null} targets={targets} overlay={historyRanks}
         preview={preview} thresholdRatio={thresholdRatio} personalBest={personalBest} />

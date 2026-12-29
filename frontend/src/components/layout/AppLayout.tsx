@@ -8,7 +8,6 @@ import { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { TrainingProgressContext, useTrainingProgress } from '../../hooks/useTrainingProgress'
 import { useTrainingWindow } from '../../hooks/useTrainingWindow'
 import { Loading } from '../shared/Loading'
-import { TrainingDock } from './TrainingDock'
 import './workspace.css'
 
 function Header() {
@@ -41,7 +40,7 @@ function Header() {
 export function AppLayout() {
   useAppInitialization()
   const { tracked, clearedAt, latchAchieved } = useThresholdTracker()
-  const { progressWindow, period } = useTrainingWindow(clearedAt)
+  const { progressWindow } = useTrainingWindow(clearedAt)
   const live = useTrainingProgress(tracked, progressWindow)
   const onTrain = useMatch('/trainer') != null
 
@@ -60,7 +59,6 @@ export function AppLayout() {
         <div className="flex-1 min-w-0 min-h-0 overflow-hidden">
           <Suspense fallback={<Loading />}><Outlet /></Suspense>
         </div>
-        {onTrain && tracked.length > 0 && <TrainingDock progresses={live.progresses} period={period} />}
       </div>
     </TrainingProgressContext.Provider>
   )

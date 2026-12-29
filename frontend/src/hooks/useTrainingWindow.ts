@@ -6,7 +6,7 @@ import { useUIState } from './useUIState'
 
 export function useTrainingWindow(clearedAt: number | null) {
   const activeSession = useStore(s => s.isInSession ? s.sessions[0] : null)
-  // Keep the original Train preference when viewing the dock from other pages.
+  // Keep the original Train preference when tracking progress on other pages.
   const [period, setPeriod] = useUIState<'today' | 'session'>('page:/trainer:period', 'today')
   const [day, setDay] = useState(() => new Date())
   useEffect(() => {
