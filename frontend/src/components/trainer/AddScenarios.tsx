@@ -27,8 +27,10 @@ type Preset = { name: string; rows: SensitivityRow[] }
 const blankRow: SensitivityRow = { plays: String(DEFAULT_REQUIRED_PLAYS), sensitivity: '' }
 const field = 'min-w-0 rounded border border-primary bg-surface-3 text-primary px-2 py-1.5 text-sm'
 
-export function AddScenarios(props: Props) {
-  const [open, setOpen] = useState(false)
+export function AddScenarios({ open, setOpen, ...props }: Props & {
+  open: boolean
+  setOpen: (open: boolean) => void
+}) {
   return (
     <>
       <Button variant="accent" onClick={() => setOpen(true)}><Plus size={16} className="mr-1" />Add scenarios</Button>

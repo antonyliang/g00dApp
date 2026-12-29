@@ -139,12 +139,12 @@ export function useThresholdTracker() {
 
   // A new menu can reuse scenario names and goal IDs. Remount their editable drafts on start.
   const [menuRevision, setMenuRevision] = useUIState('trainer:menuRevision', 0, { persist: false })
-  const startMenu = useCallback((items: TrackedScenario[], title = '') => {
+  const startMenu = useCallback((items: TrackedScenario[], title = '', selected = '', cutoff = 0) => {
     setMenu(title)
-    setSelection(items[0]?.name ?? '')
+    setSelection(items.some(item => item.name === selected) ? selected : items[0]?.name ?? '')
     setMenuRevision(prev => prev + 1)
     setTracked(items)
-    setClearedAt(0)
+    setClearedAt(cutoff)
   }, [setMenuRevision, setTracked, setClearedAt, setMenu, setSelection])
 
   const appendScenarios = useCallback((items: TrackedScenario[]) =>
@@ -170,6 +170,7 @@ export function useThresholdTracker() {
 
   return {
     tracked,
+    selection,
     menuRevision,
     startMenu,
     appendScenarios,

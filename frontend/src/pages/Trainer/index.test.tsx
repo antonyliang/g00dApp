@@ -186,5 +186,10 @@ describe('Trainer session progress', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop tracking' }))
     expect(screen.queryByRole('button', { name: 'Select Alpha' })).toBeNull()
     expect(active().getByRole('heading', { name: 'Beta' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'New menu' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(screen.getByRole('dialog', { name: 'Add scenarios' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Select Beta' })).toBeNull()
   })
 })

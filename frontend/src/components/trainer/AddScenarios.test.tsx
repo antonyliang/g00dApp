@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AddScenarios } from './AddScenarios'
@@ -27,9 +27,14 @@ const progress: BenchmarkProgress = {
     name, score: 0, scenarioRank: 0, thresholds: [],
   })) }] }],
 }
+function Picker(props: Omit<ComponentProps<typeof AddScenarios>, 'open' | 'setOpen'>) {
+  const [open, setOpen] = useState(false)
+  return <AddScenarios {...props} open={open} setOpen={setOpen} />
+}
+
 function openBuilder(defaultRatio?: number) {
   const onAdd = vi.fn<(scenarios: TrackedScenario[]) => void>()
-  render(<AddScenarios defaultRatio={defaultRatio} tracked={[{ name: 'already', goals: [] }]} benchmarks={[benchmark]} progresses={{ 7: progress }} onAdd={onAdd} />)
+  render(<Picker defaultRatio={defaultRatio} tracked={[{ name: 'already', goals: [] }]} benchmarks={[benchmark]} progresses={{ 7: progress }} onAdd={onAdd} />)
   fireEvent.click(screen.getByRole('button', { name: 'Add scenarios' }))
   return onAdd
 }
@@ -97,7 +102,7 @@ it('blocks invalid targets and keeps malformed sensitivities from silently becom
 })
 
 it('filters known gauntlets without discarding unknown scenarios', () => {
-  render(<AddScenarios overrides={new Map([['Pasu', 'decay']])} tracked={[]} benchmarks={[]} progresses={{}} onAdd={vi.fn()} />)
+  render(<Picker overrides={new Map([['Pasu', 'decay']])} tracked={[]} benchmarks={[]} progresses={{}} onAdd={vi.fn()} />)
   click('Add scenarios')
   change('Scoring type', 'hide')
   expect(screen.queryByText('✦ Pasu')).toBeNull()

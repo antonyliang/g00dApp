@@ -47,6 +47,7 @@ const MENU_COLUMNS: BenchmarkColumnFlags = {
 }
 
 export function TrainerPage() {
+  const [adding, setAdding] = useState(false)
   const [menu] = useUIState<string>('trainer:activeMenu', '')
   const [, setSelected] = useUIState<string>('trainer:activeScenario', '')
   const playedViewport = useRef<HTMLDivElement>(null)
@@ -202,8 +203,8 @@ export function TrainerPage() {
           </select>
           <Dropdown size="sm" label="Threshold" ariaLabel="Threshold" value={String(threshold)}
             onChange={v => setThreshold(Number(v))} options={THRESHOLD_OPTIONS} />
-          <Menus tracker={tracker} ratio={threshold} />
-          <AddScenarios defaultRatio={threshold} overrides={overrides} tracked={tracked} benchmarks={benchmarks} progresses={progresses}
+          <Menus tracker={tracker} ratio={threshold} onNewMenu={() => setAdding(true)} />
+          <AddScenarios open={adding} setOpen={setAdding} defaultRatio={threshold} overrides={overrides} tracked={tracked} benchmarks={benchmarks} progresses={progresses}
             onAdd={items => {
               tracker.appendScenarios(items)
               if (items.length) setSelected(items[0].name)
