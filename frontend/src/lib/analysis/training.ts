@@ -12,8 +12,7 @@ export interface PeriodAverage {
 
 export interface TrainingSummary {
   totalSeconds: number
-  totalRuns: number
-  averageRunSeconds: number
+  today: TrainingDay
   perDay: PeriodAverage
   perWeek: PeriodAverage
   perMonth: PeriodAverage
@@ -69,7 +68,6 @@ function streakLengths(days: readonly number[]): number[] {
 export function summarizeTraining(days: readonly TrainingDay[], today: string): TrainingSummary | null {
   if (days.length === 0) return null
   const totalSeconds = sumOf(days, d => d.seconds)
-  const totalRuns = sumOf(days, d => d.runs)
   const dayNumbers = days.map(d => dayNumber(d.date))
   const lastDay = dayNumbers[dayNumbers.length - 1]
   const calendarDays = lastDay - dayNumbers[0] + 1
@@ -84,8 +82,7 @@ export function summarizeTraining(days: readonly TrainingDay[], today: string): 
 
   return {
     totalSeconds,
-    totalRuns,
-    averageRunSeconds: totalSeconds / totalRuns,
+    today: days.find(d => d.date === today) ?? { date: today, runs: 0, seconds: 0 },
     perDay: average(1, days.length),
     perWeek: average(DAYS_PER_WEEK, new Set(days.map(d => weekNumber(d.date))).size),
     perMonth: average(DAYS_PER_MONTH, new Set(days.map(d => d.date.slice(0, 7))).size),

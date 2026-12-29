@@ -80,7 +80,6 @@ export const InlineBenchmarkRows = memo(function InlineBenchmarkRows({
                   g={ref.group}
                   si={0}
                   compactMode
-                  showNotesCol={columns.showNotesCol}
                   showTargetCol={columns.showTargetCol}
                   showHistoryCol={columns.showHistoryCol}
                   threshold={threshold}
@@ -94,7 +93,6 @@ export const InlineBenchmarkRows = memo(function InlineBenchmarkRows({
                   // benchmark's rank ladder, so bind that here.
                   handleContextMenu={(e, name, thresholds) =>
                     actions.handleContextMenu(e, name, thresholds, ref.ranks)}
-                  openNotes={actions.openNotes}
                   openHistory={(name, thresholds) =>
                     actions.openHistory(name, thresholds, ref.ranks)}
                   openInSessions={actions.openInSessions}

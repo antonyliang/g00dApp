@@ -1,4 +1,5 @@
 import { ChevronRight, Star } from 'lucide-react';
+import { PinBenchmark } from './PinBenchmark'
 import type { MouseEvent } from 'react';
 
 type BenchmarkCardProps = {
@@ -7,11 +8,13 @@ type BenchmarkCardProps = {
   abbreviation: string
   color?: string
   isFavorite: boolean
+  pinned?: boolean
+  onTogglePin?: (id: string) => void
   onOpen: (id: string) => void
   onToggleFavorite: (id: string) => void
 }
 
-export function BenchmarkCard({ id, title, abbreviation, color, isFavorite, onOpen, onToggleFavorite }: BenchmarkCardProps) {
+export function BenchmarkCard({ id, title, abbreviation, color, isFavorite, pinned = false, onTogglePin, onOpen, onToggleFavorite }: BenchmarkCardProps) {
   const handleToggle = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
     onToggleFavorite(id)
@@ -49,6 +52,7 @@ export function BenchmarkCard({ id, title, abbreviation, color, isFavorite, onOp
             {abbreviation}
           </span>
         )}
+        {onTogglePin && <PinBenchmark name={title} pinned={pinned} onToggle={() => onTogglePin(id)} />}
         {/* Right arrow hint (non-interactive) */}
         <div className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary transition-colors duration-150 group-hover:text-primary pointer-events-none">
           <ChevronRight size={16} />

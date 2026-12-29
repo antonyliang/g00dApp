@@ -9,6 +9,7 @@ type BenchmarkHeaderCellsProps = {
    * Drag handle for the scenario column's resizer. Omitted by views that render
    * the table at a fixed width and so have nothing to resize.
    */
+  resetWidth?: () => void
   onHandleMouseDown?: (e: React.MouseEvent) => void
   /** Width of the scenario cell, matched to the grid's first track. */
   scenarioWidth?: number
@@ -27,9 +28,10 @@ export function BenchmarkHeaderCells({
   visibleRanks,
   hasEnergy,
   onHandleMouseDown,
+  resetWidth,
   scenarioWidth,
 }: BenchmarkHeaderCellsProps) {
-  const { showNotesCol, showTargetCol, showHistoryCol } = columns
+  const { showTargetCol, showHistoryCol } = columns
   const label = 'text-[11px] text-secondary uppercase tracking-wide'
 
   return (
@@ -39,6 +41,8 @@ export function BenchmarkHeaderCells({
         {onHandleMouseDown && (
           <div
             onMouseDown={onHandleMouseDown}
+            onDoubleClick={resetWidth}
+            title="Drag to resize, double-click to fit scenario names"
             className="absolute top-0 right-0 h-full w-2 cursor-col-resize group"
             role="separator"
             aria-orientation="vertical"
@@ -49,7 +53,6 @@ export function BenchmarkHeaderCells({
         )}
       </div>
       <div className={`${label} text-center`}></div>
-      {showNotesCol && <div className={`${label} text-center`}></div>}
       {showTargetCol && (
         <div className={`${label} text-center`} title="Target score">Target</div>
       )}

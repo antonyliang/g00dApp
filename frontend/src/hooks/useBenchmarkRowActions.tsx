@@ -18,7 +18,6 @@ import { useThresholdTracker } from './useThresholdTracker'
  * thresholds, so whoever renders it binds the ranks in a closure.
  */
 export type BenchmarkRowActions = {
-  openNotes: (scenario: string) => void
   openHistory: (scenario: string, thresholds: number[], ranks: RankDef[]) => void
   handleContextMenu: (
     e: React.MouseEvent,
@@ -163,12 +162,9 @@ export function useBenchmarkRowActions(seedRatio?: number): {
     </>
   )
 
-  // Stable identity, so a memoized row renderer is not re-rendered by this hook
-  // alone — bar `openNotes`, which changes when settings land. A row renderer
-  // that also takes `settings` re-renders on that anyway.
   const actions = useMemo<BenchmarkRowActions>(
-    () => ({ openNotes, openHistory, handleContextMenu, openInSessions }),
-    [openNotes, openHistory, handleContextMenu, openInSessions],
+    () => ({ openHistory, handleContextMenu, openInSessions }),
+    [openHistory, handleContextMenu, openInSessions],
   )
 
   return { settings, actions, overlays, saveScoring }

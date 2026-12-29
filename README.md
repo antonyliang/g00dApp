@@ -33,5 +33,5 @@ See [contributing](CONTRIBUTING.md), [attribution](ATTRIBUTION.md) and the [GNU 
 - **Add scenarios** lets you select multiple scenarios, apply a percentage of PB and save a set of sensitivity requirements. Use cm/360 as your in-game sensitivity scale for specific goals. Other recorded scales count only toward Any.
 - **My menus** saves the active list. Start refreshes percentage goals against current PBs, while manually typed scores stay fixed. Today includes earlier runs on the same local calendar day. Use Clear progress in training settings to count from now.
 - **Auto** uses timed history to distinguish fixed 60-second scenarios from gauntlets. Unknown uses raw scoring. Use the selector beside a scenario to override it for future targets. The picker uses recent runs and the active menu uses full history.
-- **Play** sends the selected scenario to Steam. Change sensitivity inside the game. **Monitor** follows the latest run in your menu and can stay on top.
+- **Play** sends the selected scenario to Steam. Change sensitivity inside the game.
 - **My menus → Scenarios and menu actions → Export** writes an ordered collection with one play per scenario under the game's Saved/SaveGames/Playlists directory. Export requires the original stats directory next to Saved. If the game edits an export, choose a different menu name to preserve those edits.

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Doughnut } from 'react-chartjs-2';
+import { rankCounts } from '../../lib/benchmarks/rankAnalysis'
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { usePageState } from '../../hooks/usePageState';
 import { CHART_DECIMALS } from '../../lib/constants';
@@ -20,52 +21,33 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex, height
   const theme = useChartTheme()
 
   type ScopeLevel = 'all' | 'category' | 'subcategory'
-  const [level, setLevel] = usePageState<ScopeLevel>('bench:ranks:level', 'all')
-  const [catIdx, setCatIdx] = usePageState<number>('bench:ranks:catIdx', 0)
-  const [subIdx, setSubIdx] = usePageState<number>('bench:ranks:subIdx', 0)
+  const scopeKey = `bench:ranks:${bench.difficulties[difficultyIndex]?.kovaaksBenchmarkId}`
+  const [level, setLevel] = usePageState<ScopeLevel>(`${scopeKey}:level`, 'all')
+  const [catIdx, setCatIdx] = usePageState<number>(`${scopeKey}:catIdx`, 0)
+  const [subIdx, setSubIdx] = usePageState<number>(`${scopeKey}:subIdx`, 0)
 
   const categories = progress?.categories || []
 
+  const categoryIndex = categories[catIdx] ? catIdx : 0
+  const cat = categories[categoryIndex]
+  const groupIndex = cat?.groups?.[subIdx] ? subIdx : 0
   const scopeScenarios = useMemo(() => {
-    const normCatIdx = Math.min(Math.max(0, catIdx), Math.max(0, categories.length - 1))
-    const cat = categories[normCatIdx]
     if (level === 'all') return categories.flatMap(c => c.groups.flatMap(g => g.scenarios))
     if (!cat) return []
     if (level === 'category') return cat.groups.flatMap(g => g.scenarios)
-    const normSubIdx = Math.min(Math.max(0, subIdx), Math.max(0, (cat.groups?.length || 1) - 1))
-    const g = cat.groups?.[normSubIdx]
-    return g?.scenarios || []
-  }, [categories, level, catIdx, subIdx])
+    return cat.groups?.[groupIndex]?.scenarios ?? []
+  }, [categories, level, cat, groupIndex])
 
-  const counts = useMemo(() => {
-    const n = rankDefs.length
-    const arr = Array.from({ length: n }, () => 0)
-    let below = 0
-    for (const s of scopeScenarios) {
-      const r = Number(s?.scenarioRank || 0)
-      if (r <= 0) below++
-      else arr[Math.min(n, r) - 1]++
-    }
-    return { byRank: arr, below }
-  }, [scopeScenarios, rankDefs])
-
-  const labels = useMemo(() => {
-    const names = rankDefs.map(r => r.name)
-    return counts.below > 0 ? ['Below R1', ...names] : names
-  }, [rankDefs, counts.below])
-
-  const bgColors = useMemo(() => {
-    const cols = rankDefs.map(r => r.color)
-    const below = theme.neutral
-    return counts.below > 0 ? [below, ...cols] : cols
-  }, [rankDefs, counts.below, theme.neutral])
+  const counts = useMemo(() => rankCounts(scopeScenarios, rankDefs.length), [scopeScenarios, rankDefs.length])
+  const labels = useMemo(() => ['Unranked', ...rankDefs.map(r => r.name)], [rankDefs])
+  const bgColors = useMemo(() => [theme.neutral, ...rankDefs.map(r => r.color)], [rankDefs, theme.neutral])
 
   const data = useMemo(() => ({
     labels,
     datasets: [
       {
         label: 'Scenarios by achieved rank',
-        data: counts.below > 0 ? [counts.below, ...counts.byRank] : counts.byRank,
+        data: counts,
         backgroundColor: bgColors,
         borderColor: bgColors,
         borderWidth: 1,
@@ -77,7 +59,7 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex, height
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
-      legend: { display: true, position: 'right' as const, labels: { color: theme.textSecondary } },
+      legend: { display: false },
       tooltip: {
         backgroundColor: theme.tooltipBg,
         titleColor: theme.textPrimary,
@@ -96,17 +78,14 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex, height
 
   // Build controls for scope selection
   const catOptions = categories.map((c, i) => ({ label: c.name || `Category ${i + 1}`, value: String(i) }))
-  const subOptions = (() => {
-    const c = categories[Math.min(Math.max(0, catIdx), Math.max(0, categories.length - 1))]
-    return (c?.groups || []).map((g, i) => ({ label: g.name || `Group ${i + 1}`, value: String(i) }))
-  })()
+  const subOptions = (cat?.groups ?? []).map((g, i) => ({ label: g.name || `Group ${i + 1}`, value: String(i) }))
 
   const infoContent = (
     <div>
       <div className="mb-2">Distribution of achieved ranks across the selected scope.</div>
       <ul className="list-disc pl-5 text-secondary">
         <li>Colors match rank colors for the opened difficulty.</li>
-        <li>“Below R1” indicates scenarios not yet at the first rank.</li>
+        <li>“Unranked” indicates scenarios not yet at the first rank.</li>
       </ul>
     </div>
   )
@@ -137,16 +116,18 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex, height
           {level !== 'all' && (
             <>
               <select
-                className="px-2 py-1 rounded bg-surface-3 border border-primary"
-                value={String(catIdx)}
-                onChange={e => setCatIdx(Number(e.target.value))}
+                className="min-w-0 px-2 py-1 rounded bg-surface-3 border border-primary"
+                aria-label="Category"
+                value={String(categoryIndex)}
+                onChange={e => { setCatIdx(Number(e.target.value)); setSubIdx(0) }}
               >
                 {catOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
               {level === 'subcategory' && (
                 <select
-                  className="px-2 py-1 rounded bg-surface-3 border border-primary"
-                  value={String(subIdx)}
+                  className="min-w-0 px-2 py-1 rounded bg-surface-3 border border-primary"
+                  aria-label="Subcategory"
+                  value={String(groupIndex)}
                   onChange={e => setSubIdx(Number(e.target.value))}
                 >
                   {subOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -156,11 +137,24 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex, height
           )}
         </div>
         <div className="flex-1 min-h-0">
-          {labels.length === 0 ? (
+          {!scopeScenarios.length || !rankDefs.length ? (
             <div className="h-full flex items-center justify-center text-sm text-secondary">No data.</div>
           ) : (
-            <div className="h-full pb-4">
-              <Doughnut data={data as any} options={options as any} />
+            <div className="h-full grid grid-cols-2 grid-rows-1 items-center gap-4">
+              <div className="relative min-w-0 h-full">
+                <Doughnut data={data} options={options} />
+              </div>
+              <dl aria-label="Scenarios by achieved rank" className="max-h-full overflow-y-auto text-sm pr-2">
+                {labels.map((label, index) => (
+                  <div key={index} className="flex items-center gap-2 py-1">
+                    <dt className="flex gap-2 items-center min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: bgColors[index] }} />
+                      <span className="truncate" title={label}>{label}</span>
+                    </dt>
+                    <dd className="ml-auto tabular-nums font-medium">{counts[index]}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           )}
         </div>

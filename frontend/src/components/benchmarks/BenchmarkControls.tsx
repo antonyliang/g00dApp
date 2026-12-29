@@ -13,8 +13,6 @@ type BenchmarkControlsProps = {
   toggleManualRank: (idx: number) => void
   resetManual: () => void
   autoHidden: Set<number>
-  showNotesCol: boolean
-  setShowNotesCol: (v: boolean) => void
   showTargetCol: boolean
   setShowTargetCol: (v: boolean) => void
   showHistoryCol: boolean
@@ -27,7 +25,6 @@ export function BenchmarkControls({
   visibleRankCount, setVisibleRankCount,
   manuallyHidden, toggleManualRank, resetManual,
   autoHidden,
-  showNotesCol, setShowNotesCol,
   showTargetCol, setShowTargetCol,
   showHistoryCol, setShowHistoryCol
 }: BenchmarkControlsProps) {
@@ -60,7 +57,6 @@ export function BenchmarkControls({
       <div className="space-y-3">
         <h3 className="text-sm font-medium text-primary">Feature Columns</h3>
         <div className="flex flex-wrap gap-4">
-          <Toggle size="sm" label="Notes" checked={showNotesCol} onChange={setShowNotesCol} />
           <Toggle size="sm" label="Target" checked={showTargetCol} onChange={setShowTargetCol} />
           <Toggle size="sm" label="History" checked={showHistoryCol} onChange={setShowHistoryCol} />
         </div>

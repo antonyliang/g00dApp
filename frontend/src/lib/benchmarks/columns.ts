@@ -10,7 +10,6 @@
 import {
   ENERGY_COL_WIDTH,
   HISTORY_COL_WIDTH,
-  NOTES_COL_WIDTH,
   PADDING_COL_WIDTH,
   PLAYS_COL_WIDTH,
   RANK_MIN_WIDTH,
@@ -20,7 +19,6 @@ import {
 
 /** Which optional columns a benchmark table is showing. */
 export type BenchmarkColumnFlags = {
-  showNotesCol: boolean
   showTargetCol: boolean
   showHistoryCol: boolean
 }
@@ -61,7 +59,6 @@ export function benchmarkColumnSpec(args: BenchmarkColumnArgs): BenchmarkColumn[
   return [
     fixed('scenario', Math.round(args.scenarioWidth)),
     fixed('gutterLeft', PADDING_COL_WIDTH),
-    ...(args.showNotesCol ? [fixed('notes', NOTES_COL_WIDTH)] : []),
     ...(args.showTargetCol ? [fixed('target', THRESHOLD_COL_WIDTH)] : []),
     ...(args.showHistoryCol ? [fixed('history', HISTORY_COL_WIDTH)] : []),
     fixed('gutterRight', PADDING_COL_WIDTH),

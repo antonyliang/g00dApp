@@ -1,5 +1,6 @@
 import { Camera, ChevronLeft, Star } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PinBenchmark } from '../../components/benchmarks/PinBenchmark'
 import ShareBenchmarkProgress from '../../components/benchmarks/ShareBenchmarkProgress';
 import { SegmentedControl } from '../../components/shared/SegmentedControl';
 import { Tabs } from '../../components/shared/Tabs';
@@ -15,6 +16,8 @@ import { OverviewTab } from './tabs/Overview';
 type BenchmarksDetailProps = {
   id: string
   bench?: Benchmark
+  pinned?: boolean
+  onTogglePin?: (id: string) => void
   favorites: string[]
   onToggleFav: (id: string) => void
   onBack: () => void
@@ -60,7 +63,7 @@ function useBenchmarkShare() {
   return { renderShare, setRenderShare, shareRef }
 }
 
-export function BenchmarksDetail({ id, bench, favorites, onToggleFav, onBack }: BenchmarksDetailProps) {
+export function BenchmarksDetail({ id, bench, favorites, pinned = false, onTogglePin, onToggleFav, onBack }: BenchmarksDetailProps) {
   const [tab, setTab] = useUIState<'overview' | 'analysis'>(`benchmark:${id}:tab`, 'overview')
   const { progress, loading, error, difficultyIndex, setDifficultyIndex } = useOpenedBenchmarkProgress({ id, bench: bench ?? null })
   const { renderShare, setRenderShare, shareRef } = useBenchmarkShare()
@@ -75,7 +78,7 @@ export function BenchmarksDetail({ id, bench, favorites, onToggleFav, onBack }: 
       <Tabs
         tabs={[
           { id: 'overview', label: 'Overview', content: <OverviewTab bench={bench} difficultyIndex={difficultyIndex} loading={loading} error={error} progress={progress} standing={standing} /> },
-          { id: 'analysis', label: 'Analysis', content: <AnalysisTab bench={bench} difficultyIndex={difficultyIndex} loading={loading} error={error} progress={progress} /> },
+          { id: 'analysis', label: 'Analysis', content: <AnalysisTab bench={bench} difficultyIndex={difficultyIndex} loading={loading} error={error} progress={progress} standing={standing} /> },
         ]}
         active={tab}
         onChange={(id) => setTab(id as any)}
@@ -112,6 +115,9 @@ export function BenchmarksDetail({ id, bench, favorites, onToggleFav, onBack }: 
                   fill={favorites.includes(id) ? 'currentColor' : 'none'}
                 />
               </button>
+              {bench && onTogglePin && (
+                <PinBenchmark name={bench.benchmarkName} pinned={pinned} onToggle={() => onTogglePin(id)} />
+              )}
             </div>
           </div>
         }

@@ -1,5 +1,5 @@
 import { useBenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
-import { Info, Settings2 } from 'lucide-react'
+import { Settings2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useBenchmarkColumns } from '../../hooks/useBenchmarkColumns'
 import { useBenchmarkVisibility } from '../../hooks/useBenchmarkVisibility'
@@ -16,7 +16,6 @@ import { Dropdown } from '../shared/Dropdown'
 import { Modal } from '../shared/Modal'
 import { Toggle } from '../shared/Toggle'
 import { BenchmarkControls } from './BenchmarkControls'
-import { BenchmarkInfoModal } from './BenchmarkInfoModal'
 import { BenchmarkProgressHeader } from './BenchmarkProgressHeader'
 import { BenchmarkScenarioRow } from './BenchmarkScenarioRow'
 import { BenchmarkStandingSummary } from './BenchmarkStandingSummary'
@@ -51,18 +50,17 @@ export function BenchmarkProgress({
 
   const [threshold, setThreshold] = usePageState<number>('bench:progress:threshold', 0.95)
   const { settings, actions, overlays } = useBenchmarkRowActions(threshold)
-  const { openNotes, openInSessions } = actions
+  const { openInSessions } = actions
   const openHistory = (scenario: string, thresholds: number[]) => actions.openHistory(scenario, thresholds, rankDefs)
   const handleContextMenu = (event: React.MouseEvent, scenario: string, thresholds: number[]) => actions.handleContextMenu(event, scenario, thresholds, rankDefs)
 
-  const { scenarioWidth, onHandleMouseDown } = useResizableScenarioColumn({ initialWidth: 220, min: 140, max: 600 })
+  const { scenarioWidth, onHandleMouseDown, resetWidth } = useResizableScenarioColumn(
+    containerRef, categories, `benchmark:${benchmarkId ?? 'default'}:scenarioWidth`,
+  )
 
   const [hScrollEnabled, setHScrollEnabled] = usePageState<boolean>('bench:progress:horizontalScroll', false)
-  const [compactMode, setCompactMode] = usePageState<boolean>('bench:progress:compactMode', false)
-  const [showLegend, setShowLegend] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
 
-  const [showNotesCol, setShowNotesCol] = usePageState<boolean>('bench:progress:showNotesCol', true)
   const [showTargetCol, setShowTargetCol] = usePageState<boolean>('bench:progress:showTargetCol', true)
   const [showHistoryCol, setShowHistoryCol] = usePageState<boolean>('bench:progress:showHistoryCol', true)
 
@@ -83,10 +81,9 @@ export function BenchmarkProgress({
   // One flags object for the geometry, the header cells and the rows, so the
   // positional grid cannot drift out of step with its track list.
   const columnFlags = useMemo<BenchmarkColumnFlags>(() => ({
-    showNotesCol,
     showTargetCol,
     showHistoryCol,
-  }), [showNotesCol, showTargetCol, showHistoryCol])
+  }), [showTargetCol, showHistoryCol])
 
   const { dynamicColumns, excludeLeftWidth } = useBenchmarkColumns({
     ...columnFlags,
@@ -106,7 +103,6 @@ export function BenchmarkProgress({
       <div className="flex flex-wrap gap-3 items-center justify-between text-sm text-primary">
         <BenchmarkStandingSummary standing={standing} benchmarkProgress={progress.benchmarkProgress} />
         <div className="flex flex-wrap items-center gap-3">
-          <Toggle size="sm" label="Compact mode" checked={compactMode} onChange={setCompactMode} />
           <Toggle size="sm" label="Horizontal scroll" checked={hScrollEnabled} onChange={setHScrollEnabled} />
           {showTargetCol && (
             <Dropdown
@@ -125,13 +121,6 @@ export function BenchmarkProgress({
           >
             <Settings2 size={18} />
           </button>
-          <button
-            className="p-1 rounded hover:bg-surface-3 text-primary"
-            onClick={() => setShowLegend(true)}
-            title="Benchmark information"
-          >
-            <Info size={18} />
-          </button>
         </div>
       </div>
 
@@ -142,6 +131,7 @@ export function BenchmarkProgress({
               dynamicColumns={dynamicColumns}
               scenarioWidth={scenarioWidth}
               onHandleMouseDown={onHandleMouseDown}
+              resetWidth={resetWidth}
               columns={columnFlags}
               visibleRanks={visibleRanks}
               hasEnergy={hasEnergy}
@@ -153,11 +143,11 @@ export function BenchmarkProgress({
               const displayCatColor = catColor ? `color-mix(in srgb, ${catColor}, white)` : 'var(--text-primary)'
 
               return (
-                <div key={catName} className={`border border-primary rounded bg-surface-3 overflow-hidden ${compactMode ? 'mt-1' : 'mt-3'}`}>
+                <div key={catName} className="border border-primary rounded bg-surface-3 overflow-hidden mt-3">
                   <div className="flex">
                     <div className="w-8 px-1 py-2 flex items-center justify-center">
                       <span
-                        className={`font-bold tracking-wide ${compactMode ? 'text-[10px]' : 'text-[11px]'}`}
+                        className="font-bold tracking-wide text-[11px]"
                         style={{
                           color: displayCatColor,
                           writingMode: 'vertical-rl',
@@ -167,7 +157,7 @@ export function BenchmarkProgress({
                         {catName}
                       </span>
                     </div>
-                    <div className={`flex-1 p-2 ${compactMode ? 'space-y-1' : 'space-y-3'}`}>
+                    <div className="flex-1 p-2 space-y-3">
                       {groups.map((g, gi) => {
                         const displaySubColor = g.color ? `color-mix(in srgb, ${g.color}, white)` : 'var(--text-primary)'
                         return (
@@ -175,7 +165,7 @@ export function BenchmarkProgress({
                             <div className="w-6 pr-2 flex items-center justify-center flex-shrink-0">
                               {g.name ? (
                                 <span
-                                  className={`font-bold tracking-wide ${compactMode ? 'text-[10px]' : 'text-[11px]'}`}
+                                  className="font-bold tracking-wide text-[11px]"
                                   style={{
                                     color: displaySubColor,
                                     writingMode: 'vertical-rl',
@@ -185,7 +175,7 @@ export function BenchmarkProgress({
                                   {g.name}
                                 </span>
                               ) : (
-                                <span className={`text-secondary ${compactMode ? 'text-[9px]' : 'text-[10px]'}`} style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>{MISSING_STR}</span>
+                                <span className="text-secondary text-[10px]" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>{MISSING_STR}</span>
                               )}
                             </div>
                             <div className="flex-1 min-w-max content-center">
@@ -196,8 +186,7 @@ export function BenchmarkProgress({
                                     s={s}
                                     g={g}
                                     si={si}
-                                    compactMode={compactMode}
-                                    showNotesCol={showNotesCol}
+                                    compactMode={false}
                                     showTargetCol={showTargetCol}
                                     showHistoryCol={showHistoryCol}
                                     threshold={threshold}
@@ -208,7 +197,6 @@ export function BenchmarkProgress({
                                     groupIndex={firstGroup + gi}
                                     playCount={playCountFor(playCountMap, s.name)}
                                     handleContextMenu={handleContextMenu}
-                                    openNotes={openNotes}
                                     openHistory={openHistory}
                                     openInSessions={openInSessions}
                                   />
@@ -226,7 +214,6 @@ export function BenchmarkProgress({
           </div>
         </div>
       )}
-      <BenchmarkInfoModal isOpen={showLegend} onClose={() => setShowLegend(false)} />
 
       <Modal isOpen={showSettings} onClose={() => setShowSettings(false)} title="View Settings" width="600px" height="auto">
         <div className="p-4">
@@ -240,8 +227,6 @@ export function BenchmarkProgress({
             toggleManualRank={toggleManualRank}
             resetManual={resetManual}
             autoHidden={autoHidden}
-            showNotesCol={showNotesCol}
-            setShowNotesCol={setShowNotesCol}
             showTargetCol={showTargetCol}
             setShowTargetCol={setShowTargetCol}
             showHistoryCol={showHistoryCol}

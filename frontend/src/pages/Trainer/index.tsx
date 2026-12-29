@@ -2,10 +2,11 @@ import { AddScenarios } from '../../components/trainer/AddScenarios'
 import { Menus } from '../../components/trainer/Menus'
 import { dayWindow } from '../../lib/trainer/menu'
 import { ChevronUp, Eraser, Target } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EventsOn } from '../../../wailsjs/runtime'
 import { Dropdown } from '../../components/shared/Dropdown'
 import { InlineBenchmarkRows } from '../../components/trainer/InlineBenchmarkRows'
+import { RankScrollControls } from '../../components/trainer/RankScrollControls'
 import { PinnedRow } from '../../components/trainer/PinnedRow'
 import { ThresholdTracker } from '../../components/trainer/ThresholdTracker'
 import { useBenchmarkCatalogRevision } from '../../hooks/useBenchmarkCatalogRevision'
@@ -38,12 +39,13 @@ const THRESHOLD_OPTIONS = [
 ]
 
 const INLINE_COLUMNS: BenchmarkColumnFlags = {
-  showNotesCol: false,
   showTargetCol: true,
   showHistoryCol: false,
 }
 
 export function TrainerPage() {
+  const goalViewport = useRef<HTMLDivElement>(null)
+  const playedViewport = useRef<HTMLDivElement>(null)
   const activeSession = useStore(s => s.isInSession ? s.sessions[0] : null)
 
   // One threshold for new goals and the inline benchmark rows.
@@ -226,7 +228,7 @@ export function TrainerPage() {
           shares one fixed-width grid template, so the columns still line up under
           its scrollbar; headings and goal rows are `sticky left-0`, so they stay
           put while the rank columns move under them. */}
-      <div className="overflow-x-auto">
+      <div ref={goalViewport} role="region" aria-label="Training progress" tabIndex={0} className="overflow-x-auto">
         <div className="w-full min-w-max">
           <ThresholdTracker
             tracker={tracker}
@@ -235,7 +237,8 @@ export function TrainerPage() {
             defaultRatio={threshold}
             overrides={overrides}
             onOverride={saveScoring}
-            headerSlot={tracked.length > 0 || index.refs.length > 0 ? (
+            headerSlot={tracked.length > 0 || index.refs.length > 0 ? <>
+              <RankScrollControls viewport={goalViewport} />
               <Dropdown
                 size="sm"
                 label="Threshold"
@@ -244,7 +247,7 @@ export function TrainerPage() {
                 onChange={(v) => setThreshold(Number(v))}
                 options={THRESHOLD_OPTIONS}
               />
-            ) : null}
+            </> : null}
           />
         </div>
       </div>
@@ -257,7 +260,7 @@ export function TrainerPage() {
       )}
 
       {untrackedScenarios.length > 0 && (
-        <div className="overflow-x-auto">
+        <div ref={playedViewport} role="region" aria-label="Played scenarios" tabIndex={0} className="overflow-x-auto">
           <div className="w-full min-w-max space-y-2">
             <PinnedRow
               left={
@@ -270,6 +273,7 @@ export function TrainerPage() {
               }
               right={
                 <>
+                  {!playedCollapsed && <RankScrollControls viewport={playedViewport} />}
                   <button
                     className="inline-flex items-center gap-1 text-xs px-1.5 py-1 rounded text-secondary hover:text-primary hover:bg-surface-3"
                     onClick={() => setPlayedClearedAt(Date.now())}

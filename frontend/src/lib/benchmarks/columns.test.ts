@@ -7,7 +7,6 @@ import {
 } from './columns'
 import {
   HISTORY_COL_WIDTH,
-  NOTES_COL_WIDTH,
   PADDING_COL_WIDTH,
   PLAYS_COL_WIDTH,
   SCORE_COL_WIDTH,
@@ -18,7 +17,6 @@ const base: BenchmarkColumnArgs = {
   scenarioWidth: 220,
   visibleRankCount: 3,
   hasEnergy: false,
-  showNotesCol: true,
   showTargetCol: true,
   showHistoryCol: true,
 }
@@ -26,15 +24,13 @@ const base: BenchmarkColumnArgs = {
 const names = (args: Partial<BenchmarkColumnArgs> = {}) =>
   benchmarkColumnSpec({ ...base, ...args }).map(c => c.name)
 
-/** Every combination of the three optional columns, plus energy. */
+/** Every combination of the two optional columns, plus energy. */
 const flagCombos = () => {
   const combos: Array<Partial<BenchmarkColumnArgs>> = []
-  for (const showNotesCol of [false, true]) {
-    for (const showTargetCol of [false, true]) {
-      for (const showHistoryCol of [false, true]) {
-        for (const hasEnergy of [false, true]) {
-          combos.push({ showNotesCol, showTargetCol, showHistoryCol, hasEnergy })
-        }
+  for (const showTargetCol of [false, true]) {
+    for (const showHistoryCol of [false, true]) {
+      for (const hasEnergy of [false, true]) {
+        combos.push({ showTargetCol, showHistoryCol, hasEnergy })
       }
     }
   }
@@ -44,14 +40,14 @@ const flagCombos = () => {
 describe('benchmarkColumnSpec', () => {
   it('lays the cells down in the order the row emits them', () => {
     expect(names()).toEqual([
-      'scenario', 'gutterLeft', 'notes', 'target', 'history',
+      'scenario', 'gutterLeft', 'target', 'history',
       'gutterRight', 'plays', 'score', 'rank0', 'rank1', 'rank2',
     ])
   })
 
   it('drops the track for every column the table is not showing', () => {
     expect(names({
-      showNotesCol: false, showTargetCol: false, showHistoryCol: false,
+      showTargetCol: false, showHistoryCol: false,
     })).toEqual(['scenario', 'gutterLeft', 'gutterRight', 'plays', 'score', 'rank0', 'rank1', 'rank2'])
   })
 
@@ -111,14 +107,14 @@ describe('benchmarkColumnsTemplate', () => {
 describe('benchmarkExcludeLeftWidth', () => {
   it('sums the fixed tracks through Score, and no further', () => {
     expect(benchmarkExcludeLeftWidth(base)).toBe(
-      220 + PADDING_COL_WIDTH + NOTES_COL_WIDTH + THRESHOLD_COL_WIDTH +
+      220 + PADDING_COL_WIDTH + THRESHOLD_COL_WIDTH +
       HISTORY_COL_WIDTH + PADDING_COL_WIDTH + PLAYS_COL_WIDTH + SCORE_COL_WIDTH,
     )
   })
 
   it('shrinks with the columns the table drops', () => {
     expect(benchmarkExcludeLeftWidth({
-      ...base, showNotesCol: false, showTargetCol: false, showHistoryCol: false,
+      ...base, showTargetCol: false, showHistoryCol: false,
     })).toBe(220 + PADDING_COL_WIDTH + PADDING_COL_WIDTH + PLAYS_COL_WIDTH + SCORE_COL_WIDTH)
   })
 

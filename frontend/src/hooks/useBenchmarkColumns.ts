@@ -16,7 +16,6 @@ export function useBenchmarkColumns({
   scenarioWidth,
   visibleRankCount,
   hasEnergy,
-  showNotesCol,
   showTargetCol,
   showHistoryCol,
   rankTrack,
@@ -28,7 +27,6 @@ export function useBenchmarkColumns({
       scenarioWidth,
       visibleRankCount,
       hasEnergy,
-      showNotesCol,
       showTargetCol,
       showHistoryCol,
       rankTrack,
@@ -38,7 +36,7 @@ export function useBenchmarkColumns({
       excludeLeftWidth: benchmarkExcludeLeftWidth(spec),
     }
   }, [
-    scenarioWidth, visibleRankCount, hasEnergy, showNotesCol,
+    scenarioWidth, visibleRankCount, hasEnergy,
     showTargetCol, showHistoryCol, rankTrack,
   ])
 }

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // Its own file because useUIState caches the tracker list at module level, so a
 // second render in index.test.tsx would inherit that test's tracked scenarios.
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { StoreProvider, useStore } from '../../hooks/useStore'
 import { NOW, run } from '../../lib/analysis/testFixtures'
 import { makeGoal } from '../../lib/trainer/tracker'
@@ -79,4 +80,33 @@ describe('Trainer play counts', () => {
     expect(screen.getByTitle('2 plays counted in this period, at any sensitivity')).toBeTruthy()
     expect(screen.getByText('57')).toBeTruthy()
   })
+})
+
+it('scrolls the Played ranks independently with no scenarios in Training Progress', async () => {
+  function Setup() {
+    const { clearAll } = useThresholdTracker()
+    const { setScenarios } = useStore(s => s)
+    return <button onClick={() => { clearAll(); setScenarios(runs) }}>Load untracked runs</button>
+  }
+  render(
+    <MemoryRouter initialEntries={['/trainer']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <StoreProvider><Setup /><TrainerPage /></StoreProvider>
+    </MemoryRouter>,
+  )
+  await act(async () => { fireEvent.click(screen.getByText('Load untracked runs')) })
+  const played = screen.getByRole('region', { name: 'Played scenarios' })
+  const scrollBy = vi.fn()
+  Object.defineProperties(played, {
+    clientWidth: { value: 600 }, scrollWidth: { value: 1000 }, scrollBy: { value: scrollBy },
+  })
+  fireEvent.scroll(played)
+  expect(screen.queryByTitle('Stop tracking Alpha')).toBeNull()
+  fireEvent.click(within(played).getByRole('button', { name: 'Show higher ranks' }))
+  expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: expect.any(Number) }))
+  expect(scrollBy.mock.calls[0][0].left).toBeGreaterThan(0)
+  played.scrollLeft = 400
+  fireEvent.scroll(played)
+  expect(within(played).getByRole('button', { name: 'Show higher ranks' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.click(within(played).getByRole('button', { name: 'Show lower ranks' }))
+  expect(scrollBy.mock.calls[1][0].left).toBeLessThan(0)
 })

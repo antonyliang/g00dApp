@@ -24,8 +24,7 @@ describe('summarizeTraining', () => {
     )
     expect(summary).toMatchObject({
       totalSeconds: 8400,
-      totalRuns: 100,
-      averageRunSeconds: 84,
+      today: { date: '2026-03-01', runs: 0, seconds: 0 },
       perDay: { calendar: 300, active: 2100 },
       perWeek: { calendar: 2100, active: 2800 },
       perMonth: { calendar: 8400, active: 8400 },

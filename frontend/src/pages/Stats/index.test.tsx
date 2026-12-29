@@ -63,6 +63,15 @@ describe('StatsPage', () => {
     expect(rowNames()).toEqual(['Short One', 'Long One'])
   })
 
+  it('shows time played today and resets it at local midnight', async () => {
+    vi.setSystemTime(new Date(2026, 9, 24, 23, 59, 30))
+    await renderPage()
+    expect(screen.queryByText('Total runs')).toBeNull()
+    expect(tileValue('Time today')).toBe('1h 7m')
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(tileValue('Time today')).toBe('0s')
+  })
+
   it('selects only favorites and shows lifetime splits even with a restricted timeline', async () => {
     api.getBenchmarks.mockResolvedValue(['Aim', 'Track', 'Other'].map((benchmarkName, i) => ({
       benchmarkName, abbreviation: 'VT', rankCalculation: 'basic', difficulties: [{ difficultyName: 'Easy', kovaaksBenchmarkId: i + 1 }],

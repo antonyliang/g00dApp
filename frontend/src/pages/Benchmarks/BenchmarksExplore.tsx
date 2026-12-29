@@ -42,9 +42,11 @@ function useBenchmarkList(items: BenchmarkListItem[], favorites: string[]) {
   }
 }
 
-export function BenchmarksExplore({ items, favorites, loading, onToggleFav, onOpen }: {
+export function BenchmarksExplore({ items, favorites, loading, pinned = [], onTogglePin, onToggleFav, onOpen }: {
   items: BenchmarkListItem[];
   favorites: string[];
+  pinned?: string[];
+  onTogglePin?: (id: string) => void;
   loading: boolean;
   onToggleFav: (id: string) => void;
   onOpen: (id: string) => void;
@@ -64,7 +66,7 @@ export function BenchmarksExplore({ items, favorites, loading, onToggleFav, onOp
   return (
     <div className="space-y-4 h-full p-4 overflow-auto">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-lg font-medium">Benchmark - Explore</div>
+        <div className="text-lg font-medium">Explore benchmarks</div>
         <div className="flex flex-wrap items-center gap-2">
           <Input
             value={query}
@@ -100,6 +102,8 @@ export function BenchmarksExplore({ items, favorites, loading, onToggleFav, onOp
                 title={b.title}
                 abbreviation={b.abbreviation}
                 color={b.color}
+                pinned={pinned.includes(b.id)}
+                onTogglePin={onTogglePin}
                 isFavorite={favorites.includes(b.id)}
                 onOpen={onOpen}
                 onToggleFavorite={onToggleFav}

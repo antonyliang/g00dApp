@@ -1,4 +1,3 @@
-import { Monitor } from './Monitor'
 import { Settings2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useOpenInSessions } from '../../hooks/useOpenInSessions'
@@ -8,7 +7,6 @@ import {
   computeTrackedProgress,
   DEFAULT_TARGET_RATIO,
   type ProgressWindow,
-  type ScenarioRun,
 } from '../../lib/trainer/tracker'
 import { detectScoring, type ScoringOverride } from '../../lib/trainer/scoring'
 import type { TargetMode } from '../../lib/benchmarks/target'
@@ -67,7 +65,6 @@ export function ThresholdTracker({
     clearProgress,
     resetClearedProgress,
   } = tracker
-  const [monitor, setMonitor] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   // Untracking throws a scenario's goals away, so it asks first. Held here
   // rather than per-block so one dialog serves every row.
@@ -134,17 +131,6 @@ export function ThresholdTracker({
     0,
   )
 
-  if (monitor) {
-    const latest = new Map<string, ScenarioRun>()
-    if (window) for (const scenario of tracked) {
-      for (const run of runsByName.get(scenario.name) ?? []) {
-        if (run.ts >= Math.max(window.from, scenario.countsFrom ?? 0) && run.ts <= window.through &&
-            run.ts > (latest.get(scenario.name)?.ts ?? 0)) latest.set(scenario.name, run)
-      }
-    }
-    return <Monitor items={progresses} latest={latest} onClose={() => setMonitor(false)} />
-  }
-
   return (
     <div className="space-y-2">
       <PinnedRow
@@ -166,7 +152,6 @@ export function ThresholdTracker({
         }
         right={
           <>
-            <Button disabled={!tracked.length} onClick={() => setMonitor(true)}>Monitor</Button>
             {headerSlot}
             <button
               className="p-1 rounded hover:bg-surface-3 text-primary"

@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-func TestScenarioURIUsesSteamAndEscapesQueryDelimiters(t *testing.T) {
+func TestScenarioURILaunchesChallengeAndEscapesQueryDelimiters(t *testing.T) {
 	got, err := scenarioURI(" ✦ Aim+;name=abc&?#/% ")
-	if err != nil || got != "steam://run/824270/?action=jump-to-scenario;name=%E2%9C%A6%20Aim%2B%3Bname%3Dabc%26%3F%23%2F%25" {
+	if err != nil || got != "steam://run/824270//?action=jump-to-scenario&name=%E2%9C%A6%20Aim%2B%3Bname%3Dabc%26%3F%23%2F%25&mode=challenge" {
 		t.Fatalf("unsafe or invalid Steam URI: %q %v", got, err)
 	}
 	for _, name := range []string{" ", "x\x00y", "abc\ndef"} {

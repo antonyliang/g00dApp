@@ -33,10 +33,10 @@ func scenarioURI(name string) (string, error) {
 	if name == "" || !utf8.ValidString(name) || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return "", errors.New("invalid scenario name")
 	}
-	// Steam's parameters use semicolons. Encode spaces as %20 and literal
-	// plus signs as %2B so both survive the URL handler.
+	// Match the game's Challenge link. Escape just the scenario name so
+	// spaces, literal plus signs and query separators survive Steam.
 	escaped := strings.ReplaceAll(url.QueryEscape(name), "+", "%20")
-	return "steam://run/824270/?action=jump-to-scenario;name=" + escaped, nil
+	return "steam://run/824270//?action=jump-to-scenario&name=" + escaped + "&mode=challenge", nil
 }
 
 type playlistScenario struct {

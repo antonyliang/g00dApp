@@ -1,4 +1,4 @@
-import { ChartLine, NotebookPen } from 'lucide-react'
+import { ChartLine } from 'lucide-react'
 import { Fragment, type MouseEvent } from 'react'
 import { computeTarget, parseTargetMode, type TargetMode } from '../../lib/benchmarks/target'
 import { cellFill, computeFillColor } from '../../lib/benchmarks/ui'
@@ -13,7 +13,6 @@ type BenchmarkScenarioRowProps = {
   g: ProgressGroup
   si: number
   compactMode: boolean
-  showNotesCol: boolean
   showTargetCol: boolean
   showHistoryCol: boolean
   /** Threshold fraction (e.g. 0.95) applied to the high score. */
@@ -28,7 +27,6 @@ type BenchmarkScenarioRowProps = {
   groupIndex?: number
   playCount: number
   handleContextMenu: (e: MouseEvent, scenario: string, thresholds: number[]) => void
-  openNotes: (scenario: string) => void
   openHistory: (scenario: string, thresholds: number[]) => void
   openInSessions: (scenario: string) => void
 }
@@ -36,14 +34,14 @@ type BenchmarkScenarioRowProps = {
 export function BenchmarkScenarioRow({
   s, g, si,
   compactMode,
-  showNotesCol, showTargetCol, showHistoryCol,
+  showTargetCol, showHistoryCol,
   threshold,
   settings,
   mode = parseTargetMode(settings?.scenarioNotes?.[s.name]?.formula),
   ranks, visibleRankIndices,
   energy, groupIndex = 0,
   playCount,
-  handleContextMenu, openNotes, openHistory, openInSessions
+  handleContextMenu, openHistory, openInSessions
 }: BenchmarkScenarioRowProps) {
   const sName = s.name
   const maxes: number[] = s.thresholds
@@ -60,6 +58,8 @@ export function BenchmarkScenarioRow({
         <div className="w-1 h-3 rounded-full mr-2 flex-shrink-0" style={{ backgroundColor: rankColor }} />
         <button
           type="button"
+          data-scenario-name
+          title={sName}
           className="truncate text-left hover:text-accent"
           onClick={() => openInSessions(sName)}
         >
@@ -67,18 +67,6 @@ export function BenchmarkScenarioRow({
         </button>
       </div>
       <div />
-      {showNotesCol && (
-        <div className="flex items-center justify-center">
-          <button
-            className={`${compactMode ? 'p-0.5' : 'p-1'} rounded hover:bg-surface-3 border border-transparent hover:border-primary ${settings?.scenarioNotes?.[sName]?.notes ? 'text-accent' : 'text-secondary'}`}
-            title="Notes & Sensitivity"
-            onClick={() => openNotes(sName)}
-            aria-label={`Notes for ${sName}`}
-          >
-            <NotebookPen size={compactMode ? 14 : 16} />
-          </button>
-        </div>
-      )}
       {showTargetCol && (
         <div
           className={`${compactMode ? 'text-[10px]' : 'text-[12px]'} ${mode === 'decay' ? 'text-accent' : 'text-primary'} flex items-center justify-center`}

@@ -5,6 +5,7 @@ import { BenchmarkHeaderCells } from './BenchmarkHeaderCells'
 type BenchmarkProgressHeaderProps = {
   dynamicColumns: string
   scenarioWidth: number
+  resetWidth: () => void
   onHandleMouseDown: (e: React.MouseEvent) => void
   columns: BenchmarkColumnFlags
   visibleRanks: RankDef[]
@@ -15,6 +16,7 @@ export function BenchmarkProgressHeader({
   dynamicColumns,
   scenarioWidth,
   onHandleMouseDown,
+  resetWidth,
   columns,
   visibleRanks,
   hasEnergy,
@@ -36,6 +38,7 @@ export function BenchmarkProgressHeader({
                     columns={columns}
                     visibleRanks={visibleRanks}
                     hasEnergy={hasEnergy}
+                    resetWidth={resetWidth}
                     onHandleMouseDown={onHandleMouseDown}
                     scenarioWidth={scenarioWidth}
                   />

@@ -45,7 +45,7 @@ function TrainingOverview({ stats }: { stats: TrainingStats }) {
           <StatTile label="Average per week" value={time(summary.perWeek.calendar)} detail={`${time(summary.perWeek.active)} per week played`} />
           <StatTile label="Average per month" value={time(summary.perMonth.calendar)} detail={`${time(summary.perMonth.active)} per month played`} />
           <StatTile label="Unique scenarios" value={formatNumber(stats.scenarios.length)} />
-          <StatTile label="Total runs" value={formatNumber(summary.totalRuns)} detail={`${time(summary.averageRunSeconds)} average run`} />
+          <StatTile label="Time today" value={time(summary.today.seconds)} detail={pluralize(summary.today.runs, 'run')} />
           <StatTile
             label="Days played"
             value={formatNumber(summary.activeDays)}

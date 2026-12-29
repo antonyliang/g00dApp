@@ -40,7 +40,9 @@ export function ScenarioBenchmarkProgress({
   const containerRef = useRef<HTMLDivElement | null>(null)
 
   // Resizable scenario column + dynamic grid columns
-  const { scenarioWidth, onHandleMouseDown } = useResizableScenarioColumn({ initialWidth: 220, min: 140, max: 600 })
+  const { scenarioWidth, onHandleMouseDown, resetWidth } = useResizableScenarioColumn(
+    containerRef, !loading && !error && scenario ? scenarioName : '', `sessions:${selectedBenchId}:scenarioWidth`,
+  )
   // Columns: Scenario | Pad | Score | Rank1..N (each rank flexible)
   const dynamicColumns = useMemo(() => {
     const rankTracks = ranks.map(() => `minmax(${RANK_MIN_WIDTH}px,1fr)`).join(' ')
@@ -97,6 +99,8 @@ export function ScenarioBenchmarkProgress({
                   <span>Scenario</span>
                   <div
                     onMouseDown={onHandleMouseDown}
+                    onDoubleClick={resetWidth}
+                    title="Drag to resize, double-click to fit scenario names"
                     className="absolute top-0 right-0 h-full w-2 cursor-col-resize group"
                     role="separator"
                     aria-orientation="vertical"
@@ -115,7 +119,9 @@ export function ScenarioBenchmarkProgress({
                   const score = scenario.score
                   return (
                     <>
-                      <div className="text-[13px] text-primary truncate flex items-center">{scenarioName}</div>
+                      <div className="text-[13px] text-primary flex items-center">
+                        <span data-scenario-name className="truncate" title={scenarioName}>{scenarioName}</span>
+                      </div>
                       <div />
                       <div className="text-[12px] text-primary flex items-center">{formatNumber(score)}</div>
                       {ranks.map((r: { name: string; color: string }, i: number) => {
