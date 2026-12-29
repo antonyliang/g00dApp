@@ -4,7 +4,7 @@ import { selectedSessionId, sessionPick } from '../../lib/sessions'
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Dropdown } from '../../components/shared/Dropdown';
-import { ListDetail } from '../../components/shared/ListDetail';
+import { ListDetail, ResultRow } from '../../components/shared/ListDetail';
 import { Tabs } from '../../components/shared/Tabs';
 import { usePageState } from '../../hooks/usePageState';
 import { useStore } from '../../hooks/useStore';
@@ -58,23 +58,16 @@ export function SessionsPage() {
             />
           </>}
           items={filteredViews}
-          renderItem={(view) => {
-            const sess = view.session
-            return (
-              <button key={sess.id} aria-pressed={activeId === sess.id} onClick={() => setPickedId(sessionPick(sessions, sess.id))} className={`min-w-0 w-full text-left px-2 py-1 rounded border ${activeId === sess.id ? 'bg-surface-3 border-accent' : 'border-primary hover:bg-surface-3'}`}>
-                <div className="flex justify-between items-center">
-                  <div className="font-medium text-primary flex items-center gap-2">
-                    <span title={view.dateTitle}>{view.dateLabel}</span>
-                  </div>
-                  <div className="text-xs text-secondary ml-2 whitespace-nowrap text-right">{view.timeLabel}</div>
-                </div>
-                <div className="text-xs text-secondary flex justify-between items-center">
-                  <span>{view.summary}</span>
-                  <span className="whitespace-nowrap text-right">{view.ago}</span>
-                </div>
-              </button>
-            )
-          }}
+          renderItem={(view) => (
+            <ResultRow
+              label={`${view.dateLabel} ${view.timeLabel}`}
+              title={view.dateTitle}
+              summary={view.summary}
+              ago={view.ago}
+              selected={activeId === view.session.id}
+              onSelect={() => setPickedId(sessionPick(sessions, view.session.id))}
+            />
+          )}
           emptyPlaceholder={<div className="p-3 text-sm text-secondary">No sessions match your filters.</div>}
           detailHeader={activeView ? <div className="text-base font-medium text-primary truncate">{activeView.displayName}</div> : null}
           detail={<SessionDetail session={activeSession} />}

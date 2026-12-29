@@ -13,10 +13,11 @@ describe('session projections', () => {
     expect(sessionTimestamp('123')).toBe(123)
     expect(sessionTimestamp(current.end)).toBe(now)
     const view = sessionView(current, now, 'en-US')
-    expect(view.summary).toBe('1 runs, 1m')
+    expect(view.summary).toBe('1 run, 1m')
+    expect(sessionView({ ...current, items: [...current.items, ...current.items] }, now, 'en-US').summary).toBe('2 runs, 1m')
     expect(view.ago).toBe('1 min ago')
     expect(view.displayName).toContain('2026')
-    expect(sessionView({ ...current, start: 'broken' }, now, 'en-US')).toMatchObject({ displayName: 'Unknown Session', timeLabel: '', summary: '1 runs' })
+    expect(sessionView({ ...current, start: 'broken' }, now, 'en-US')).toMatchObject({ displayName: 'Unknown Session', timeLabel: '', summary: '1 run' })
   })
   it('filters by dates, scenarios, minimum runs and personal bests without mutating views', () => {
     const view = sessionView(current, now, 'en-US')

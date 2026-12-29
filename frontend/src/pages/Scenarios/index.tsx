@@ -6,7 +6,7 @@ import { PerformanceVsSensChart } from '../../components/sessions/PerformanceVsS
 import { ScenarioMetricsPanel } from '../../components/sessions/ScenarioMetricsPanel';
 import { ScenarioPlaysPerDayChart } from '../../components/scenarios/ScenarioPlaysPerDayChart';
 import { Dropdown } from '../../components/shared/Dropdown';
-import { ListDetail } from '../../components/shared/ListDetail';
+import { ListDetail, ResultRow } from '../../components/shared/ListDetail';
 import { useFavoriteBenchmarkFilters } from '../../hooks/useFavoriteBenchmarkFilters';
 import { usePageState } from '../../hooks/usePageState';
 import { useScenarioHistory } from '../../hooks/useScenarioHistory';
@@ -162,18 +162,17 @@ export function ScenariosPage() {
             />
           </>}
           items={filteredNames}
-          renderItem={(n) => {
-            const count = playCounts.get(n) ?? byName.get(n)?.score.length ?? 0
-            const lastPlayed = lastPlayedByName.get(n)
+          renderItem={(name) => {
+            const count = playCounts.get(name) ?? byName.get(name)?.score.length ?? 0
+            const lastPlayed = lastPlayedByName.get(name)
             return (
-              <button key={n} aria-pressed={activeName === n} onClick={() => selectName(n)}
-                className={`min-w-0 w-full text-left px-2 py-1 rounded border ${activeName === n ? 'bg-surface-3 border-accent' : 'border-primary hover:bg-surface-3'}`}>
-                <div className="font-medium text-primary truncate" title={n}>{n}</div>
-                <div className="text-xs text-secondary">
-                  {count} {count === 1 ? 'play' : 'plays'}
-                  {lastPlayed ? ` • ${formatRelativeAgoShort(lastPlayed)}` : ''}
-                </div>
-              </button>
+              <ResultRow
+                label={name}
+                summary={`${count} ${count === 1 ? 'play' : 'plays'}`}
+                ago={lastPlayed ? formatRelativeAgoShort(lastPlayed) : ''}
+                selected={activeName === name}
+                onSelect={() => selectName(name)}
+              />
             )
           }}
           emptyPlaceholder={

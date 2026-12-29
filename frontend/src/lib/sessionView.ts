@@ -30,7 +30,7 @@ export function sessionView(session: Session, nowMs: number, locale: string): Se
     dateLabel: date?.toLocaleDateString(locale) ?? String(session.start ?? ''),
     dateTitle: date?.toLocaleString(locale) ?? String(session.start ?? ''),
     timeLabel: date?.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) ?? '',
-    summary: `${session.items.length} runs${duration ? `, ${duration}` : ''}`,
+    summary: `${session.items.length} ${session.items.length === 1 ? 'run' : 'runs'}${duration ? `, ${duration}` : ''}`,
     ago: start == null ? '' : relativeAgoShort(start, nowMs),
     searchDate: date ? `${date.toLocaleDateString(locale)} ${date.toLocaleString(locale)}`.toLowerCase() : '',
   }

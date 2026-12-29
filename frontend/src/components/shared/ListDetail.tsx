@@ -18,7 +18,28 @@ type Props<T> = {
   detail: ReactNode
 }
 
-const rowHeight = 68
+const rowHeight = 36
+const visibleRows = 4
+
+type ResultRowProps = {
+  label: string
+  title?: string
+  summary: string
+  ago: string
+  selected: boolean
+  onSelect: () => void
+}
+
+export function ResultRow({ label, title, summary, ago, selected, onSelect }: ResultRowProps) {
+  return (
+    <button type="button" aria-pressed={selected} onClick={onSelect}
+      className={`flex items-center gap-4 w-full h-full rounded border px-2 text-left whitespace-nowrap text-xs text-secondary tabular-nums ${selected ? 'bg-surface-3 border-accent' : 'border-primary hover:bg-surface-3'}`}>
+      <span className="flex-1 truncate text-sm font-medium text-primary" title={title ?? label}>{label}</span>
+      <span>{summary}</span>
+      <span className="w-24 text-right">{ago}</span>
+    </button>
+  )
+}
 
 export function ListDetail<T>({
   id, title, search, filterKey, onSearch, filters, items, renderItem, emptyPlaceholder, detailHeader, detail,
@@ -46,27 +67,21 @@ export function ListDetail<T>({
           <nav aria-label={`${title} results`} className="border-t border-primary px-2 pt-2">
             {items.length === 0 ? emptyPlaceholder : (
               <AutoSizer disableHeight>
-                {({ width }) => {
-                  const columns = Math.max(1, Math.floor(width / 290))
-                  const rows = Math.ceil(items.length / columns)
-                  return (
-                    <List
-                      key={JSON.stringify([columns, search, filterKey])}
-                      width={width}
-                      height={Math.min(rows, 2) * rowHeight}
-                      rowHeight={rowHeight}
-                      rowCount={rows}
-                      overscanRowCount={2}
-                      rowRenderer={({ index, key, style }) => (
-                        <div key={key} className="grid gap-2 pb-2" style={{
-                          ...style, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                        }}>
-                          {items.slice(index * columns, (index + 1) * columns).map(renderItem)}
-                        </div>
-                      )}
-                    />
-                  )
-                }}
+                {({ width }) => (
+                  <List
+                    key={JSON.stringify([search, filterKey])}
+                    width={width}
+                    height={Math.min(items.length, visibleRows) * rowHeight}
+                    rowHeight={rowHeight}
+                    rowCount={items.length}
+                    overscanRowCount={2}
+                    rowRenderer={({ index, key, style }) => (
+                      <div key={key} className="pb-1" style={style}>
+                        {renderItem(items[index])}
+                      </div>
+                    )}
+                  />
+                )}
               </AutoSizer>
             )}
           </nav>
