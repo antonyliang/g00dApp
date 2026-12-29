@@ -1,11 +1,9 @@
-import { Check, CircleHelp, Plus, RotateCcw, Timer, Trash2, Zap } from 'lucide-react'
+import { CircleHelp, Plus, RotateCcw, Timer, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import type { ScoringOverride, ScoringType } from '../../lib/trainer/scoring'
 import { scenarioSummary, type HistoryRanks } from '../../lib/trainer/summary'
 import type { GoalPatch, ScenarioRun, TrackedProgress } from '../../lib/trainer/tracker'
-import { formatNumber } from '../../lib/utils'
 import { GoalRow } from './GoalRow'
-import { PlayChip } from './PlayChip'
 import { ScoreTrend } from './ScoreTrend'
 
 type ScenarioBlockProps = {
@@ -30,7 +28,6 @@ export function ScenarioBlock({
 }: ScenarioBlockProps) {
   const { name, goals, personalBest, playCount } = progress
   const { current, targets, qualified, required } = scenarioSummary(progress)
-  const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const scoring = override === 'auto' ? detected : override
@@ -64,9 +61,9 @@ export function ScenarioBlock({
             <option className="bg-surface-2 text-primary" value="decay">Gauntlet</option>
           </select>
         </label>
-        <button onClick={() => setEditing(!editing)} aria-expanded={editing}
-          className="text-sm border border-primary rounded-lg px-3 py-1.5 font-semibold hover:bg-surface-3">
-          {editing ? 'Done' : 'Edit goals'}
+        <button type="button" onClick={onRemove} title={`Stop tracking ${name}`}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-secondary hover:bg-surface-3 hover:text-danger">
+          <Trash2 size={15} />Remove scenario
         </button>
       </div>
       {error && <p role="alert" className="text-sm text-danger mt-2">Couldn’t save scoring</p>}
@@ -83,64 +80,28 @@ export function ScenarioBlock({
           </span>
         </div>
 
-        {editing ? (
-          <div className="space-y-3">
-            {goals.map(g => (
-              <GoalRow
-                // Remount only when a missing target is seeded, so drafts survive latching.
-                key={`${g.goal.id}:${g.goal.threshold == null ? 'unseeded' : 'seeded'}`}
-                goal={g}
-                canRemove={goals.length > 1}
-                onRemove={() => onRemoveGoal(g.goal.id)}
-                onUpdate={patch => onUpdateGoal(g.goal.id, patch)}
-                onReopen={() => onReopenGoal(g.goal.id)}
-              />
-            ))}
-            <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
-              <button className="inline-flex items-center gap-1 rounded-md bg-surface-3 px-2 py-1.5 disabled:opacity-50"
-                disabled={!ready || saving} onClick={onAddGoal} title={`Add another goal for ${name}`}>
-                <Plus size={14} />Add goal
-              </button>
-              <button className="ml-auto inline-flex items-center gap-1 text-secondary hover:text-primary"
-                onClick={onResetProgress} aria-label={`Reset progress for ${name}`}>
-                <RotateCcw size={14} />Reset progress
-              </button>
-              <button className="inline-flex items-center gap-1 text-danger" onClick={onRemove}
-                aria-label={`Stop tracking ${name}`} title={`Stop tracking ${name}`}>
-                <Trash2 size={14} />Remove scenario
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2 tabular-nums">
-            {goals.map(g => (
-              <div key={g.goal.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
-                <strong className="min-w-24 font-medium">{g.goal.cm360 == null ? 'Any' : `${formatNumber(g.goal.cm360)} cm/360`}</strong>
-                <span className="min-w-20 text-secondary" title="Target score">{g.threshold == null ? 'No target yet' : `≥ ${formatNumber(g.threshold)}`}</span>
-                <div role="progressbar" aria-label={`Goal at ${g.goal.cm360 == null ? 'any sensitivity' : g.goal.cm360 + ' cm/360'}`}
-                  aria-valuemin={0} aria-valuemax={g.goal.required} aria-valuenow={g.qualified}
-                  className="flex gap-1 h-1.5 min-w-16 flex-1">
-                  {g.goal.required <= 12
-                    ? Array.from({ length: g.goal.required }, (_, i) =>
-                      <span key={i} className={`grow rounded-full ${i < g.qualified ? g.complete ? 'bg-success' : 'bg-accent' : 'bg-border-secondary'}`} />)
-                    : <span className="w-full bg-border-secondary rounded-full">
-                      <span className={`block h-full rounded-full ${g.complete ? 'bg-success' : 'bg-accent'}`} style={{ width: `${100 * g.qualified / g.goal.required}%` }} />
-                    </span>}
-                </div>
-                <span className="flex justify-end items-center gap-1 min-w-16">
-                  {g.complete && <Check aria-label="Complete" size={14} className="text-success" />}
-                  {g.qualified} / {g.goal.required}
-                </span>
-                {g.plays.length > 0 && (
-                  <div className="w-full flex items-center flex-wrap gap-1">
-                    {g.plays.filter(p => !p.overflow).slice(-4).map((play, i) => <PlayChip key={i} play={play} />)}
-                    {g.overflowCount > 0 && <span className="text-secondary text-xs" title="Extra qualifying plays">+{g.overflowCount}</span>}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
+          <button className="inline-flex items-center gap-1 rounded-md bg-surface-3 px-2 py-1.5 disabled:opacity-50"
+            disabled={!ready || saving} onClick={onAddGoal} title={`Add another goal for ${name}`}>
+            <Plus size={14} />Add goal
+          </button>
+          <button className="ml-auto inline-flex items-center gap-1 text-secondary hover:text-primary"
+            onClick={onResetProgress} aria-label={`Reset progress for ${name}`}>
+            <RotateCcw size={14} />Reset progress
+          </button>
+        </div>
+        <div className="mt-3 space-y-3">
+          {goals.map(g => (
+            <GoalRow
+              key={g.goal.id}
+              goal={g}
+              canRemove={goals.length > 1}
+              onRemove={() => onRemoveGoal(g.goal.id)}
+              onUpdate={patch => onUpdateGoal(g.goal.id, patch)}
+              onReopen={() => onReopenGoal(g.goal.id)}
+            />
+          ))}
+        </div>
       </div>
     </article>
   )

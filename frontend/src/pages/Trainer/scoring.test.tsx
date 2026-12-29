@@ -40,7 +40,6 @@ it('waits for saved scoring and applies corrections only to future targets', asy
     )
   })
   expect(screen.getByText('Personal best').nextElementSibling?.textContent).toBe('940')
-  fireEvent.click(screen.getByRole('button', { name: 'Edit goals' }))
   expect(screen.getByPlaceholderText('score')).toBeTruthy()
   for (const name of ['Select A', 'Select B']) {
     const card = screen.getByRole('button', { name })
@@ -51,7 +50,6 @@ it('waits for saved scoring and applies corrections only to future targets', asy
   expect(screen.getByDisplayValue('937')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Select B' }))
   expect(screen.queryByDisplayValue('937')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Edit goals' }))
   expect(screen.getByDisplayValue('893')).toBeTruthy()
   const select = screen.getByLabelText<HTMLSelectElement>('Scoring for B')
   expect(select.value).toBe('raw')
