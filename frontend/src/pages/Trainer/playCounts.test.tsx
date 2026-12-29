@@ -38,7 +38,7 @@ beforeEach(() => {
   api.getScenarioHistory.mockImplementation(async (name: string) => runs.filter(r => r.stats.Scenario === name))
   api.getSettings.mockResolvedValue({ scenarioNotes: {} })
   api.getFavoriteBenchmarks.mockResolvedValue(['VT-S5'])
-  // The favorite comes last in the catalog, and its scenarios are in reverse menu order.
+  // The catalog and VT scenarios are in reverse display order.
   api.getBenchmarks.mockResolvedValue([{
     benchmarkName: 'Aim', abbreviation: 'AB', color: '#eef', rankCalculation: '', spreadsheetURL: '',
     difficulties: [{ difficultyName: 'Expert', kovaaksBenchmarkId: 2, sharecode: '' }],
@@ -81,7 +81,21 @@ afterEach(() => {
 })
 
 describe('Trainer play counts', () => {
+  it('only shows favorite benchmarks even when a scenario belongs to several', async () => {
+    render(
+      <MemoryRouter initialEntries={['/trainer']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <StoreProvider><TrainerPage /></StoreProvider>
+      </MemoryRouter>,
+    )
+    await act(async () => {})
+    const ranks = within(screen.getByRole('region', { name: 'Training menu ranks' }))
+    expect(ranks.getByRole('button', { name: 'Rank column settings for VT S5 · Novice' })).toBeTruthy()
+    expect(ranks.queryByRole('button', { name: /AB Aim/ })).toBeNull()
+    expect(ranks.getAllByRole('button', { name: 'Beta' })).toHaveLength(1)
+  })
+
   it('groups menu ranks before play and keeps session and all-time counts separate', async () => {
+    api.getFavoriteBenchmarks.mockResolvedValue(['VT-S5', 'AB-Aim'])
     vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
       return this.textContent === 'Alpha' ? 354 : 150
     })

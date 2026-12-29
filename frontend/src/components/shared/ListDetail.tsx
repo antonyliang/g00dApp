@@ -14,6 +14,7 @@ type Props<T> = {
   items: T[]
   renderItem: (item: T) => ReactNode
   emptyPlaceholder: ReactNode
+  detailHeight?: 'fill' | 'content'
   detailHeader: ReactNode
   detail: ReactNode
 }
@@ -42,7 +43,7 @@ export function ResultRow({ label, title, summary, ago, selected, onSelect }: Re
 }
 
 export function ListDetail<T>({
-  id, title, search, filterKey, onSearch, filters, items, renderItem, emptyPlaceholder, detailHeader, detail,
+  id, title, search, filterKey, onSearch, filters, items, renderItem, emptyPlaceholder, detailHeader, detail, detailHeight = 'fill',
 }: Props<T>) {
   const [collapsed, setCollapsed] = useUIState(`results:${id}:collapsed`, false)
   return (
@@ -87,9 +88,9 @@ export function ListDetail<T>({
           </nav>
         )}
       </section>
-      <section aria-label={`${title} details`} className="flex-1 min-h-0 flex flex-col rounded-xl border border-primary bg-surface-2">
+      <section aria-label={`${title} details`} className={`min-h-0 flex flex-col rounded-xl border border-primary bg-surface-2 ${detailHeight === 'fill' ? 'grow' : ''}`}>
         {detailHeader && <div className="px-4 py-3 border-b border-primary shrink-0">{detailHeader}</div>}
-        <div className="p-3 flex-1 min-h-0 overflow-y-auto">{detail}</div>
+        <div className="p-3 flex-auto min-h-0 overflow-y-auto">{detail}</div>
       </section>
     </div>
   )

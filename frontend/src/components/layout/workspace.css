@@ -4,7 +4,7 @@
   flex: none;
   background: var(--shell-bg);
   color: var(--shell-text);
-  padding-inline: clamp(1rem, 3.2vw, 4rem);
+  padding-inline: 1rem;
   gap: clamp(.75rem, 2.6vw, 3rem);
 }
 .workspace-header { height: 60px; border-bottom: 1px solid var(--shell-border); }

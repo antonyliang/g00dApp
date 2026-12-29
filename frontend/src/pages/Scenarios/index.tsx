@@ -137,6 +137,7 @@ export function ScenariosPage() {
 
   return (
     <ListDetail
+      detailHeight="content"
       id="scenarios:list"
       title="Scenarios"
       search={search}

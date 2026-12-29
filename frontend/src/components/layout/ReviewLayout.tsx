@@ -8,7 +8,7 @@ const sections = [
 
 export function ReviewLayout() {
   return (
-    <div className="mx-auto flex h-full max-w-[1600px] flex-col gap-3 px-[clamp(1rem,3.2vw,4rem)] pb-4">
+    <div className="flex h-full flex-col gap-3 px-4 pb-4">
       <header className="flex shrink-0 items-center gap-5 lg:gap-8 border-b border-primary">
         <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">Review</h1>
         <nav aria-label="Review" className="flex gap-6 text-sm font-semibold">

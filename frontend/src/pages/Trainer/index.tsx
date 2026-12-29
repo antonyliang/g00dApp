@@ -149,11 +149,8 @@ export function TrainerPage() {
     [tracked],
   )
 
-  // A menu can include an unplayed scenario from any benchmark. Give
-  // favorites priority in both the grouped rows and the history overlay.
   const menuIndex = useMemo(() => buildBenchmarkRowIndex({
-    benchmarkIds: [...new Set([...favorites, ...benchmarks.map(b => `${b.abbreviation}-${b.benchmarkName}`)])],
-    benchmarks, progresses, scenarioKeys: trackedKeys,
+    benchmarkIds: favorites, benchmarks, progresses, scenarioKeys: trackedKeys,
   }), [favorites, benchmarks, progresses, trackedKeys])
 
   const untrackedScenarios = useMemo(
@@ -193,7 +190,7 @@ export function TrainerPage() {
 
   return (
     <div className="h-full overflow-auto">
-      <div className="max-w-[1500px] mx-auto px-4 lg:px-[4vw] pt-5 lg:pt-6 pb-8 space-y-5">
+      <div className="px-4 pt-5 lg:pt-6 pb-8 space-y-5">
         <div className="flex flex-wrap items-center gap-3">
           <h1 title={menu} className="flex-auto min-w-0 truncate font-semibold text-2xl lg:text-[28px] tracking-normal leading-tight">
             {menu || 'Training menu'}
