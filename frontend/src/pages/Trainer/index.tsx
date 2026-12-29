@@ -6,7 +6,7 @@ import { ChevronUp, Eraser, Target } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EventsOn } from '../../../wailsjs/runtime'
 import { Dropdown } from '../../components/shared/Dropdown'
-import { InlineBenchmarkRows } from '../../components/trainer/InlineBenchmarkRows'
+import { InlineBenchmarkRows, type MenuRankSelection } from '../../components/trainer/InlineBenchmarkRows'
 import { RankScrollControls } from '../../components/trainer/RankScrollControls'
 import { PinnedRow } from '../../components/trainer/PinnedRow'
 import { ThresholdTracker } from '../../components/trainer/ThresholdTracker'
@@ -130,7 +130,7 @@ export function TrainerPage() {
   )
 
   const index = useMemo(
-    () => buildBenchmarkRowIndex({ favorites, benchmarks, progresses, playedKeys }),
+    () => buildBenchmarkRowIndex({ benchmarkIds: favorites, benchmarks, progresses, scenarioKeys: playedKeys }),
     [favorites, benchmarks, progresses, playedKeys],
   )
 
@@ -139,11 +139,12 @@ export function TrainerPage() {
     [tracked],
   )
 
-  // History is available before the first play of the day, unlike session rows.
-  const historyIndex = useMemo(
-    () => buildBenchmarkRowIndex({ favorites, benchmarks, progresses, playedKeys: trackedKeys }),
-    [favorites, benchmarks, progresses, trackedKeys],
-  )
+  // A menu can include an unplayed scenario from any benchmark. Give
+  // favorites priority in both the grouped rows and the history overlay.
+  const menuIndex = useMemo(() => buildBenchmarkRowIndex({
+    benchmarkIds: [...new Set([...favorites, ...benchmarks.map(b => `${b.abbreviation}-${b.benchmarkName}`)])],
+    benchmarks, progresses, scenarioKeys: trackedKeys,
+  }), [favorites, benchmarks, progresses, trackedKeys])
 
   const untrackedScenarios = useMemo(
     () => groupByScenario(
@@ -165,10 +166,13 @@ export function TrainerPage() {
 
   const openInSessions = useOpenInSessions()
 
-  const rowsFor = useCallback((refs: readonly BenchmarkRowRef[], mode?: TargetMode) => (
+  const rowsFor = useCallback((
+    refs: readonly BenchmarkRowRef[],
+    selection?: MenuRankSelection,
+  ) => (
     <InlineBenchmarkRows
       refs={refs}
-      mode={mode}
+      selection={selection}
       columns={INLINE_COLUMNS}
       settings={settings}
       playCounts={totalPlayCounts}
@@ -176,12 +180,6 @@ export function TrainerPage() {
       actions={actions}
     />
   ), [settings, totalPlayCounts, threshold, actions])
-
-  // A tracked scenario shows its benchmark rows once it has been played this session.
-  const extrasFor = useCallback((name: string, mode: TargetMode) => {
-    const refs = index.byScenario.get(normalizeScenarioKey(name))
-    return refs?.length ? rowsFor(refs, mode) : null
-  }, [index, rowsFor])
 
   return (
     <div className="training-workspace h-full overflow-auto">
@@ -208,8 +206,8 @@ export function TrainerPage() {
         <ThresholdTracker
           tracker={tracker}
           window={progressWindow}
-          historyIndex={historyIndex}
-          extrasFor={extrasFor}
+          menuIndex={menuIndex}
+          renderRanks={rowsFor}
           defaultRatio={threshold}
           overrides={overrides}
           onOverride={saveScoring}

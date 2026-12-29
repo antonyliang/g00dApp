@@ -37,13 +37,13 @@ const vt: Benchmark = {
 }
 
 const build = (patch: Partial<BuildBenchmarkRowIndexArgs> = {}) => buildBenchmarkRowIndex({
-  favorites: ['VT-S5'],
+  benchmarkIds: ['VT-S5'],
   benchmarks: [vt],
   progresses: {
     1: progress([[sc('Pasu Voltaic'), sc('1w4ts')]]),
     2: progress([[sc('Pasu Voltaic')]]),
   },
-  playedKeys: new Set(['pasu voltaic', '1w4ts']),
+  scenarioKeys: new Set(['pasu voltaic', '1w4ts']),
   ...patch,
 })
 
@@ -55,6 +55,13 @@ describe('buildBenchmarkRowIndex', () => {
       ['Pasu Voltaic', 'Novice'],
       ['1w4ts', 'Novice'],
       ['Pasu Voltaic', 'Intermediate'],
+    ])
+  })
+
+  it('keeps the training menu order within each difficulty', () => {
+    const { refs } = build({ scenarioKeys: new Set(['1w4ts', 'pasu voltaic']) })
+    expect(refs.map(r => [r.benchmarkId, r.scenario.name])).toEqual([
+      [1, '1w4ts'], [1, 'Pasu Voltaic'], [2, 'Pasu Voltaic'],
     ])
   })
 
@@ -73,16 +80,16 @@ describe('buildBenchmarkRowIndex', () => {
   it('matches a decoratively-prefixed played name to the bare API name', () => {
     // The whole reason both sides normalize: a stat filename "✦ Pasu Voltaic"
     // must find the benchmark's "Pasu Voltaic" row.
-    const { refs } = build({ playedKeys: new Set(['pasu voltaic']) })
+    const { refs } = build({ scenarioKeys: new Set(['pasu voltaic']) })
     expect(refs.map(r => r.scenario.name)).toEqual(['Pasu Voltaic', 'Pasu Voltaic'])
   })
 
   it('leaves out scenarios that were not played this session', () => {
-    expect(build({ playedKeys: new Set() }).refs).toEqual([])
+    expect(build({ scenarioKeys: new Set() }).refs).toEqual([])
   })
 
   it('skips a favorite with no catalogue entry or no progress loaded yet', () => {
-    expect(build({ favorites: ['Nope-Missing'] }).refs).toEqual([])
+    expect(build({ benchmarkIds: ['Nope-Missing'] }).refs).toEqual([])
     expect(build({ progresses: {} }).refs).toEqual([])
   })
 
@@ -96,8 +103,8 @@ describe('buildBenchmarkRowIndex', () => {
       ...byScenario.get('pasu voltaic')!,
       ...byScenario.get('1w4ts')!,
     ]
-    expect(novice[0].playedProgress).toBe(novice[1].playedProgress)
-    expect(scenarioRanksIn(novice[0].playedProgress)).toEqual([2, 3])
+    expect(novice[0].filteredProgress).toBe(novice[1].filteredProgress)
+    expect(scenarioRanksIn(novice[0].filteredProgress)).toEqual([2, 3])
   })
 
   it('resolves the rank window against the played scenarios, not the whole benchmark', () => {
@@ -105,12 +112,12 @@ describe('buildBenchmarkRowIndex', () => {
     // even though an unplayed rank-0 scenario would have held them open.
     const both = progress([[sc('Pasu Voltaic', 3), sc('1w4ts', 0)]])
     const { refs } = buildBenchmarkRowIndex({
-      favorites: ['VT-S5'],
+      benchmarkIds: ['VT-S5'],
       benchmarks: [{ ...vt, difficulties: [vt.difficulties[0]] }],
       progresses: { 1: both },
-      playedKeys: new Set(['pasu voltaic']),
+      scenarioKeys: new Set(['pasu voltaic']),
     })
-    expect(scenarioRanksIn(refs[0].playedProgress)).toEqual([3])
+    expect(scenarioRanksIn(refs[0].filteredProgress)).toEqual([3])
   })
 
   it('carries the scenario group through, for the row that needs it', () => {

@@ -1,10 +1,3 @@
-// Turns the Trainer page's three benchmark payloads — favorites, the benchmark
-// catalogue, and progress keyed by difficulty id — into a per-scenario index, so
-// a tracked scenario's block can ask "which benchmark rows belong to me?".
-//
-// Pure and plain-data in both directions: no hooks, no injected callbacks, so the
-// whole shape of the merged view is testable without rendering anything.
-
 import { normalizeScenarioKey } from '../utils'
 import type {
   Benchmark,
@@ -30,8 +23,8 @@ export type BenchmarkRowRef = {
   group: ProgressGroup
   ranks: RankDef[]
   benchmarkId: number
-  /** Every row of this difficulty uses the same played scenarios for auto-hide. */
-  playedProgress: BenchmarkProgress
+  /** Every row of this difficulty uses the same filtered scenarios for auto-hide. */
+  filteredProgress: BenchmarkProgress
 }
 
 export type BenchmarkRowIndex = {
@@ -42,43 +35,45 @@ export type BenchmarkRowIndex = {
 }
 
 export type BuildBenchmarkRowIndexArgs = {
-  /** Favorited benchmark ids, as `${abbreviation}-${benchmarkName}`. */
-  favorites: readonly string[]
+  /** Ordered benchmark ids, as `${abbreviation}-${benchmarkName}`. */
+  benchmarkIds: readonly string[]
   benchmarks: readonly Benchmark[]
   /** Progress by `kovaaksBenchmarkId`. */
   progresses: Readonly<Record<number, BenchmarkProgress>>
-  /** Scenarios played in the current session, as `normalizeScenarioKey` keys. */
-  playedKeys: ReadonlySet<string>
+  /** Menu or played scenarios in display order, as `normalizeScenarioKey` keys. */
+  scenarioKeys: ReadonlySet<string>
 }
 
 /**
- * Indexes the scenarios played this session that belong to a favorited benchmark.
+ * Indexes matching scenarios in benchmark order, then difficulty and menu order.
  *
  * Rank visibility is resolved per benchmark difficulty against the *filtered*
  * scenario set, so every row of one difficulty shares a rank window — which is
  * what lets a single header line stand above them all.
  */
 export function buildBenchmarkRowIndex(args: BuildBenchmarkRowIndexArgs): BenchmarkRowIndex {
-  const { favorites, benchmarks, progresses, playedKeys } = args
+  const { benchmarkIds, benchmarks, progresses, scenarioKeys } = args
 
+  if (!scenarioKeys.size) return { refs: [], byScenario: new Map() }
+  const order = new Map(Array.from(scenarioKeys, (key, index) => [key, index]))
   const byId = new Map(benchmarks.map(b => [`${b.abbreviation}-${b.benchmarkName}`, b]))
 
-  const refs = favorites.flatMap(favId => {
-    const bench = byId.get(favId)
+  const refs = benchmarkIds.flatMap(catalogId => {
+    const bench = byId.get(catalogId)
     if (!bench) return []
 
     return (bench.difficulties ?? []).flatMap(diff => {
       const progress = diff?.kovaaksBenchmarkId ? progresses[diff.kovaaksBenchmarkId] : undefined
       if (!progress) return []
 
-      const filtered = filterProgressByScenarioKeys(progress, playedKeys)
+      const filtered = filterProgressByScenarioKeys(progress, scenarioKeys)
       const ranks = progress.ranks ?? []
       const benchLabel = `${bench.abbreviation} ${bench.benchmarkName}`.trim()
 
       return (filtered.categories ?? []).flatMap(cat =>
         (cat.groups ?? []).flatMap(group =>
           (group.scenarios ?? []).map<BenchmarkRowRef>(scenario => ({
-            key: `${favId}:${diff.kovaaksBenchmarkId}:${scenario.name}`,
+            key: `${catalogId}:${diff.kovaaksBenchmarkId}:${scenario.name}`,
             scenarioKey: normalizeScenarioKey(scenario.name),
             benchLabel,
             difficultyName: diff.difficultyName ?? '',
@@ -87,10 +82,10 @@ export function buildBenchmarkRowIndex(args: BuildBenchmarkRowIndexArgs): Benchm
             group,
             ranks,
             benchmarkId: diff.kovaaksBenchmarkId,
-            playedProgress: filtered,
+            filteredProgress: filtered,
           })),
         ),
-      )
+      ).sort((a, b) => order.get(a.scenarioKey)! - order.get(b.scenarioKey)!)
     })
   })
 

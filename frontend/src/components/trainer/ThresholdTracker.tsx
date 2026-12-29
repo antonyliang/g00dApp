@@ -5,7 +5,7 @@ import { useUIState } from '../../hooks/useUIState'
 import { useTrainingProgress } from '../../hooks/useTrainingProgress'
 import { scenariosScenarioPath } from '../../lib/routes'
 import { useScenarioRankOverlay } from '../../hooks/useScenarioRankOverlay'
-import type { BenchmarkRowIndex } from '../../lib/trainer/benchmarkRefs'
+import type { BenchmarkRowIndex, BenchmarkRowRef } from '../../lib/trainer/benchmarkRefs'
 import { scenarioSummary } from '../../lib/trainer/summary'
 import type { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { formatNumber, normalizeScenarioKey } from '../../lib/utils'
@@ -18,19 +18,15 @@ import type { TargetMode } from '../../lib/benchmarks/target'
 import { Button } from '../shared/Button'
 import { ConfirmModal } from '../shared/ConfirmModal'
 import { Modal } from '../shared/Modal'
+import type { MenuRankSelection } from './InlineBenchmarkRows'
 import { RankScrollControls } from './RankScrollControls'
 import { ScenarioBlock } from './ScenarioBlock'
 
 type ThresholdTrackerProps = {
   tracker: ReturnType<typeof useThresholdTracker>
   window: ProgressWindow | null
-  /**
-   * Extra content for a scenario's block, rendered below its goals. The Trainer
-   * page uses it for that scenario's benchmark rows; passing an opaque node keeps
-   * benchmark data out of this component entirely.
-   */
-  historyIndex?: BenchmarkRowIndex
-  extrasFor?: (scenarioName: string, mode: TargetMode) => ReactNode
+  menuIndex: BenchmarkRowIndex
+  renderRanks: (rows: readonly BenchmarkRowRef[], selection: MenuRankSelection) => ReactNode
   /**
    * Fraction of a scenario's high score a fresh goal opens at when it has no
    * existing goal to clone a target from — the threshold the user has selected.
@@ -45,8 +41,8 @@ type ThresholdTrackerProps = {
 export function ThresholdTracker({
   tracker,
   window,
-  extrasFor,
-  historyIndex,
+  renderRanks,
+  menuIndex,
   defaultRatio = DEFAULT_TARGET_RATIO,
   overrides,
   onOverride,
@@ -125,13 +121,13 @@ export function ThresholdTracker({
 
   const active = progressByName.get(selected) ?? progresses[0]
   const overlay = useScenarioRankOverlay(active?.name ?? '', 'trainer:showRanks')
-  const favorite = active && historyIndex?.byScenario.get(normalizeScenarioKey(active.name))
+  const match = active && menuIndex.byScenario.get(normalizeScenarioKey(active.name))
     ?.find(ref => ref.scenario.thresholds?.length && ref.ranks.length)
   const historyRanks = overlay.scoreRanks
     ? { ...overlay.scoreRanks, label: overlay.benchName ?? 'Benchmark' }
-    : favorite ? {
-      ranks: favorite.ranks, thresholds: favorite.scenario.thresholds,
-      label: [favorite.benchLabel, favorite.difficultyName].filter(Boolean).join(' · '),
+    : match ? {
+      ranks: match.ranks, thresholds: match.scenario.thresholds,
+      label: [match.benchLabel, match.difficultyName].filter(Boolean).join(' · '),
     } : undefined
   const activeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -143,7 +139,9 @@ export function ThresholdTracker({
     (n, p) => n + p.goals.filter(g => g.achievedAt != null).length,
     0,
   )
-  const extra = active && extrasFor?.(active.name, modeByName.get(active.name) ?? 'raw')
+  const rankModes = useMemo(() => new Map(tracked.map(({ name }) => [
+    normalizeScenarioKey(name), modeByName.get(name) ?? overrides?.get(normalizeScenarioKey(name)) ?? 'raw',
+  ] as const)), [tracked, modeByName, overrides])
 
   return (
     <section aria-label="Training progress">
@@ -264,13 +262,15 @@ export function ThresholdTracker({
         )}
       </div>
 
-      {extra && <section key={active.name} className="mt-5">
+      {active && menuIndex.refs.length > 0 && <section className="mt-5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-base font-semibold truncate">{active.name} · Benchmarks</h3>
+          <h3 className="text-base font-semibold truncate">Menu benchmarks</h3>
           <RankScrollControls viewport={rankViewport} />
         </div>
-        <div tabIndex={0} role="region" aria-label="Active scenario ranks" ref={rankViewport} className="overflow-x-auto">
-          <div className="w-full min-w-max">{extra}</div>
+        <div tabIndex={0} role="region" aria-label="Training menu ranks" ref={rankViewport} className="overflow-x-auto">
+          <div className="w-full min-w-max">
+            {renderRanks(menuIndex.refs, { activeKey: normalizeScenarioKey(active.name), modes: rankModes })}
+          </div>
         </div>
       </section>}
 

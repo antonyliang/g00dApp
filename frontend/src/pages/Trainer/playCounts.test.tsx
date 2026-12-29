@@ -33,11 +33,16 @@ beforeEach(() => {
   localStorage.setItem('page:/trainer:period', JSON.stringify('session'))
   localStorage.setItem('trainer:thresholdTracker', JSON.stringify([
     { name: 'Alpha', goals: [makeGoal('g1', { threshold: 100 })] },
+    { name: 'Beta', goals: [makeGoal('g2', { threshold: 200 })] },
   ]))
   api.getScenarioHistory.mockImplementation(async (name: string) => runs.filter(r => r.stats.Scenario === name))
   api.getSettings.mockResolvedValue({ scenarioNotes: {} })
   api.getFavoriteBenchmarks.mockResolvedValue(['VT-S5'])
+  // The favorite comes last in the catalog, and its scenarios are in reverse menu order.
   api.getBenchmarks.mockResolvedValue([{
+    benchmarkName: 'Aim', abbreviation: 'AB', color: '#eef', rankCalculation: '', spreadsheetURL: '',
+    difficulties: [{ difficultyName: 'Expert', kovaaksBenchmarkId: 2, sharecode: '' }],
+  }, {
     benchmarkName: 'S5', abbreviation: 'VT', color: '#0af', rankCalculation: '', spreadsheetURL: '',
     difficulties: [{ difficultyName: 'Novice', kovaaksBenchmarkId: 1, sharecode: '' }],
   }])
@@ -48,7 +53,17 @@ beforeEach(() => {
         benchmarkProgress: 0,
         ranks: [{ name: 'Iron', color: '#888' }, { name: 'Gold', color: '#fc0' }],
         categories: [{ name: 'Clicking', groups: [{ name: 'g', scenarios: [
+          { name: 'Beta', score: 100, scenarioRank: 1, thresholds: [0, 50, 150] },
           { name: 'Alpha', score: 102, scenarioRank: 1, thresholds: [0, 50, 150] },
+          { name: 'Outside menu', score: 0, scenarioRank: 0, thresholds: [0, 50, 150] },
+        ] }] }],
+      },
+      2: {
+        overallRank: 0,
+        benchmarkProgress: 0,
+        ranks: [{ name: 'Jade', color: '#0af' }],
+        categories: [{ name: 'Tracking', groups: [{ name: 'g', scenarios: [
+          { name: 'Beta', score: 100, scenarioRank: 0, thresholds: [0, 300] },
         ] }] }],
       },
     },
@@ -65,7 +80,7 @@ afterEach(() => {
 })
 
 describe('Trainer play counts', () => {
-  it('shows session plays in the scenario header and all-time plays in the benchmark row', async () => {
+  it('groups menu ranks before play and keeps session and all-time counts separate', async () => {
     function useStoreState() { return useStore(state => state) }
     let store!: ReturnType<typeof useStoreState>
     function ConnectStore() { store = useStoreState(); return null }
@@ -77,27 +92,42 @@ describe('Trainer play counts', () => {
     )
     await act(async () => store.setScenarios([]))
     expect(within(screen.getByRole('figure')).getByText('Iron 50')).toBeTruthy()
+
+    const ranks = within(screen.getByRole('region', { name: 'Training menu ranks' }))
+    expect(ranks.getAllByRole('button', { name: /Rank column settings/ }).map(b => b.getAttribute('aria-label'))).toEqual([
+      'Rank column settings for VT S5 · Novice',
+      'Rank column settings for AB Aim · Expert',
+    ])
+    expect(ranks.getAllByRole('button', { name: /^(Alpha|Beta)$/ }).map(b => b.textContent)).toEqual(['Alpha', 'Beta', 'Beta'])
+    expect(ranks.queryByText('Outside menu')).toBeNull()
+    expect(ranks.getByRole('button', { name: 'Alpha' }).closest('[aria-current="true"]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Select Beta' }))
+    expect(ranks.getByRole('button', { name: 'Alpha' }).closest('[aria-current="true"]')).toBeNull()
+    for (const beta of ranks.getAllByRole('button', { name: 'Beta' })) {
+      expect(beta.closest('[aria-current="true"]')).toBeTruthy()
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Select Alpha' }))
     await act(async () => store.setScenarios(runs))
 
     expect(screen.getByTitle('2 plays counted in this period, at any sensitivity')).toBeTruthy()
-    expect(screen.getByText('57')).toBeTruthy()
-    const row = within(screen.getByRole('region', { name: 'Active scenario ranks' }))
-    expect(row.getByText('Iron')).toBeTruthy()
-    fireEvent.click(row.getByRole('button', { name: 'Rank column settings for VT S5 · Novice' }))
+    expect(ranks.getByText('57')).toBeTruthy()
+    expect(ranks.getByText('Iron')).toBeTruthy()
+    fireEvent.click(ranks.getByRole('button', { name: 'Rank column settings for VT S5 · Novice' }))
     const dialog = within(screen.getByRole('dialog'))
     fireEvent.click(dialog.getByRole('tab', { name: 'On' }))
     fireEvent.click(dialog.getByLabelText('Target number of visible rank columns'))
     fireEvent.click(screen.getByRole('option', { name: '1' }))
-    expect(row.queryByText('Iron')).toBeNull()
-    expect(row.getByText('Gold')).toBeTruthy()
+    expect(ranks.queryByText('Iron')).toBeNull()
+    expect(ranks.getByText('Gold')).toBeTruthy()
+    expect(ranks.getByText('Jade')).toBeTruthy()
     expect(dialog.getByRole('button', { name: 'Iron' }).hasAttribute('disabled')).toBe(true)
     expect(localStorage.getItem('page:/benchmarks:bench:visibility:1:autoHide')).toBe('true')
     expect(localStorage.getItem('page:/benchmarks:bench:visibility:1:count')).toBe('1')
     fireEvent.click(dialog.getByRole('tab', { name: 'Off' }))
     fireEvent.click(dialog.getByRole('button', { name: 'Iron' }))
-    expect(row.queryByText('Iron')).toBeNull()
+    expect(ranks.queryByText('Iron')).toBeNull()
     fireEvent.click(dialog.getByRole('button', { name: 'Reset All' }))
-    expect(row.getByText('Iron')).toBeTruthy()
+    expect(ranks.getByText('Iron')).toBeTruthy()
     fireEvent.click(dialog.getByLabelText('Close dialog'))
   })
 })
