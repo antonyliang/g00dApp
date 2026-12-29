@@ -38,17 +38,17 @@ it('switches pinned benchmarks independently of favorites, retains filters, and 
   click('All')
 
   click('VT · Clicking')
-  expect(await screen.findByText('Benchmark: VT Clicking')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Clicking' })).toBeTruthy()
   click('VT · Tracking')
-  expect(await screen.findByText('Benchmark: VT Tracking')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Tracking' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'VT · Tracking' }).getAttribute('aria-current')).toBe('page')
 
   cleanup()
   show()
-  await screen.findByText('Benchmark: VT Tracking')
+  await screen.findByRole('heading', { name: 'Tracking' })
   click('Unpin Tracking')
   expect(screen.queryByRole('button', { name: 'VT · Tracking' })).toBeNull()
-  expect(screen.getByText('Benchmark: VT Tracking')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Tracking' })).toBeTruthy()
   expect(saveFavorites).not.toHaveBeenCalled()
 
   click('Explore')

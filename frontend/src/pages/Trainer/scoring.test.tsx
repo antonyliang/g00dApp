@@ -42,7 +42,11 @@ it('waits for saved scoring and applies corrections only to future targets', asy
   expect(screen.getByText('Personal best').nextElementSibling?.textContent).toBe('940')
   fireEvent.click(screen.getByRole('button', { name: 'Edit goals' }))
   expect(screen.getByPlaceholderText('score')).toBeTruthy()
-  expect(screen.getAllByText('Gauntlet · No target yet')).toHaveLength(2)
+  for (const name of ['Select A', 'Select B']) {
+    const card = screen.getByRole('button', { name })
+    expect(card.textContent).toContain('Gauntlet')
+    expect(card.textContent).toContain('Any No target yet 0 / 2')
+  }
   await act(async () => receive({ scenarioNotes: { B: { formula: 'raw', notes: 'practice', sens: '20' } } }))
   expect(screen.getByDisplayValue('937')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Select B' }))

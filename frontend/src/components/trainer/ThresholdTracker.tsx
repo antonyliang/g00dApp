@@ -167,7 +167,7 @@ export function ThresholdTracker({
             ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,23rem),1fr))] gap-x-5'
             : 'overflow-y-auto max-h-72 md:max-h-[clamp(21rem,calc(100vh-19rem),52rem)]'}>
             {progresses.map((p, i) => {
-              const { targets, qualified, required } = scenarioSummary(p)
+              const { qualified, required } = scenarioSummary(p)
               const scoring = overrides?.get(normalizeScenarioKey(p.name)) ?? detected.get(p.name)
               const isActive = p === active
               const dropClass = dragIndex == null || overIndex !== i || i === dragIndex ? ''
@@ -194,30 +194,36 @@ export function ThresholdTracker({
                     onDragEnd={endDrag}>
                     <GripVertical size={15} />
                   </span>
-                  <button className="flex flex-1 gap-2.5 items-center text-left py-2.5 pr-3 min-w-0"
+                  <button className="flex flex-1 gap-2.5 items-start text-left py-3 pr-3 min-w-0"
                     ref={isActive ? activeButton : undefined}
                     aria-label={`Select ${p.name}`} aria-pressed={isActive}
                     onClick={() => setSelected(p.name)}>
-                    <span className="tabular-nums text-xs opacity-75">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="tabular-nums text-xs leading-5 opacity-75">{String(i + 1).padStart(2, '0')}</span>
                     <span className="flex-1 min-w-0">
-                      <strong className={`block text-[15px] font-semibold ${allGoals ? 'break-words' : 'truncate'}`} title={p.name}>{p.name}</strong>
-                      <span className={`block truncate text-[13px] ${isActive ? 'text-[var(--shell-muted)]' : 'text-secondary'}`}>
-                        {scoring === 'decay' ? 'Gauntlet' : scoring === 'raw' ? '60 s' : 'Unknown'} · {targets.length > 1 ? `${targets.length} targets` : targets.length ? `${formatNumber(targets[0])} target` : 'No target yet'}
+                      <span className="flex items-baseline gap-2">
+                        <strong className="flex-1 min-w-0 break-words text-[15px] font-semibold">{p.name}</strong>
+                        <span className={`text-xs shrink-0 ${isActive ? 'text-[var(--shell-muted)]' : 'text-secondary'}`}>
+                          {scoring === 'decay' ? 'Gauntlet' : scoring === 'raw' ? '60 s' : 'Unknown'}
+                        </span>
+                        {p.goals.length > 1 && (
+                          <span className={`tabular-nums text-sm shrink-0 ${isActive ? 'text-[var(--shell-accent)]' : p.complete ? 'text-success' : 'text-secondary'}`}
+                            title={`${qualified} of ${required} qualifying runs`}>
+                            {p.complete ? <Check size={17} aria-label="All goals met" /> : `${qualified} / ${required}`}
+                          </span>
+                        )}
                       </span>
-                      <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] tabular-nums">
+                      <span className="mt-1.5 grid gap-y-1.5 text-sm tabular-nums">
                         {p.goals.map(g => (
-                          <span key={g.goal.id} className={`inline-flex items-center gap-1 ${g.complete ? 'text-success' : ''}`}>
-                            {g.complete && <Check size={12} aria-label="Complete" />}
-                            {g.goal.cm360 == null ? 'Any' : `${formatNumber(g.goal.cm360)} cm`}
-                            {targets.length > 1 && ` ≥ ${formatNumber(g.threshold)}`}
-                            <b className="font-semibold ml-0.5">{g.qualified}/{g.goal.required}</b>
+                          <span key={g.goal.id} className={`grid grid-cols-[minmax(4.5rem,35%)_minmax(0,1fr)_auto] items-center gap-2 ${g.complete ? 'text-success' : ''}`}>
+                            <span>{g.goal.cm360 == null ? 'Any' : `${formatNumber(g.goal.cm360)} cm`}</span>{' '}
+                            <span>{g.threshold == null ? 'No target yet' : `≥ ${formatNumber(g.threshold)}`}</span>{' '}
+                            <span className="inline-flex items-center gap-1 font-semibold" title={`${g.qualified} of ${g.goal.required} qualifying runs`}>
+                              {g.complete && <Check size={14} aria-label="Complete" />}
+                              {g.qualified} / {g.goal.required}
+                            </span>
                           </span>
                         ))}
                       </span>
-                    </span>
-                    <span className={`tabular-nums text-sm shrink-0 ${isActive ? 'text-[var(--shell-accent)]' : p.complete ? 'text-success' : 'text-secondary'}`}
-                      title={`${qualified} of ${required} qualifying runs`}>
-                      {p.complete ? <Check size={17} aria-label="All goals met" /> : `${qualified} / ${required}`}
                     </span>
                   </button>
                 </li>

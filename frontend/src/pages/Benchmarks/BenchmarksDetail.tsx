@@ -93,7 +93,7 @@ export function BenchmarksDetail({ id, bench, favorites, pinned = false, onToggl
               <ChevronLeft size={16} />
             </button>
             <div className="text-lg font-medium flex items-center gap-2">
-              <span>Benchmark: {bench ? `${bench.abbreviation} ${bench.benchmarkName}` : id}</span>
+              <h1>{bench?.benchmarkName ?? id}</h1>
               <button
                 onClick={() => { if (bench && progress) setRenderShare(true) }}
                 disabled={!bench || !progress}

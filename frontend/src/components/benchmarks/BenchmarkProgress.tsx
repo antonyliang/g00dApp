@@ -186,7 +186,6 @@ export function BenchmarkProgress({
                                     s={s}
                                     g={g}
                                     si={si}
-                                    compactMode={false}
                                     showTargetCol={showTargetCol}
                                     showHistoryCol={showHistoryCol}
                                     threshold={threshold}

@@ -79,7 +79,6 @@ export const InlineBenchmarkRows = memo(function InlineBenchmarkRows({
                   s={ref.scenario}
                   g={ref.group}
                   si={0}
-                  compactMode
                   showTargetCol={columns.showTargetCol}
                   showHistoryCol={columns.showHistoryCol}
                   threshold={threshold}

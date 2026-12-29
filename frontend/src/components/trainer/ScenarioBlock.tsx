@@ -116,7 +116,7 @@ export function ScenarioBlock({
             {goals.map(g => (
               <div key={g.goal.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
                 <strong className="min-w-24 font-medium">{g.goal.cm360 == null ? 'Any' : `${formatNumber(g.goal.cm360)} cm/360`}</strong>
-                {targets.length > 1 && <span className="w-20 text-secondary" title="Target score">≥ {formatNumber(g.threshold)}</span>}
+                <span className="min-w-20 text-secondary" title="Target score">{g.threshold == null ? 'No target yet' : `≥ ${formatNumber(g.threshold)}`}</span>
                 <div role="progressbar" aria-label={`Goal at ${g.goal.cm360 == null ? 'any sensitivity' : g.goal.cm360 + ' cm/360'}`}
                   aria-valuemin={0} aria-valuemax={g.goal.required} aria-valuenow={g.qualified}
                   className="flex gap-1 h-1.5 min-w-16 flex-1">

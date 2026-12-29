@@ -80,7 +80,7 @@ describe('BenchmarksDetail', () => {
 
   it('shows the benchmark, its scenarios with play counts, and switches difficulty', async () => {
     await renderDetail('difficulty')
-    expect(screen.getByText('Benchmark: VT Aim')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Aim' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'ADAD Trance' })).toBeTruthy()
     expect(screen.getByText('7')).toBeTruthy()
     await act(async () => { fireEvent.click(screen.getByText('Advanced')) })
