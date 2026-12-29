@@ -124,7 +124,7 @@ export function TrainerPage() {
   // Scenarios played this session; decides which benchmark rows are shown.
   const playedKeys = useMemo(() => new Set(plays.map(p => p.key)), [plays])
 
-  // Menu ranks always show this session, independent of the goal period or resets.
+  // Menu cards and ranks always show this session, independent of the goal period or resets.
   const sessionPlayCounts = useMemo(
     () => normalizePlayCounts((activeSession?.items ?? []).map(item => [getScenarioName(item), 1])),
     [activeSession],
@@ -214,6 +214,7 @@ export function TrainerPage() {
           tracker={tracker}
           window={progressWindow}
           menuIndex={menuIndex}
+          sessionPlayCounts={sessionPlayCounts}
           renderRanks={rowsFor}
           defaultRatio={threshold}
           overrides={overrides}

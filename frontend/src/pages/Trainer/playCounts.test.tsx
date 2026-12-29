@@ -139,6 +139,7 @@ describe('Trainer play counts', () => {
     fireEvent.change(screen.getByLabelText('Count plays for'), { target: { value: 'today' } })
     await act(async () => store.setScenarios([...runs, run(99, NOW - 60 * minute, 'Alpha')]))
     expect(ranks.getByText('2')).toBeTruthy()
+    expect(within(screen.getByRole('button', { name: 'Select Alpha' })).getByText('2 plays')).toBeTruthy()
     expect(ranks.getAllByText('0')).toHaveLength(2)
     expect(ranks.getByText('Iron')).toBeTruthy()
     fireEvent.click(ranks.getByRole('button', { name: 'Rank column settings for VT S5 · Novice' }))

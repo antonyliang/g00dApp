@@ -74,6 +74,7 @@ describe('Trainer session progress', () => {
     const grip = screen.getByTitle('Drag to reorder Alpha')
     const beta = screen.getByRole('button', { name: 'Select Beta' })
     const betaCard = () => within(screen.getByRole('button', { name: 'Select Beta' }))
+    expect(betaCard().getByText('1 play')).toBeTruthy()
     expect(beta.textContent).toContain('Any ≥ 75 1 / 2')
     fireEvent.dragStart(grip, { dataTransfer: { setData: vi.fn() } })
     fireEvent.dragOver(beta)
@@ -89,7 +90,7 @@ describe('Trainer session progress', () => {
     expect(active().queryByRole('button', { name: 'Edit goals' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Beta' })).toBeTruthy()
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('1')
-    expect(screen.getByRole('link', { name: 'View scenario history' }).getAttribute('href')).toBe('/scenarios?scenario=Beta')
+    expect(active().getByRole('link', { name: 'View scenario history' }).getAttribute('href')).toBe('/scenarios?scenario=Beta')
     fireEvent.click(screen.getByRole('button', { name: 'Select Alpha' }))
 
     act(() => {
@@ -140,6 +141,7 @@ describe('Trainer session progress', () => {
     act(() => vi.advanceTimersByTime(1))
     expect(active().getAllByText('0/2')).toHaveLength(2)
     expect(betaCard().getByTitle('0 of 2 qualifying runs')).toBeTruthy()
+    expect(betaCard().getByText('0 plays')).toBeTruthy()
 
     act(() => store.addScenario(run(90, lastRunAt + 20 * minute, 'Beta')))
     expect(active().getAllByText('0/2')).toHaveLength(2)

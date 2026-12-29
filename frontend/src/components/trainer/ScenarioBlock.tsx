@@ -1,5 +1,7 @@
-import { CircleHelp, Play, Plus, RotateCcw, Timer, Trash2, X, Zap } from 'lucide-react'
+import { CircleHelp, History, Play, Plus, RotateCcw, Timer, Trash2, X, Zap } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { scenariosScenarioPath } from '../../lib/routes'
 import { LaunchScenario } from '../../../wailsjs/go/main/App'
 import { Button } from '../shared/Button'
 import type { ScoringOverride, ScoringType } from '../../lib/trainer/scoring'
@@ -58,6 +60,10 @@ export function ScenarioBlock({
             aria-label={`Play ${name} in KovaaK’s`}>
             <Play size={15} fill="currentColor" />{launching ? 'Opening…' : 'Play'}
           </Button>
+          <Link to={scenariosScenarioPath(name)} title="View scenario history" aria-label="View scenario history"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-primary px-3 py-1.5 text-[13px] leading-5 font-semibold hover:bg-hover hover:border-secondary">
+            <History size={15} />History
+          </Link>
         </div>
         <label
           className={`inline-flex items-center gap-1.5 rounded-md text-xs font-semibold py-1.5 px-2 ${

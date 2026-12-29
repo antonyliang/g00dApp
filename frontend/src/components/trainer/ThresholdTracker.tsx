@@ -1,9 +1,7 @@
-import { ArrowUpRight, Check, GripVertical, Settings2 } from 'lucide-react'
+import { Check, GripVertical, Settings2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import { useUIState } from '../../hooks/useUIState'
 import { useTrainingProgress } from '../../hooks/useTrainingProgress'
-import { scenariosScenarioPath } from '../../lib/routes'
 import { useScenarioRankOverlay } from '../../hooks/useScenarioRankOverlay'
 import type { BenchmarkRowIndex, BenchmarkRowRef } from '../../lib/trainer/benchmarkRefs'
 import { scenarioSummary } from '../../lib/trainer/summary'
@@ -26,6 +24,7 @@ type ThresholdTrackerProps = {
   tracker: ReturnType<typeof useThresholdTracker>
   window: ProgressWindow | null
   menuIndex: BenchmarkRowIndex
+  sessionPlayCounts: ReadonlyMap<string, number>
   renderRanks: (rows: readonly BenchmarkRowRef[], activeKey: string) => ReactNode
   /**
    * Fraction of a scenario's high score a fresh goal opens at when it has no
@@ -43,6 +42,7 @@ export function ThresholdTracker({
   window,
   renderRanks,
   menuIndex,
+  sessionPlayCounts,
   defaultRatio = DEFAULT_TARGET_RATIO,
   overrides,
   onOverride,
@@ -172,7 +172,9 @@ export function ThresholdTracker({
             : 'overflow-y-auto max-h-72 md:max-h-[clamp(21rem,calc(100vh-19rem),52rem)]'}>
             {progresses.map((p, i) => {
               const { qualified, required } = scenarioSummary(p)
-              const scoring = overrides?.get(normalizeScenarioKey(p.name)) ?? detected.get(p.name)
+              const scenarioKey = normalizeScenarioKey(p.name)
+              const sessionPlays = sessionPlayCounts.get(scenarioKey) ?? 0
+              const scoring = overrides?.get(scenarioKey) ?? detected.get(p.name)
               const isActive = p === active
               const dropClass = dragIndex == null || overIndex !== i || i === dragIndex ? ''
                 : i > dragIndex ? 'border-b-accent' : 'border-t border-t-accent'
@@ -206,6 +208,9 @@ export function ThresholdTracker({
                     <span className="flex-1 min-w-0">
                       <span className="flex items-baseline gap-2">
                         <strong className="flex-1 min-w-0 break-words text-[15px] font-semibold">{p.name}</strong>
+                        <span title="All plays this session" className={`text-xs tabular-nums shrink-0 ${isActive ? 'text-[var(--shell-muted)]' : 'text-secondary'}`}>
+                          {sessionPlays} {sessionPlays === 1 ? 'play' : 'plays'}
+                        </span>
                         <span className={`text-xs shrink-0 ${isActive ? 'text-[var(--shell-muted)]' : 'text-secondary'}`}>
                           {scoring === 'decay' ? 'Gauntlet' : scoring === 'raw' ? '60 s' : 'Unknown'}
                         </span>
@@ -234,12 +239,6 @@ export function ThresholdTracker({
               )
             })}
           </ol>
-          {active && (
-            <Link className="inline-flex items-center text-sm font-semibold gap-1.5 px-2 py-4 hover:underline"
-              to={scenariosScenarioPath(active.name)}>
-              View scenario history <ArrowUpRight size={15} />
-            </Link>
-          )}
         </aside>
         {active ? (
           <ScenarioBlock
