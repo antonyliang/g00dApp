@@ -30,7 +30,7 @@ function Training() {
   </>
 }
 
-it('shares live credit, selected scenario and Challenge launch across navigation without reloading histories', async () => {
+it('shows Play only on Train and keeps progress and selection across navigation', async () => {
   const tracked = [
     { name: 'Pasu', goals: [makeGoal('1', { cm360: 20, required: 1, threshold: 900 }), makeGoal('2', { threshold: 850 })] },
     { name: 'Air', goals: [makeGoal('3', { cm360: 40, threshold: 1400 })] },
@@ -44,6 +44,7 @@ it('shares live credit, selected scenario and Challenge launch across navigation
         <Routes>
           <Route element={<AppLayout />}>
             <Route path="/trainer" element={<Training />} />
+            <Route path="/settings" element="Settings page" />
             <Route path="/benchmarks" element="Ranks" />
             <Route element={<ReviewLayout />}>
               <Route path="/sessions" element="Sessions page" />
@@ -54,16 +55,20 @@ it('shares live credit, selected scenario and Challenge launch across navigation
       </StoreProvider>
     </MemoryRouter>,
   )
-  const dock = within(screen.getByRole('contentinfo'))
+  let dock = within(screen.getByRole('contentinfo'))
   expect(await dock.findByText('1/5 hits today')).toBeTruthy()
   expect(dock.getByText('Any sensitivity')).toBeTruthy()
   expect(dock.getByText('850')).toBeTruthy()
   expect(screen.getByText('950')).toBeTruthy()
   fireEvent.click(screen.getByText('Choose Air'))
   const visit = (name: string) => fireEvent.click(screen.getByRole('link', { name }))
-  visit('Review')
-  visit('Scenarios')
-  visit('Benchmarks')
+  for (const page of ['Review', 'Scenarios', 'Benchmarks', 'Settings']) {
+    visit(page)
+    expect(screen.queryByRole('contentinfo')).toBeNull()
+  }
+  visit('Train')
+  dock = within(screen.getByRole('contentinfo'))
+  expect(dock.getByText('Play')).toBeTruthy()
   expect(dock.getByText('40 cm/360')).toBeTruthy()
   expect(dock.getByText('1,400')).toBeTruthy()
   api.LaunchScenario.mockRejectedValueOnce(new Error('Steam unavailable'))
@@ -73,7 +78,7 @@ it('shares live credit, selected scenario and Challenge launch across navigation
   fireEvent.click(dock.getByLabelText('Dismiss launch error'))
   visit('Review')
   expect(screen.getByText('Scenarios page')).toBeTruthy()
-  fireEvent.click(dock.getByRole('link'))
+  visit('Train')
   expect(api.getScenarioHistory).toHaveBeenCalledTimes(2)
   fireEvent.click(screen.getByText('Clear'))
   expect(screen.queryByRole('contentinfo')).toBeNull()

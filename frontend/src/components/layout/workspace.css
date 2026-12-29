@@ -61,7 +61,6 @@ div > .dock-label { display: block; }
 }
 .dock-play:hover { filter: brightness(1.08); }
 .dock-play:disabled { opacity: .7; }
-.training-dock a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-height: 760px) {
   .workspace-header { height: 48px; }
   .training-dock { padding-block: 7px; }

@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { Settings } from 'lucide-react'
 import product from '../../../../product.json'
 import { useAppInitialization } from '../../hooks/useAppInitialization'
@@ -43,15 +43,15 @@ export function AppLayout() {
   const { tracked, clearedAt, latchAchieved } = useThresholdTracker()
   const { progressWindow, period } = useTrainingWindow(clearedAt)
   const live = useTrainingProgress(tracked, progressWindow)
-  const { pathname } = useLocation()
+  const onTrain = useMatch('/trainer') != null
 
   // Bank qualifying runs even while the player is looking at another page.
   useEffect(() => {
-    if (pathname === '/trainer') return
+    if (onTrain) return
     if (live.progresses.some(p => p.goals.some(g => g.complete && g.achievedAt == null))) {
       latchAchieved(new Map(live.progresses.map(p => [p.name, p])), Date.now())
     }
-  }, [live, latchAchieved, pathname])
+  }, [live, latchAchieved, onTrain])
 
   return (
     <TrainingProgressContext.Provider value={live}>
@@ -60,7 +60,7 @@ export function AppLayout() {
         <div className="flex-1 min-w-0 min-h-0 overflow-hidden">
           <Suspense fallback={<Loading />}><Outlet /></Suspense>
         </div>
-        {tracked.length > 0 && <TrainingDock progresses={live.progresses} period={period} />}
+        {onTrain && tracked.length > 0 && <TrainingDock progresses={live.progresses} period={period} />}
       </div>
     </TrainingProgressContext.Provider>
   )
