@@ -67,12 +67,6 @@ div > .dock-label { display: block; }
   .dock-play { padding-block: 9px; }
 }
 
-/* Use Windows UI lettering for the training readout with the default font.
-   Keep the alternative Inter and JetBrains Mono preferences intact. */
-.font-montserrat .training-workspace, .font-montserrat .training-dock {
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-}
-
 .training-rank-row[aria-current="true"] {
   background: color-mix(in srgb, var(--accent-primary) 9%, transparent);
   outline: 1px solid color-mix(in srgb, var(--accent-primary) 55%, transparent);

@@ -31,6 +31,15 @@ ChartJS.register(
   // Added for bar & doughnut charts used in benchmark stats
   BarElement,
   ArcElement,
+  {
+    id: 'appTypeface',
+    // Canvas text does not inherit CSS. Resolve the current Settings choice
+    // when a chart opens, including after switching fonts on another page.
+    beforeInit(chart) {
+      const family = chart.canvas.ownerDocument?.defaultView?.getComputedStyle(chart.canvas).fontFamily
+      if (family) ChartJS.defaults.font.family = family
+    },
+  },
 )
 
 // Context to let children know if they are in an expanded view

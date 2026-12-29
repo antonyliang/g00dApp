@@ -27,7 +27,7 @@ export function makeStatLinesPlugin({ axis = 'x', lines }: { axis?: string; line
       if (!scale || !chartArea) return
 
       ctx.save()
-      ctx.font = '10px sans-serif'
+      ctx.font = `10px ${chart.options.font.family}`
       let drawn = 0
       for (const line of lines) {
         if (!Number.isFinite(line.value)) continue

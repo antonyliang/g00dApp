@@ -9,10 +9,11 @@ vi.mock('react-chartjs-2', () => ({ Scatter: vi.fn(() => null) }))
 vi.mock('../../hooks/usePageState', () => ({ usePageState: (_key: string, initial: unknown) => [initial, vi.fn()] }))
 vi.mock('../shared/Dropdown', () => ({ Dropdown: () => null }))
 
-function renderChart(items: ReturnType<typeof run>[]) {
+function renderChart(items: ReturnType<typeof run>[], family?: string) {
   renderToStaticMarkup(<PerformanceVsSensChart items={items} scenarioName="A" />)
   const { data, options, plugins } = vi.mocked(Scatter).mock.lastCall![0]
-  const canvas = { width: 850, height: 250, getContext: () => context }
+  const ownerDocument = family ? { defaultView: { getComputedStyle: () => ({ fontFamily: family }) } } : undefined
+  const canvas = { width: 850, height: 250, ownerDocument, getContext: () => context }
   const context = new Proxy({ canvas, measureText: (text: string) => ({ width: text.length * 8 }) }, {
     get: (target, key) => Reflect.get(target, key) ?? (() => {}),
   })
@@ -67,5 +68,21 @@ it('targets short bars from above and keeps counts visible on individual runs', 
     expect(hitsAt(chart.chartArea.left - 5, midY)).toEqual([])
   } finally {
     chart.destroy()
+  }
+})
+
+it('uses the current workspace typeface for chart labels when opening a view', () => {
+  const original = Chart.defaults.font.family
+  try {
+    for (const family of ['Montserrat', 'JetBrains Mono']) {
+      const chart = renderChart([run(15, NOW, 'A', { 'cm/360': 30 })], family)
+      try {
+        expect(chart.options.font?.family).toBe(family)
+      } finally {
+        chart.destroy()
+      }
+    }
+  } finally {
+    Chart.defaults.font.family = original
   }
 })

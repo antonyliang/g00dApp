@@ -182,7 +182,7 @@ export function ScenariosPage() {
       }}
       emptyPlaceholder={
         scenarios.length === 0 ? (
-          <div className="p-3 text-sm text-secondary">Play a scenario in KovaaK's to see its stats here. Make sure your stats are being saved to the <code className="font-mono">{prettyPath}</code> folder.</div>
+          <div className="p-3 text-sm text-secondary">Play a scenario in KovaaK's to see its stats here. Make sure your stats are being saved to the <span className="font-medium">{prettyPath}</span> folder.</div>
         ) : (
           <div className="p-3 text-sm text-secondary">No scenarios match your search.</div>
         )

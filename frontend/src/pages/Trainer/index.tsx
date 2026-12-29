@@ -182,7 +182,7 @@ export function TrainerPage() {
   ), [settings, totalPlayCounts, threshold, actions])
 
   return (
-    <div className="training-workspace h-full overflow-auto">
+    <div className="h-full overflow-auto">
       <div className="max-w-[1500px] mx-auto px-4 lg:px-[4vw] pt-5 lg:pt-6 pb-8 space-y-5">
         <div className="flex flex-wrap items-center gap-3">
           <h1 title={menu} className="flex-auto min-w-0 truncate font-semibold text-2xl lg:text-[28px] tracking-normal leading-tight">
