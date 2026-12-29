@@ -25,7 +25,7 @@ export function BenchmarkCard({ id, title, abbreviation, color, isFavorite, pinn
       onClick={() => onOpen(id)}
       className="relative group cursor-pointer pl-2 pr-10 py-2 rounded-xl border border-primary bg-surface-2 hover:bg-surface-3"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex h-full items-center gap-3">
         <button
           type="button"
           aria-pressed={isFavorite}
@@ -40,7 +40,7 @@ export function BenchmarkCard({ id, title, abbreviation, color, isFavorite, pinn
             fill={isFavorite ? 'currentColor' : 'none'}
           />
         </button>
-        <div className="font-medium text-primary truncate flex-1">
+        <div className="font-medium text-primary min-w-0 flex-1 break-words leading-snug">
           {title}
         </div>
         {abbreviation && (

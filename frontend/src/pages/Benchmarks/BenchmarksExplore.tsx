@@ -94,7 +94,7 @@ export function BenchmarksExplore({ items, favorites, loading, pinned = [], onTo
 
       <div className="space-y-6">
         {sorted.length > 0 ? (
-          <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
+          <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
             {sorted.map(b => (
               <BenchmarkCard
                 key={b.id}
