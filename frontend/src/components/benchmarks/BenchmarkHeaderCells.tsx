@@ -1,3 +1,4 @@
+import { rankTextColor } from '../../lib/benchmarks/ui'
 import type { BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
 import type { RankDef } from '../../types/ipc'
 
@@ -63,8 +64,8 @@ export function BenchmarkHeaderCells({
       {visibleRanks.map(r => (
         <div
           key={r.name}
-          className={`text-[11px] uppercase tracking-wide text-center ${r.color ? '' : 'text-secondary'}`}
-          style={r.color ? { color: r.color } : undefined}
+          className={`text-[11px] font-semibold uppercase tracking-wide text-center ${r.color ? '' : 'text-secondary'}`}
+          style={r.color ? { color: rankTextColor(r.color) } : undefined}
         >
           {r.name}
         </div>

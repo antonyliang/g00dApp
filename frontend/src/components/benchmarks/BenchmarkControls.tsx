@@ -1,3 +1,4 @@
+import { rankTextColor } from '../../lib/benchmarks/ui'
 import type { RankDef } from '../../types/ipc'
 import { Button } from '../shared/Button'
 import { Dropdown } from '../shared/Dropdown'
@@ -43,7 +44,7 @@ export function BenchmarkControls({
             disabled={auto}
             className={`${auto ? 'opacity-60 cursor-not-allowed' : ''} ${r.color ? '' : 'text-secondary'}`}
             title={auto ? 'Hidden automatically (all scenarios are past this rank)' : (visible ? 'Click to hide this column' : 'Click to show this column')}
-            style={r.color ? { color: r.color } : undefined}
+            style={r.color ? { color: rankTextColor(r.color) } : undefined}
           >
             {r.name}
           </Button>

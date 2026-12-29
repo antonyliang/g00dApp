@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 export type DropdownOption = { label: string; value: string | number }
@@ -27,12 +27,12 @@ export function Dropdown({
   fullWidth = false,
   prefix,
 }: DropdownProps) {
-  const pad = size === 'md' ? 'px-3 py-2 text-sm' : 'px-2 py-1 text-xs'
+  const pad = size === 'md' ? 'px-3 py-2 text-sm' : 'px-2.5 py-1.5 text-[13px] leading-5'
 
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement | null>(null)
-  const listRef = useRef<HTMLUListElement>(null)
-  const [coords, setCoords] = useState<{ top: number; left: number; width: number } | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [placement, setPlacement] = useState<CSSProperties | null>(null)
 
   const selectedLabel = useMemo(
     () => options.find(opt => String(opt.value) === String(value))?.label ?? '',
@@ -61,10 +61,21 @@ export function Dropdown({
       const updatePosition = () => {
         const rect = dropdownRef.current?.getBoundingClientRect()
         if (rect) {
-          setCoords({
-            top: rect.bottom,
-            left: rect.left,
-            width: rect.width
+          // The fixed session bar leaves less room below low chart controls.
+          // Use the more spacious side when the full list cannot fit below.
+          const below = window.innerHeight - rect.bottom
+          const above = below < 300 && rect.top > below
+          const right = window.innerWidth - rect.right
+          const alignEnd = right < rect.left
+          setPlacement({
+            top: above ? undefined : rect.bottom + 4,
+            bottom: above ? window.innerHeight - rect.top + 4 : undefined,
+            left: alignEnd ? undefined : rect.left,
+            right: alignEnd ? right : undefined,
+            maxHeight: Math.max(0, Math.min(288, (above ? rect.top : below) - 12)),
+            width: fullWidth ? rect.width : 'max-content',
+            minWidth: fullWidth ? undefined : Math.max(192, rect.width),
+            maxWidth: window.innerWidth - Math.min(rect.left, right) - 8,
           })
         }
       }
@@ -76,9 +87,9 @@ export function Dropdown({
         window.removeEventListener('scroll', updatePosition, true)
       }
     } else {
-      setCoords(null)
+      setPlacement(null)
     }
-  }, [isOpen])
+  }, [isOpen, fullWidth])
 
   const openAndFocusFirst = () => {
     setIsOpen(true)
@@ -90,6 +101,7 @@ export function Dropdown({
   }
 
   const handleSelect = (val: string | number) => {
+    dropdownRef.current?.querySelector('button')?.focus()
     onChange(String(val))
     setIsOpen(false)
   }
@@ -105,7 +117,8 @@ export function Dropdown({
           type="button"
           aria-label={ariaLabel || label}
           aria-expanded={isOpen}
-          className={`flex items-center justify-between ${pad} rounded bg-surface-2 border border-primary text-primary focus:outline-none focus:ring-2 focus:ring-accent/60 hover:bg-surface-3 w-full ${className}`}
+          aria-haspopup="listbox"
+          className={`flex items-center justify-between ${pad} rounded-lg bg-surface-2 border border-primary text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus hover:bg-hover w-full ${className}`}
           onClick={() => setIsOpen(v => !v)}
           onKeyDown={e => {
             if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
@@ -115,20 +128,12 @@ export function Dropdown({
           }}
         >
           <span className="truncate">{prefix}{selectedLabel || 'Select...'}</span>
-          <ChevronDown className="ml-2 h-4 w-4 text-secondary" aria-hidden />
+          <ChevronDown className="ml-2 shrink-0 h-4 w-4 text-secondary" aria-hidden />
         </button>
 
-        {isOpen && coords && createPortal(
-          <div
-            className={`fixed z-[60] mt-1 rounded bg-surface-2 border border-primary shadow-lg`}
-            style={{
-              top: coords.top,
-              left: coords.left,
-              width: fullWidth ? coords.width : 'auto',
-              minWidth: fullWidth ? undefined : '12rem'
-            }}
-          >
-            <ul ref={listRef} role="listbox" className="max-h-72 overflow-auto text-xs">
+        {isOpen && placement && createPortal(
+          <div ref={listRef} className="fixed z-[60] rounded-lg bg-surface-2 border border-primary shadow-lg overflow-auto" style={placement}>
+            <ul role="listbox" aria-label={ariaLabel || label} className="p-1 text-[13px] leading-5">
               {options.length === 0 && (
                 <li className="px-2 py-1 text-secondary select-none">No options</li>
               )}
@@ -140,8 +145,8 @@ export function Dropdown({
                     tabIndex={0}
                     role="option"
                     aria-selected={isSelected}
-                    className={`px-2 py-1 cursor-pointer outline-none ${isSelected
-                      ? 'bg-accent text-on-accent'
+                    className={`px-2 py-1.5 rounded-md cursor-pointer break-words focus-visible:outline-offset-[-2px] ${isSelected
+                      ? 'bg-accent text-on-accent font-medium'
                       : 'text-primary hover:bg-hover focus:bg-hover'
                       }`}
                     onClick={() => handleSelect(opt.value)}
@@ -161,6 +166,7 @@ export function Dropdown({
                       } else if (e.key === 'Escape') {
                         e.preventDefault()
                         setIsOpen(false)
+                        dropdownRef.current?.querySelector('button')?.focus()
                       }
                     }}
                   >

@@ -1,10 +1,13 @@
-import { Settings2 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useOpenInSessions } from '../../hooks/useOpenInSessions'
+import { ArrowUpRight, Check, GripVertical, Settings2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useUIState } from '../../hooks/useUIState'
+import { useTrainingProgress } from '../../hooks/useTrainingProgress'
+import { scenariosScenarioPath } from '../../lib/routes'
+import { scenarioSummary } from '../../lib/trainer/summary'
 import type { useThresholdTracker } from '../../hooks/useThresholdTracker'
-import { normalizeScenarioKey } from "../../lib/utils"
+import { formatNumber, normalizeScenarioKey } from '../../lib/utils'
 import {
-  computeTrackedProgress,
   DEFAULT_TARGET_RATIO,
   type ProgressWindow,
 } from '../../lib/trainer/tracker'
@@ -13,9 +16,8 @@ import type { TargetMode } from '../../lib/benchmarks/target'
 import { Button } from '../shared/Button'
 import { ConfirmModal } from '../shared/ConfirmModal'
 import { Modal } from '../shared/Modal'
-import { PinnedRow } from './PinnedRow'
+import { RankScrollControls } from './RankScrollControls'
 import { ScenarioBlock } from './ScenarioBlock'
-import { useTrackedRuns } from './useTrackedRuns'
 
 type ThresholdTrackerProps = {
   tracker: ReturnType<typeof useThresholdTracker>
@@ -26,8 +28,6 @@ type ThresholdTrackerProps = {
    * benchmark data out of this component entirely.
    */
   extrasFor?: (scenarioName: string, mode: TargetMode) => ReactNode
-  /** Controls for the header row, right of the summary and left of the gear. */
-  headerSlot?: ReactNode
   /**
    * Fraction of a scenario's high score a fresh goal opens at when it has no
    * existing goal to clone a target from — the threshold the user has selected.
@@ -43,7 +43,6 @@ export function ThresholdTracker({
   tracker,
   window,
   extrasFor,
-  headerSlot,
   defaultRatio = DEFAULT_TARGET_RATIO,
   overrides,
   onOverride,
@@ -72,7 +71,8 @@ export function ThresholdTracker({
   // Resetting a scenario cannot be undone (its earlier plays never count again),
   // so it asks first too.
   const [pendingReset, setPendingReset] = useState<string | null>(null)
-  const openInSessions = useOpenInSessions()
+  const [selected, setSelected] = useUIState<string>('trainer:activeScenario', '')
+  const rankViewport = useRef<HTMLDivElement>(null)
 
   // Native HTML5 drag-and-drop: the row being dragged and the row under the
   // cursor. Held here rather than per-row so the drop indicator can render on a
@@ -81,8 +81,7 @@ export function ThresholdTracker({
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const endDrag = () => { setDragIndex(null); setOverIndex(null) }
 
-  const names = useMemo(() => tracked.map(t => t.name), [tracked])
-  const runsByName = useTrackedRuns(names)
+  const { progresses, runsByName } = useTrainingProgress(tracked, window)
 
   const detected = useMemo(() => new Map(
     Array.from(runsByName, ([name, runs]) => [name, detectScoring(runs)]),
@@ -90,11 +89,6 @@ export function ThresholdTracker({
   const modeByName = useMemo(() => new Map<string, TargetMode>(
     Array.from(detected, ([name, mode]) => [name, overrides?.get(normalizeScenarioKey(name)) ?? (mode === 'decay' ? 'decay' : 'raw')]),
   ), [detected, overrides])
-
-  const progresses = useMemo(
-    () => tracked.map(t => computeTrackedProgress(t, runsByName.get(t.name) ?? [], window)),
-    [tracked, runsByName, window],
-  )
 
   // A goal starts with no target; the default is written in once the scenario has
   // a high score to take DEFAULT_TARGET_RATIO of. Doing it here rather than in
@@ -124,84 +118,123 @@ export function ThresholdTracker({
     if (needsLatching) latchAchieved(progressByName, Date.now())
   }, [needsLatching, progressByName, latchAchieved])
 
-  const completeCount = progresses.filter(p => p.complete).length
+  const active = progressByName.get(selected) ?? progresses[0]
+  const activeButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    activeButton.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [active?.name, tracker.menuRevision])
+
   const showClearedAt = clearedAt != null && clearedAt === window?.from
   const latchedCount = progresses.reduce(
     (n, p) => n + p.goals.filter(g => g.achievedAt != null).length,
     0,
   )
+  const extra = active && extrasFor?.(active.name, modeByName.get(active.name) ?? 'raw')
 
   return (
-    <div className="space-y-2">
-      <PinnedRow
-        left={
-          <>
-            <div className="text-base font-medium text-primary">Training Progress</div>
-            {tracked.length > 0 && (
-              <span className="text-secondary text-sm" title="Scenarios with every goal complete in this period">
-                · {completeCount}/{tracked.length} complete
-              </span>
-            )}
-            {/* Without this, a cleared window looks like lost progress. */}
-            {showClearedAt && (
-              <span className="text-secondary text-xs" title="Progress was cleared; only later plays count">
-                · since {formatClearedAt(clearedAt)}
-              </span>
-            )}
-          </>
-        }
-        right={
-          <>
-            {headerSlot}
-            <button
-              className="p-1 rounded hover:bg-surface-3 text-primary"
-              onClick={() => setShowSettings(true)}
-              title="Training Progress settings"
-            >
-              <Settings2 size={18} />
+    <section aria-label="Training progress">
+      <div className="grid items-start gap-4 lg:gap-7 md:grid-cols-[minmax(16rem,32%)_minmax(0,1fr)]">
+        <aside className="min-w-0">
+          <div className="flex items-center gap-2 px-2 py-2 text-secondary">
+            <h2 className="text-[11px] font-mono font-semibold uppercase tracking-widest grow">Scenarios</h2>
+            <span className="text-xs">{progresses.filter(p => p.complete).length} / {tracked.length} complete</span>
+            <button className="p-1 rounded hover:bg-surface-3 hover:text-primary" onClick={() => setShowSettings(true)}
+              title="Training Progress settings" aria-label="Training Progress settings">
+              <Settings2 size={16} />
             </button>
-          </>
-        }
-      />
+          </div>
+          {showClearedAt && <p className="text-secondary text-xs mx-2 mb-2">Counting plays since {formatClearedAt(clearedAt)}</p>}
+          <ol className="overflow-y-auto max-h-52 md:max-h-[clamp(16rem,calc(100vh-22rem),46rem)]">
+            {progresses.map((p, i) => {
+              const { current, qualified, required } = scenarioSummary(p)
+              const scoring = overrides?.get(normalizeScenarioKey(p.name)) ?? detected.get(p.name)
+              const isActive = p === active
+              const dropClass = dragIndex == null || overIndex !== i || i === dragIndex ? ''
+                : i > dragIndex ? 'border-b-accent' : 'border-t border-t-accent'
+              return (
+                <li key={p.name}
+                  className={`flex items-center border-b border-primary border-l-[3px] text-sm ${
+                    isActive ? 'border-l-[var(--shell-accent)] rounded-lg bg-[var(--shell-bg)] text-[var(--shell-text)]'
+                      : 'border-l-transparent hover:bg-surface-3'
+                  } ${dragIndex === i ? 'opacity-40' : ''} ${dropClass}`}
+                  onDragOver={e => { e.preventDefault(); setOverIndex(i) }}
+                  onDrop={e => {
+                    e.preventDefault()
+                    if (dragIndex != null) {
+                      setSelected(active.name)
+                      reorder(dragIndex, i)
+                    }
+                    endDrag()
+                  }}
+                >
+                  <span draggable className="cursor-grab active:cursor-grabbing opacity-60 hover:opacity-100 pl-1 py-3 pr-0.5"
+                    title={`Drag to reorder ${p.name}`}
+                    onDragStart={e => { e.dataTransfer.setData('text/plain', p.name); setDragIndex(i) }}
+                    onDragEnd={endDrag}>
+                    <GripVertical size={15} />
+                  </span>
+                  <button className="flex flex-1 gap-2.5 items-center text-left py-3 lg:py-4 pr-3 min-w-0"
+                    ref={isActive ? activeButton : undefined}
+                    aria-label={`Select ${p.name}`} aria-pressed={isActive}
+                    onClick={() => setSelected(p.name)}>
+                    <span className="font-mono text-xs opacity-75">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="flex-1 min-w-0">
+                      <strong className="block truncate text-[15px]" title={p.name}>{p.name}</strong>
+                      <span className={`block truncate text-[13px] ${isActive ? 'text-[var(--shell-muted)]' : 'text-secondary'}`}>
+                        {scoring === 'decay' ? 'Gauntlet' : scoring === 'raw' ? '60 s' : 'Unknown'} · {current?.threshold != null ? `${formatNumber(current.threshold)} target` : 'No target yet'}
+                      </span>
+                    </span>
+                    <span className={`tabular-nums text-sm shrink-0 ${isActive ? 'text-emerald-200' : 'text-success'}`}
+                      title={`${qualified} of ${required} qualifying runs`}>
+                      {p.complete ? <Check size={17} aria-label="All goals met" /> : `${qualified} / ${required}`}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+          {active && (
+            <Link className="inline-flex items-center text-sm font-semibold gap-1.5 px-2 py-4 hover:underline"
+              to={scenariosScenarioPath(active.name)}>
+              View scenario history <ArrowUpRight size={15} />
+            </Link>
+          )}
+        </aside>
+        {active ? (
+          <ScenarioBlock
+            key={tracker.menuRevision + ':' + active.name}
+            progress={active}
+            runs={runsByName.get(active.name)}
+            ready={overrides != null && runsByName.has(active.name)}
+            detected={detected.get(active.name) ?? 'unknown'}
+            override={overrides?.get(normalizeScenarioKey(active.name)) ?? 'auto'}
+            onOverride={mode => onOverride(active.name, mode)}
+            onAddGoal={() => addGoalFor(active.name, active.personalBest, defaultRatio, modeByName.get(active.name) ?? 'raw')}
+            onRemoveGoal={goalId => removeGoalFor(active.name, goalId)}
+            onUpdateGoal={(goalId, patch) => updateGoalFor(active.name, goalId, patch)}
+            onReopenGoal={goalId => reopenGoal(active.name, goalId, Date.now())}
+            onResetProgress={() => setPendingReset(active.name)}
+            onRemove={() => setPendingUntrack(active.name)}
+          />
+        ) : (
+          <div className="rounded-2xl border border-primary bg-surface-2 p-8 lg:p-12">
+            <h2 className="text-xl font-semibold tracking-tight">Build your training menu</h2>
+            <p className="text-sm text-secondary mt-2 max-w-lg">
+              Choose “Add scenarios” to set your score targets and sensitivity goals, or open a saved menu from “My menus”.
+            </p>
+          </div>
+        )}
+      </div>
 
-      {tracked.length === 0 ? (
-        <div className="text-sm text-secondary border border-primary rounded p-3">
-          Choose “Add scenarios” to build your menu. You can also right-click a scenario on the Benchmarks tab and choose
-          “Add to trainer”, or hit “Track” on the Scenarios tab.
+      {extra && <section key={active.name} className="mt-5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-semibold truncate">{active.name} · Benchmarks</h3>
+          <RankScrollControls viewport={rankViewport} />
         </div>
-      ) : (
-        <div className="border border-primary rounded divide-y divide-primary">
-          {progresses.map((p, i) => (
-            <ScenarioBlock
-              key={tracker.menuRevision + ":" + p.name}
-              progress={p}
-              ready={overrides != null && runsByName.has(p.name)}
-              detected={detected.get(p.name) ?? 'unknown'}
-              override={overrides?.get(normalizeScenarioKey(p.name)) ?? 'auto'}
-              onOverride={mode => onOverride(p.name, mode)}
-              dropHint={dragIndex != null && overIndex === i && overIndex !== dragIndex
-                ? (i > dragIndex ? 'below' : 'above')
-                : null}
-              isDragging={dragIndex === i}
-              onDragStart={() => setDragIndex(i)}
-              onDragOverRow={() => setOverIndex(i)}
-              onDropRow={() => {
-                if (dragIndex != null) reorder(dragIndex, i)
-                endDrag()
-              }}
-              onDragEnd={endDrag}
-              onAddGoal={() => addGoalFor(p.name, p.personalBest, defaultRatio, modeByName.get(p.name) ?? 'raw')}
-              onRemoveGoal={goalId => removeGoalFor(p.name, goalId)}
-              onUpdateGoal={(goalId, patch) => updateGoalFor(p.name, goalId, patch)}
-              onReopenGoal={goalId => reopenGoal(p.name, goalId, Date.now())}
-              onResetProgress={() => setPendingReset(p.name)}
-              onRemove={() => setPendingUntrack(p.name)}
-              onOpenScenario={() => openInSessions(p.name)}
-              extra={extrasFor?.(p.name, modeByName.get(p.name) ?? 'raw')}
-            />
-          ))}
+        <div tabIndex={0} role="region" aria-label="Active scenario ranks" ref={rankViewport} className="overflow-x-auto">
+          <div className="w-full min-w-max">{extra}</div>
         </div>
-      )}
+      </section>}
 
       <Modal
         isOpen={showSettings}
@@ -316,7 +349,7 @@ export function ThresholdTracker({
           }
         />
       )}
-    </div>
+    </section>
   )
 }
 

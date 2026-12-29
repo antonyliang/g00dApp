@@ -16,7 +16,7 @@ import { useUIState } from '../../../hooks/useUIState';
 import { groupByScenario } from '../../../lib/analysis/metrics';
 import { findScenarioInProgress } from '../../../lib/benchmarks/progress';
 import { findScenarioName } from '../../../lib/scenarioSelection';
-import { getScenarioName } from '../../../lib/utils';
+import { formatNumber, getScenarioName, pluralize } from '../../../lib/utils';
 import type { Session } from '../../../types/domain';
 
 type OverviewTabProps = { session: Session | null }
@@ -53,6 +53,12 @@ export function OverviewTab({ session }: OverviewTabProps) {
   // Limit the chart to the most-recent N plays, matching the Progress (all) tab.
   const windowedMetrics = useMemo(() => sliceMetricsWindow(metrics, playWindow), [metrics, playWindow])
 
+  const [showBreakdown, setShowBreakdown] = usePageState('session:breakdown', true)
+  const selectScenario = (name: string) => {
+    setSelectedName(name)
+    setAutoSelectLast(false)
+  }
+
   // Opened benchmark and progress (shared hook)
   const [sp] = useSearchParams()
   const [openBenchId] = useUIState<string | null>('global:openBenchmark', null)
@@ -86,13 +92,34 @@ export function OverviewTab({ session }: OverviewTabProps) {
 
   return (
     <div className="space-y-3">
-      <DailyActivity currentSession={session} allSessions={allSessions} />
+      <section aria-label="Played this session">
+        <button type="button" aria-expanded={showBreakdown} onClick={() => setShowBreakdown(!showBreakdown)}
+          className="flex w-full items-center justify-between pb-2 text-sm font-semibold">
+          <span>Played this session · {pluralize(names.length, 'scenario')}</span>
+          <span className="text-xs font-medium text-secondary">{showBreakdown ? 'Hide' : 'Show'}</span>
+        </button>
+        {showBreakdown && (
+          <div className="max-h-32 overflow-auto border-y border-primary divide-y divide-primary">
+            {names.map(name => {
+              const { score } = byName.get(name)!
+              return (
+                <button key={name} onClick={() => selectScenario(name)} aria-pressed={name === effectiveName}
+                  className="flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm tabular-nums hover:bg-surface-3 aria-pressed:bg-surface-3">
+                  <span className="flex-1 truncate font-medium" title={name}>{name}</span>
+                  <span className="text-xs text-secondary">{pluralize(score.length, 'run')}</span>
+                  <span className="w-32 text-right text-xs">Best <b>{formatNumber(Math.max(...score))}</b></span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Global controls for this tab */}
       <MetricsControls
         names={names}
         selectedName={effectiveName}
-        onSelect={(v) => { setSelectedName(v); setAutoSelectLast(false) }}
+        onSelect={selectScenario}
         autoSelectLast={autoSelectLast}
         onToggleAuto={setAutoSelectLast}
         playCount={byName.get(effectiveName)?.score.length ?? 0}
@@ -125,7 +152,7 @@ export function OverviewTab({ session }: OverviewTabProps) {
           <MetricsControls
             names={names}
             selectedName={effectiveName}
-            onSelect={(v) => { setSelectedName(v); setAutoSelectLast(false) }}
+            onSelect={selectScenario}
             autoSelectLast={autoSelectLast}
             onToggleAuto={setAutoSelectLast}
             playCount={byName.get(effectiveName)?.score.length ?? 0}
@@ -133,6 +160,7 @@ export function OverviewTab({ session }: OverviewTabProps) {
         }
       />
 
+      <DailyActivity currentSession={session} allSessions={allSessions} />
       <SummaryStats score={metrics.score} acc={metrics.acc} ttk={metrics.ttk} storageKeyPrefix="overview" />
 
       {/* Benchmark progress for the selected scenario (if available) */}

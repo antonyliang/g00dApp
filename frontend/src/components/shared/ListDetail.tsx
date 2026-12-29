@@ -33,8 +33,8 @@ type ResultRowProps = {
 export function ResultRow({ label, title, summary, ago, selected, onSelect }: ResultRowProps) {
   return (
     <button type="button" aria-pressed={selected} onClick={onSelect}
-      className={`flex items-center gap-4 w-full h-full rounded border px-2 text-left whitespace-nowrap text-xs text-secondary tabular-nums ${selected ? 'bg-surface-3 border-accent' : 'border-primary hover:bg-surface-3'}`}>
-      <span className="flex-1 truncate text-sm font-medium text-primary" title={title ?? label}>{label}</span>
+      className={`flex items-center gap-4 w-full h-full rounded-md px-3 text-left whitespace-nowrap text-xs tabular-nums ${selected ? 'bg-[var(--shell-bg)] text-[var(--shell-text)]' : 'text-secondary hover:bg-surface-3'}`}>
+      <span className={`flex-1 truncate text-sm font-medium ${selected ? '' : 'text-primary'}`} title={title ?? label}>{label}</span>
       <span>{summary}</span>
       <span className="w-24 text-right">{ago}</span>
     </button>
@@ -47,7 +47,7 @@ export function ListDetail<T>({
   const [collapsed, setCollapsed] = useUIState(`results:${id}:collapsed`, false)
   return (
     <div className="h-full min-w-0 flex flex-col gap-3">
-      <section className="shrink-0 rounded border border-primary bg-surface-2">
+      <section className="shrink-0 rounded-xl border border-primary bg-surface-2">
         <div className="flex flex-wrap items-center gap-3 px-3 py-2">
           <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}
             className="flex items-center gap-2 text-sm font-medium text-primary hover:text-accent">
@@ -64,7 +64,7 @@ export function ListDetail<T>({
           </>}
         </div>
         {!collapsed && (
-          <nav aria-label={`${title} results`} className="border-t border-primary px-2 pt-2">
+          <nav aria-label={`${title} results`} className="border-t border-primary px-2 pt-1">
             {items.length === 0 ? emptyPlaceholder : (
               <AutoSizer disableHeight>
                 {({ width }) => (
@@ -76,7 +76,7 @@ export function ListDetail<T>({
                     rowCount={items.length}
                     overscanRowCount={2}
                     rowRenderer={({ index, key, style }) => (
-                      <div key={key} className="pb-1" style={style}>
+                      <div key={key} className="pb-0.5" style={style}>
                         {renderItem(items[index])}
                       </div>
                     )}
@@ -87,8 +87,8 @@ export function ListDetail<T>({
           </nav>
         )}
       </section>
-      <section aria-label={`${title} details`} className="flex-1 min-h-0 flex flex-col rounded border border-primary bg-surface-2">
-        {detailHeader && <div className="px-3 py-2 border-b border-primary shrink-0">{detailHeader}</div>}
+      <section aria-label={`${title} details`} className="flex-1 min-h-0 flex flex-col rounded-xl border border-primary bg-surface-2">
+        {detailHeader && <div className="px-4 py-3 border-b border-primary shrink-0">{detailHeader}</div>}
         <div className="p-3 flex-1 min-h-0 overflow-y-auto">{detail}</div>
       </section>
     </div>

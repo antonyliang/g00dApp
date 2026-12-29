@@ -35,6 +35,8 @@ const CLEARED_AT_KEY = 'trainer:thresholdTracker:clearedAt'
 
 export function useThresholdTracker() {
   const [tracked, setTracked] = useUIState<TrackedScenario[]>(TRACKER_KEY, [])
+  const [, setMenu] = useUIState('trainer:activeMenu', '')
+  const [selection, setSelection] = useUIState('trainer:activeScenario', '')
   const [clearedAtRaw, setClearedAt] = useUIState<number>(CLEARED_AT_KEY, 0)
   const clearedAt = clearedAtRaw > 0 ? clearedAtRaw : null
 
@@ -44,8 +46,13 @@ export function useThresholdTracker() {
   )
 
   const untrack = useCallback(
-    (name: string) => setTracked(prev => removeTracked(prev, name)),
-    [setTracked],
+    (name: string) => {
+      const remaining = removeTracked(tracked, name)
+      setTracked(remaining)
+      if (selection === name) setSelection(remaining[0]?.name ?? '')
+      if (!remaining.length) setMenu('')
+    },
+    [tracked, selection, setTracked, setSelection, setMenu],
   )
 
   /** Moves the scenario at `from` to index `to`. The order is persisted. */
@@ -125,17 +132,23 @@ export function useThresholdTracker() {
 
   // A new menu can reuse scenario names and goal IDs. Remount their editable drafts on start.
   const [menuRevision, setMenuRevision] = useUIState('trainer:menuRevision', 0, { persist: false })
-  const startMenu = useCallback((items: TrackedScenario[]) => {
+  const startMenu = useCallback((items: TrackedScenario[], title = '') => {
+    setMenu(title)
+    setSelection(items[0]?.name ?? '')
     setMenuRevision(prev => prev + 1)
     setTracked(items)
     setClearedAt(0)
-  }, [setMenuRevision, setTracked, setClearedAt])
+  }, [setMenuRevision, setTracked, setClearedAt, setMenu, setSelection])
 
   const appendScenarios = useCallback((items: TrackedScenario[]) =>
     setTracked(prev => [...prev, ...items.filter(item => !prev.some(t => normalizeScenarioKey(t.name) === normalizeScenarioKey(item.name)))]),
   [setTracked])
 
-  const clearAll = useCallback(() => setTracked([]), [setTracked])
+  const clearAll = useCallback(() => {
+    setMenu('')
+    setSelection('')
+    setTracked([])
+  }, [setMenu, setSelection, setTracked])
 
   /**
    * Clears all progress and restarts counting plays from `now`.

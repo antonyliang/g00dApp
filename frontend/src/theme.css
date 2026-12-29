@@ -1,5 +1,18 @@
 /* Global font defaults */
 :root {
+  /* Keep navigation and the active session legible against each palette. */
+  --shell-bg: var(--bg-primary);
+  --shell-text: var(--text-primary);
+  --shell-muted: var(--text-secondary);
+  --shell-border: var(--border-secondary);
+  --shell-accent: var(--accent-light);
+  --shell-on-accent: #101a1c;
+  --success-wash: color-mix(in srgb, var(--success) 12%, var(--bg-secondary));
+  --text-on-danger: #170e0b;
+  --text-tertiary: var(--text-muted);
+  --input-muted-bg: var(--muted-bg);
+  color-scheme: dark;
+
   /* Font Stacks */
   --font-stack-montserrat: "Montserrat", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-stack-inter: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -7,7 +20,7 @@
 
   --font-body: var(--font-stack-montserrat);
   --font-mono: var(--font-stack-jetbrains-mono);
-  /* Default range control sizes and colors. These can be overriden by components */
+  /* Default sizes for range controls */
   --range-track-height: 10px;
   --range-thumb-width: 28px;
   --range-thumb-height: 14px;
@@ -16,115 +29,108 @@
   --range-thumb-bg: var(--text-primary);
 }
 
-/* Dark theme */
+/* The navigation and session bar keep their dark background in light mode. */
+.theme-light,
 .theme-dark {
-  /* New token set */
-  --bg-primary: #0c0e11;
-  --bg-secondary: #101318;
-  --bg-tertiary: #1d222b;
-  --bg-card: #1f1f1f;
-  --bg-hover: #292f39;
-  --text-primary: #e6e6e6;
-  --text-secondary: #a1acbc;
-  --text-muted: #666666;
-  --accent-primary: #a3e635;
-  --accent-hover: #bef264;
-  --accent-light: #bef264;
-  --border-primary: #292f39;
-  --border-secondary: #404040;
-  --shadow-primary: #11131630;
-  --shadow-secondary: #18191c30;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --error: #ef4444;
-  --streak: #f97316;
-  --gradient-bg: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 50%, #0f0f0f 100%);
-  --gradient-card: linear-gradient(135deg, #1f1f1f 0%, #2a2a2a 100%);
-  --gradient-accent: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-
+  --shell-bg: #102523;
+  --shell-text: #fffefa;
+  --shell-muted: #b6ccc5;
+  --shell-border: #4c615f;
+  --shell-accent: #ff7247;
+  --shell-on-accent: #221b15;
+  --bg-card: var(--bg-secondary);
+  --shadow-primary: #1025230a;
+  --shadow-secondary: #10252314;
+  --gradient-bg: linear-gradient(var(--bg-primary), var(--bg-primary));
+  --gradient-card: linear-gradient(var(--bg-secondary), var(--bg-secondary));
+  --gradient-accent: linear-gradient(130deg, var(--accent-primary), var(--accent-light));
   --scrollbar-size: 10px;
   --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.08);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.16);
-  --scrollbar-thumb-active: rgba(255, 255, 255, 0.24);
-  --scrollbar-accent: color-mix(in oklab, var(--accent-primary) 80%, white);
-
-  /* Preview tag */
-  --preview-bg: rgba(234, 179, 8, 0.18);
-  --preview-text: #facc15;
-  --preview-border: rgba(234, 179, 8, 0.35);
-
-  /* Form + overlays */
-  --text-on-accent: #0b1220;
-  --focus-ring: #bef264;
-  --overlay: rgba(0, 0, 0, 0.55);
-  --input-bg: var(--bg-tertiary);
+  --scrollbar-thumb: color-mix(in srgb, var(--text-primary) 26%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-primary) 40%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--text-primary) 60%, transparent);
+  --scrollbar-accent: var(--accent-primary);
+  --input-bg: var(--bg-secondary);
   --input-border: var(--border-primary);
   --muted-bg: var(--bg-tertiary);
   --muted-border: var(--border-secondary);
-
-  /* Charts */
-  --chart-grid: rgba(255, 255, 255, 0.08);
-  --chart-tooltip-bg: rgba(17, 19, 22, 0.92);
-  --chart-tooltip-border: rgba(255, 255, 255, 0.08);
-  --chart-neutral: #94a3b8;
-  --chart-neutral-strong: #cbd5e1;
-  --chart-contrast: #ffffff;
+  --focus-ring: var(--accent-primary);
+  --chart-tooltip-bg: var(--bg-secondary);
+  --chart-tooltip-border: var(--border-secondary);
+  --chart-contrast: var(--text-primary);
 }
 
-/* Light theme */
+.theme-dark {
+  --bg-primary: #0b1818;
+  --bg-secondary: #142523;
+  --bg-tertiary: #203431;
+  --bg-hover: #283e3b;
+  --text-primary: #f5f4ef;
+  --text-secondary: #b4c6c0;
+  --text-muted: #9db2ab;
+  --accent-primary: #ff865e;
+  --accent-hover: #ff9976;
+  --accent-light: #ffb198;
+  --text-on-accent: #221b15;
+  --border-primary: #304743;
+  --border-secondary: #516863;
+  --success: #72e3b4;
+  --success-wash: #193f34;
+  --warning: #ffca7d;
+  --error: #ff948b;
+  --streak: #ff995e;
+  --preview-bg: #413524;
+  --preview-text: #ffd595;
+  --preview-border: #785830;
+  --overlay: rgba(2, 11, 10, 0.65);
+  --chart-grid: #304743;
+  --chart-neutral: #9db2ab;
+  --chart-neutral-strong: #c7d8d1;
+}
+
 .theme-light {
-  --bg-primary: #f6f7f9;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #f1f2f4;
-  --bg-card: #ffffff;
-  --bg-hover: #ecf0f4;
-  --text-primary: #1f2328;
-  --text-secondary: #59636e;
-  --text-muted: #8a949e;
-  --accent-primary: #0ea5e9;
-  --accent-hover: #0284c7;
-  --accent-light: #38bdf8;
-  --border-primary: #dcdfe4;
-  --border-secondary: #c9cfd7;
-  --shadow-primary: #f6f7f930;
-  --shadow-secondary: #ffffff30;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --error: #ef4444;
-  --streak: #f97316;
-  --gradient-bg: linear-gradient(135deg, #ffffff 0%, #f6f7f9 50%, #ebeff5 100%);
-  --gradient-card: linear-gradient(135deg, #ffffff 0%, #f5f7fb 100%);
-  --gradient-accent: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  --bg-primary: #f5f4ef;
+  --bg-secondary: #fffefa;
+  --bg-tertiary: #ebeee9;
+  --bg-hover: #e4eae5;
+  --text-primary: #162625;
+  --text-secondary: #536460;
+  --text-muted: #5b6a65;
+  --accent-primary: #a93e1b;
+  --accent-hover: #8d3113;
+  --accent-light: #b84720;
+  --text-on-accent: #fffefa;
+  --text-on-danger: #ffffff;
+  --border-primary: #d6dad4;
+  --border-secondary: #a7b4ac;
+  --success: #006e57;
+  --success-wash: #def1e9;
+  --warning: #8b4800;
+  --error: #b0292a;
+  --streak: #a3420b;
+  --preview-bg: #ffe6c3;
+  --preview-text: #8b4800;
+  --preview-border: #e2bf8f;
+  --overlay: rgba(13, 33, 32, 0.55);
+  --chart-grid: #dfe4df;
+  --chart-neutral: #52665f;
+  --chart-neutral-strong: #344a43;
+}
 
-  --scrollbar-size: 10px;
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(0, 0, 0, 0.15);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.25);
-  --scrollbar-thumb-active: rgba(0, 0, 0, 0.35);
-  --scrollbar-accent: color-mix(in oklab, var(--accent-primary) 80%, black);
+.theme-light,
+.theme-gruvbox-light,
+.theme-solarized-light,
+.theme-ocean {
+  color-scheme: light;
+}
 
-  /* Preview tag */
-  --preview-bg: rgba(245, 158, 11, 0.12);
-  --preview-text: #a16207;
-  --preview-border: rgba(245, 158, 11, 0.35);
-
-  /* Form + overlays */
-  --text-on-accent: #0b1220;
-  --focus-ring: #0ea5e9;
-  --overlay: rgba(0, 0, 0, 0.45);
-  --input-bg: var(--bg-tertiary);
-  --input-border: var(--border-primary);
-  --muted-bg: #eef2f6;
-  --muted-border: var(--border-primary);
-
-  /* Charts */
-  --chart-grid: rgba(0, 0, 0, 0.08);
-  --chart-tooltip-bg: rgba(255, 255, 255, 0.98);
-  --chart-tooltip-border: rgba(15, 23, 42, 0.08);
-  --chart-neutral: #64748b;
-  --chart-neutral-strong: #475569;
-  --chart-contrast: #0f172a;
+.theme-gruvbox-light,
+.theme-solarized-light,
+.theme-ocean {
+  --shell-bg: var(--text-primary);
+  --shell-text: var(--bg-secondary);
+  --shell-muted: var(--bg-tertiary);
+  --shell-border: var(--text-secondary);
 }
 
 /* Dracula theme */

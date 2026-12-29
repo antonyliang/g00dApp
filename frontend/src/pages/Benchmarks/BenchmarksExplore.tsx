@@ -66,7 +66,7 @@ export function BenchmarksExplore({ items, favorites, loading, pinned = [], onTo
   return (
     <div className="space-y-4 h-full p-4 overflow-auto">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-lg font-medium">Explore benchmarks</div>
+        <div className="text-2xl font-semibold tracking-tight">Explore benchmarks</div>
         <div className="flex flex-wrap items-center gap-2">
           <Input
             value={query}

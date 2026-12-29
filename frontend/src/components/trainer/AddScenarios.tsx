@@ -16,6 +16,7 @@ import { Modal } from '../shared/Modal'
 import { VirtualizedList } from '../shared/VirtualizedList'
 
 type Props = {
+  defaultRatio?: number
   overrides?: ReadonlyMap<string, TargetMode> | null
   tracked: TrackedScenario[]
   benchmarks: Benchmark[]
@@ -38,12 +39,12 @@ export function AddScenarios(props: Props) {
   )
 }
 
-function Builder({ overrides, tracked, benchmarks, progresses, onAdd }: Props) {
+function Builder({ defaultRatio = DEFAULT_TARGET_RATIO, overrides, tracked, benchmarks, progresses, onAdd }: Props) {
   const recent = useStore(state => state.scenarios)
   const [query, setQuery] = useState('')
   const [source, setSource] = useState('')
   const [selected, setSelected] = useState<string[]>([])
-  const [percent, setPercent] = useState(String(DEFAULT_TARGET_RATIO * 100))
+  const [percent, setPercent] = useState(String(Math.round(defaultRatio * 100)))
   const [rows, setRows] = useState<SensitivityRow[]>([blankRow])
   const [presets, setPresets] = useUIState<Preset[]>('trainer:sensitivityPresets', [])
   const [presetName, setPresetName] = useState('')

@@ -5,12 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Dropdown } from '../../components/shared/Dropdown';
 import { ListDetail, ResultRow } from '../../components/shared/ListDetail';
-import { Tabs } from '../../components/shared/Tabs';
 import { usePageState } from '../../hooks/usePageState';
 import { useStore } from '../../hooks/useStore';
 import { useUIState } from '../../hooks/useUIState';
 import { getHighScores } from '../../lib/utils';
-import type { Session } from '../../types/domain';
 import { OverviewTab } from './tabs/Overview';
 import { ProgressAllTab } from './tabs/ProgressAll';
 
@@ -34,50 +32,6 @@ export function SessionsPage() {
 
   const filteredViews = useMemo(() => filterSessionViews(views, search, filter, highScores), [views, search, filter, highScores])
 
-  return (
-    <div className="space-y-4 h-full flex flex-col p-4">
-      <div className="flex-1 min-h-0">
-        <ListDetail
-          id="sessions:recent"
-          title="Sessions"
-          search={search}
-          filterKey={filter}
-          onSearch={setSearch}
-          filters={<>
-            <Dropdown
-              value={filter}
-              onChange={value => setFilter(value as SessionFilter)}
-              label="Filter"
-              options={[
-                { label: 'All Sessions', value: 'all' },
-                { label: 'Includes High Score', value: 'highscore' },
-                { label: '5+ Runs', value: '5' },
-                { label: '10+ Runs', value: '10' },
-                { label: '20+ Runs', value: '20' },
-              ]}
-            />
-          </>}
-          items={filteredViews}
-          renderItem={(view) => (
-            <ResultRow
-              label={`${view.dateLabel} ${view.timeLabel}`}
-              title={view.dateTitle}
-              summary={view.summary}
-              ago={view.ago}
-              selected={activeId === view.session.id}
-              onSelect={() => setPickedId(sessionPick(sessions, view.session.id))}
-            />
-          )}
-          emptyPlaceholder={<div className="p-3 text-sm text-secondary">No sessions match your filters.</div>}
-          detailHeader={activeView ? <div className="text-base font-medium text-primary truncate">{activeView.displayName}</div> : null}
-          detail={<SessionDetail session={activeSession} />}
-        />
-      </div>
-    </div>
-  )
-}
-
-function SessionDetail({ session }: { session: Session | null }) {
   const [tab, setTab] = useUIState<'overview' | 'progress'>('tabs:session', 'overview')
   const [sp, setSp] = useSearchParams()
   const [, setSelectedName] = usePageState<string>('selectedScenario', '', { scope: 'global' })
@@ -94,16 +48,64 @@ function SessionDetail({ session }: { session: Session | null }) {
     const next = new URLSearchParams(sp)
     next.delete('scenario')
     setSp(next, { replace: true })
-  }, [scenarioParam])
+  }, [scenarioParam, setAutoSelectLast, setSelectedName, setSp, setTab, sp])
 
-  if (!session) return <div className="p-8 text-center text-secondary">Select a session to view details</div>
-
-  const tabs = [
-    { id: 'overview', label: 'Overview', content: <OverviewTab session={session} /> },
-    { id: 'progress', label: 'Progress (all)', content: <ProgressAllTab /> },
-  ]
-
-  return <Tabs tabs={tabs} active={tab} onChange={(id) => setTab(id as any)} />
+  return (
+    <ListDetail
+      id="sessions:recent"
+      title="Sessions"
+      search={search}
+      filterKey={filter}
+      onSearch={setSearch}
+      filters={<>
+        <Dropdown
+          value={filter}
+          onChange={value => setFilter(value as SessionFilter)}
+          label="Filter"
+          options={[
+            { label: 'All Sessions', value: 'all' },
+            { label: 'Includes High Score', value: 'highscore' },
+            { label: '5+ Runs', value: '5' },
+            { label: '10+ Runs', value: '10' },
+            { label: '20+ Runs', value: '20' },
+          ]}
+        />
+      </>}
+      items={filteredViews}
+      renderItem={(view) => (
+        <ResultRow
+          label={`${view.dateLabel} ${view.timeLabel}`}
+          title={view.dateTitle}
+          summary={view.summary}
+          ago={view.ago}
+          selected={activeId === view.session.id}
+          onSelect={() => {
+            setPickedId(sessionPick(sessions, view.session.id))
+            setTab('overview')
+          }}
+        />
+      )}
+      emptyPlaceholder={<div className="p-3 text-sm text-secondary">No sessions match your filters.</div>}
+      detailHeader={activeView || tab === 'progress' ? (
+        <div className="flex items-center gap-3">
+          <h2 className="flex-1 truncate text-lg font-semibold tracking-tight">
+            {tab === 'progress' ? 'All sessions' : activeView?.displayName}
+          </h2>
+          {tab === 'overview' && <span className="hidden lg:block text-sm text-secondary">{activeView?.summary}</span>}
+          <div className="flex shrink-0 gap-1 rounded-lg bg-surface p-1 text-xs font-semibold">
+            {(['overview', 'progress'] as const).map(id =>
+              <button key={id} aria-pressed={id === tab} onClick={() => setTab(id)}
+                className="rounded-md px-3 py-1.5 text-secondary hover:text-primary aria-pressed:bg-surface-2 aria-pressed:text-primary aria-pressed:shadow-sm">
+                {id === 'overview' ? 'Overview' : 'Progress (all)'}
+              </button>
+            )}
+          </div>
+        </div>
+      ) : null}
+      detail={tab === 'progress' ? <ProgressAllTab /> : activeSession ? <OverviewTab session={activeSession} /> :
+        <div className="p-8 text-center text-secondary">Select a session to view details</div>}
+    />
+  )
 }
 
 export default SessionsPage

@@ -27,7 +27,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(({
   className = '',
   type = 'text',
 }, ref) => {
-  const pad = size === 'md' ? 'py-2 text-sm' : 'py-1 text-sm'
+  const pad = size === 'md' ? 'py-2 text-sm' : 'py-1.5 text-[13px] leading-5'
   const pl = icon ? 'pl-8' : 'pl-2'
 
   return (
@@ -47,10 +47,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(({
         placeholder={placeholder}
         autoFocus={autoFocus}
         className={`
-          ${pad} ${pl} pr-2 rounded bg-surface-2 border border-primary
+          ${pad} ${pl} pr-3 rounded-lg bg-surface-2 border border-primary
           text-primary placeholder:text-secondary
-          focus:outline-none focus:ring-2 focus:ring-accent/60
-          hover:bg-surface-3 transition-colors
+          focus:outline-none focus:ring-2 focus:ring-focus
+          hover:border-secondary transition-colors
           ${fullWidth ? 'w-full' : ''}
           ${className}
         `}

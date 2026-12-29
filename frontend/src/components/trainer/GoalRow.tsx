@@ -7,8 +7,9 @@ import {
   type GoalProgress,
 } from '../../lib/trainer/tracker'
 import { formatNumber } from '../../lib/utils'
-import { Input } from '../shared/Input'
 import { PlayChip } from './PlayChip'
+
+const inputStyle = 'block mt-1 px-2 py-1.5 rounded-md border border-primary bg-surface text-sm text-primary tabular-nums'
 
 type GoalRowProps = {
   goal: GoalProgress
@@ -33,50 +34,42 @@ export function GoalRow({ goal, canRemove, onRemove, onUpdate, onReopen }: GoalR
   )
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      {/* Every field stays editable while the goal is done: raising the bar is
-          how you reopen it, and lowering it back closes it again. */}
-      <Input
-        size="sm"
-        className="w-[48px] text-center"
-        value={requiredDraft}
-        onChange={e => { setRequiredDraft(e.target.value); onUpdate({ required: parseRequiredInput(e.target.value, goal.goal.required) }) }}
-        onBlur={() => setRequiredDraft(String(parseRequiredInput(requiredDraft, goal.goal.required)))}
-      />
-      <span className="text-secondary text-xs">plays of</span>
-      <Input
-        size="sm"
-        className="w-[80px]"
-        value={thresholdDraft}
-        placeholder={threshold != null ? formatNumber(threshold) : 'score'}
-        // Only a parseable draft is committed. Emptying the field mid-edit must
-        // not unset the target: an unset target would be re-seeded from the
-        // current PB, overwriting the value the user is halfway through typing.
-        onChange={e => {
-          setThresholdDraft(e.target.value)
-          const parsed = parseNumericInput(e.target.value)
-          if (parsed != null) onUpdate({ threshold: parsed })
-        }}
-        onBlur={() => setThresholdDraft(threshold != null ? String(threshold) : '')}
-      />
-      <span className="text-secondary text-xs">at</span>
-      <Input
-        size="sm"
-        className="w-[68px]"
-        value={sensDraft}
-        placeholder="any"
-        onChange={e => { setSensDraft(e.target.value); onUpdate({ cm360: parseNumericInput(e.target.value) }) }}
-      />
-      <span className="text-secondary text-xs">cm/360</span>
+    <div className="flex items-center gap-2 flex-wrap border border-primary rounded-lg p-2">
+      <div className="flex flex-wrap gap-2 items-end">
+        <label className="text-xs text-secondary">Plays
+          <input className={`${inputStyle} w-14`} inputMode="numeric" value={requiredDraft}
+            onChange={e => { setRequiredDraft(e.target.value); onUpdate({ required: parseRequiredInput(e.target.value, goal.goal.required) }) }}
+            onBlur={() => setRequiredDraft(String(parseRequiredInput(requiredDraft, goal.goal.required)))}
+          />
+        </label>
+        <label className="text-xs text-secondary">Target score
+          <input className={`${inputStyle} w-24`} inputMode="decimal" value={thresholdDraft}
+            placeholder={threshold != null ? formatNumber(threshold) : 'score'}
+            // Emptying the field mid-edit must not re-seed it from the current PB.
+            onChange={e => {
+              setThresholdDraft(e.target.value)
+              const parsed = parseNumericInput(e.target.value)
+              if (parsed != null) onUpdate({ threshold: parsed })
+            }}
+            onBlur={() => setThresholdDraft(threshold != null ? String(threshold) : '')}
+          />
+        </label>
+        <label className="text-xs text-secondary">cm/360
+          <input className={`${inputStyle} w-20`} inputMode="decimal" value={sensDraft} placeholder="Any"
+            onChange={e => { setSensDraft(e.target.value); onUpdate({ cm360: parseNumericInput(e.target.value) }) }}
+            onBlur={() => setSensDraft(goal.goal.cm360 == null ? '' : String(goal.goal.cm360))}
+          />
+        </label>
+      </div>
 
-      <span className={`shrink-0 tabular-nums ${complete ? 'text-emerald-400 font-medium' : 'text-primary'}`}>
+      <span className={`shrink-0 tabular-nums ${complete ? 'text-success font-medium' : 'text-primary'}`}>
         {qualified}/{goal.goal.required}
       </span>
 
       {achievedAt != null && (
         <>
           <span
-            className="shrink-0 inline-flex items-center gap-1 text-emerald-400 text-xs"
+            className="shrink-0 inline-flex items-center gap-1 text-success text-xs"
             title={`Completed at ${formatAchievedAt(achievedAt)}. Stays complete until this period ends or you reopen it.`}
           >
             <Check size={12} />{formatAchievedAt(achievedAt)}
@@ -94,7 +87,7 @@ export function GoalRow({ goal, canRemove, onRemove, onUpdate, onReopen }: GoalR
 
       {pbCount > 0 && (
         <span
-          className="shrink-0 inline-flex items-center gap-1 text-amber-400 text-xs"
+          className="shrink-0 inline-flex items-center gap-1 text-warning text-xs"
           title={`${pbCount} qualifying personal best${pbCount === 1 ? '' : 's'}`}
         >
           <Trophy size={12} />{pbCount}

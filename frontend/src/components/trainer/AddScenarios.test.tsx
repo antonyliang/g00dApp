@@ -27,9 +27,9 @@ const progress: BenchmarkProgress = {
     name, score: 0, scenarioRank: 0, thresholds: [],
   })) }] }],
 }
-function openBuilder() {
+function openBuilder(defaultRatio?: number) {
   const onAdd = vi.fn<(scenarios: TrackedScenario[]) => void>()
-  render(<AddScenarios tracked={[{ name: 'already', goals: [] }]} benchmarks={[benchmark]} progresses={{ 7: progress }} onAdd={onAdd} />)
+  render(<AddScenarios defaultRatio={defaultRatio} tracked={[{ name: 'already', goals: [] }]} benchmarks={[benchmark]} progresses={{ 7: progress }} onAdd={onAdd} />)
   fireEvent.click(screen.getByRole('button', { name: 'Add scenarios' }))
   return onAdd
 }
@@ -102,4 +102,13 @@ it('filters known gauntlets without discarding unknown scenarios', () => {
   change('Scoring type', 'hide')
   expect(screen.queryByText('✦ Pasu')).toBeNull()
   expect(screen.getByText('Air')).toBeTruthy()
+})
+
+
+it('defaults new scenarios to the percentage selected in Train', () => {
+  const onAdd = openBuilder(0.85)
+  expect(screen.getByDisplayValue('85')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Air'))
+  click('Add to menu')
+  expect(onAdd.mock.calls[0][0][0].goals[0].seedRatio).toBe(0.85)
 })

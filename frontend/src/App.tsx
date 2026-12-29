@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppErrorBoundary } from './components/layout/AppErrorBoundary'
 import { AppLayout } from './components/layout/AppLayout'
-import { Loading } from './components/shared/Loading'
+import { ReviewLayout } from './components/layout/ReviewLayout'
 import { StoreProvider } from './hooks/useStore'
 import { applyFont, applyTheme, getSavedFont, getSavedTheme } from './lib/theme'
 
@@ -24,19 +24,19 @@ export default function App() {
   return (
     <StoreProvider>
       <AppErrorBoundary>
-        <Suspense fallback={<Loading />}>
-          <Routes>
-            <Route path="/" element={<AppLayout />}>
-              <Route index element={<Navigate to={location.search ? "/sessions" + location.search : "/trainer"} replace />} />
+        <Routes>
+          <Route path="/" element={<AppLayout />}>
+            <Route index element={<Navigate to={location.search ? "/sessions" + location.search : "/trainer"} replace />} />
+            <Route element={<ReviewLayout />}>
               <Route path="sessions" element={<SessionsPage />} />
               <Route path="scenarios" element={<ScenariosPage />} />
-              <Route path="benchmarks" element={<BenchmarksPage />} />
-              <Route path="trainer" element={<TrainerPage />} />
               <Route path="stats" element={<StatsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
             </Route>
-          </Routes>
-        </Suspense>
+            <Route path="benchmarks" element={<BenchmarksPage />} />
+            <Route path="trainer" element={<TrainerPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+        </Routes>
       </AppErrorBoundary>
     </StoreProvider>
   )

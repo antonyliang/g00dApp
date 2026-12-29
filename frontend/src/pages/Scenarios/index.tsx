@@ -1,6 +1,6 @@
-import { Target } from 'lucide-react';
+import { ArrowUpRight, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { EventsOn } from '../../../wailsjs/runtime';
 import { PerformanceVsSensChart } from '../../components/sessions/PerformanceVsSensChart';
 import { ScenarioMetricsPanel } from '../../components/sessions/ScenarioMetricsPanel';
@@ -8,6 +8,8 @@ import { ScenarioPlaysPerDayChart } from '../../components/scenarios/ScenarioPla
 import { Dropdown } from '../../components/shared/Dropdown';
 import { ListDetail, ResultRow } from '../../components/shared/ListDetail';
 import { useFavoriteBenchmarkFilters } from '../../hooks/useFavoriteBenchmarkFilters';
+import { SegmentedControl } from '../../components/shared/SegmentedControl';
+import { useUIState } from '../../hooks/useUIState';
 import { usePageState } from '../../hooks/usePageState';
 import { useScenarioHistory } from '../../hooks/useScenarioHistory';
 import { useScenarioPlayCounts } from '../../hooks/useScenarioPlayCounts';
@@ -21,9 +23,13 @@ import { formatRelativeAgoShort, getDatePlayed, getScenarioName } from '../../li
 import type { ScenarioRecord } from '../../types/ipc';
 
 
+type DetailView = 'history' | 'sensitivity' | 'frequency'
 type SortMode = 'az' | 'za' | 'recent' | 'oldest'
 
 export function ScenariosPage() {
+  const navigate = useNavigate()
+  const [, setActive] = useUIState('trainer:activeScenario', '')
+  const [view, setView] = usePageState<DetailView>('scenario:view', 'history', { persist: false })
   const scenarios = useStore(s => s.scenarios)
   const [sp, setSp] = useSearchParams()
   const [search, setSearch] = useState('')
@@ -77,6 +83,7 @@ export function ScenariosPage() {
   const [selection, setSelection] = usePageState<string>('selectedScenario', '', { scope: 'global' })
   const requestedName = sp.get('scenario')
   const activeName = resolveSelectedScenario(sortedNames, requestedName || selection)
+  const inMenu = isTracked(tracked, activeName)
   // Selecting here pins the choice so the Sessions tab's auto-select-last-played
   // doesn't override it when the user switches back.
   const [, setAutoSelectLast] = usePageState<boolean>('autoSelectLast', true, { scope: 'global' })
@@ -129,83 +136,88 @@ export function ScenariosPage() {
   }
 
   return (
-    <div className="space-y-4 h-full flex flex-col p-4">
-      <div className="flex-1 min-h-0">
-        <ListDetail
-          id="scenarios:list"
-          title="Scenarios"
-          search={search}
-          filterKey={`${sortMode}:${benchFilter}`}
-          onSearch={setSearch}
-          filters={<>
-            <Dropdown
-              size="sm"
-              label="Sort"
-              value={sortMode}
-              onChange={(v) => setSortMode(v as SortMode)}
-              options={[
-                { label: 'Alphabetical (A-Z)', value: 'az' },
-                { label: 'Reverse alphabetical (Z-A)', value: 'za' },
-                { label: 'Most recently played', value: 'recent' },
-                { label: 'Least recently played', value: 'oldest' },
-              ]}
-            />
-            <Dropdown
-              size="sm"
-              label="Benchmark"
-              value={benchFilter}
-              onChange={(v) => setBenchFilter(v)}
-              options={[
-                { label: 'All benchmarks', value: 'all' },
-                ...benchOptions.map(o => ({ label: o.label, value: o.id })),
-              ]}
-            />
-          </>}
-          items={filteredNames}
-          renderItem={(name) => {
-            const count = playCounts.get(name) ?? byName.get(name)?.score.length ?? 0
-            const lastPlayed = lastPlayedByName.get(name)
-            return (
-              <ResultRow
-                label={name}
-                summary={`${count} ${count === 1 ? 'play' : 'plays'}`}
-                ago={lastPlayed ? formatRelativeAgoShort(lastPlayed) : ''}
-                selected={activeName === name}
-                onSelect={() => selectName(name)}
-              />
-            )
-          }}
-          emptyPlaceholder={
-            scenarios.length === 0 ? (
-              <div className="p-3 text-sm text-secondary">Play a scenario in KovaaK's to see its stats here. Make sure your stats are being saved to the <code className="font-mono">{prettyPath}</code> folder.</div>
-            ) : (
-              <div className="p-3 text-sm text-secondary">No scenarios match your search.</div>
-            )
-          }
-          detailHeader={activeName ? (
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="text-base font-medium text-primary truncate" title={activeName}>{activeName}</div>
-              <button
-                className="ml-auto inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-primary text-primary hover:bg-surface-3 disabled:opacity-50 disabled:cursor-not-allowed"
-                title={isTracked(tracked, activeName)
-                  ? 'Already in the Trainer tab’s Training Progress'
-                  : 'Add to the Trainer tab’s Training Progress'}
-                disabled={isTracked(tracked, activeName)}
-                onClick={() => track(activeName)}
-              >
-                <Target size={14} />
-                <span>{isTracked(tracked, activeName) ? 'Tracked' : 'Track'}</span>
-              </button>
-            </div>
-          ) : null}
-          detail={<ScenarioDetail scenarioName={activeName} scenarios={scenarios} />}
+    <ListDetail
+      id="scenarios:list"
+      title="Scenarios"
+      search={search}
+      filterKey={`${sortMode}:${benchFilter}`}
+      onSearch={setSearch}
+      filters={<>
+        <Dropdown
+          size="sm"
+          label="Sort"
+          value={sortMode}
+          onChange={(v) => setSortMode(v as SortMode)}
+          options={[
+            { label: 'Alphabetical (A-Z)', value: 'az' },
+            { label: 'Reverse alphabetical (Z-A)', value: 'za' },
+            { label: 'Most recently played', value: 'recent' },
+            { label: 'Least recently played', value: 'oldest' },
+          ]}
         />
-      </div>
-    </div>
+        <Dropdown
+          size="sm"
+          label="Benchmark"
+          value={benchFilter}
+          onChange={(v) => setBenchFilter(v)}
+          options={[
+            { label: 'All benchmarks', value: 'all' },
+            ...benchOptions.map(o => ({ label: o.label, value: o.id })),
+          ]}
+        />
+      </>}
+      items={filteredNames}
+      renderItem={(name) => {
+        const count = playCounts.get(name) ?? byName.get(name)?.score.length ?? 0
+        const lastPlayed = lastPlayedByName.get(name)
+        return (
+          <ResultRow
+            label={name}
+            summary={`${count} ${count === 1 ? 'play' : 'plays'}`}
+            ago={lastPlayed ? formatRelativeAgoShort(lastPlayed) : ''}
+            selected={activeName === name}
+            onSelect={() => selectName(name)}
+          />
+        )
+      }}
+      emptyPlaceholder={
+        scenarios.length === 0 ? (
+          <div className="p-3 text-sm text-secondary">Play a scenario in KovaaK's to see its stats here. Make sure your stats are being saved to the <code className="font-mono">{prettyPath}</code> folder.</div>
+        ) : (
+          <div className="p-3 text-sm text-secondary">No scenarios match your search.</div>
+        )
+      }
+      detailHeader={activeName ? (
+        <div className="flex items-center gap-3 min-w-0">
+          <h2 className="flex-1 text-lg font-semibold tracking-tight truncate" title={activeName}>{activeName}</h2>
+          <SegmentedControl<DetailView> value={view} onChange={setView}
+            options={[
+              { value: 'history', label: 'Performance' },
+              { value: 'sensitivity', label: 'Performance vs sens' },
+              { value: 'frequency', label: 'Plays per day' },
+            ]}
+          />
+          <button
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg border border-primary text-primary hover:bg-surface-3"
+            onClick={() => {
+              if (inMenu) {
+                setActive(activeName)
+                navigate('/trainer')
+              } else {
+                track(activeName)
+              }
+            }}
+          >
+            {inMenu ? <><ArrowUpRight size={14} />Open in Train</> : <><Plus size={14} />Add to menu</>}
+          </button>
+        </div>
+      ) : null}
+      detail={<ScenarioDetail view={view} scenarioName={activeName} scenarios={scenarios} />}
+    />
   )
 }
 
-function ScenarioDetail({ scenarioName, scenarios }: { scenarioName: string; scenarios: ScenarioRecord[] }) {
+function ScenarioDetail({ scenarioName, scenarios, view }: { view: DetailView; scenarioName: string; scenarios: ScenarioRecord[] }) {
   // Bounded store data for the selected scenario, used as an instant fallback
   // while the full history loads.
   const storeFallback = useMemo(
@@ -229,6 +241,9 @@ function ScenarioDetail({ scenarioName, scenarios }: { scenarioName: string; sce
 
   if (!scenarioName) return <div className="p-8 text-center text-secondary">Select a scenario to view details</div>
 
+  if (view === 'sensitivity') return <PerformanceVsSensChart items={history} scenarioName={scenarioName} />
+  if (view === 'frequency') return <ScenarioPlaysPerDayChart items={history} scenarioName={scenarioName} days={30} />
+
   return (
     <div className="space-y-4">
       <ScenarioMetricsPanel
@@ -238,10 +253,6 @@ function ScenarioDetail({ scenarioName, scenarios }: { scenarioName: string; sce
         info={metricsInfo}
         storageKeyPrefix="scenario"
       />
-
-      <ScenarioPlaysPerDayChart items={history} scenarioName={scenarioName} days={30} />
-
-      <PerformanceVsSensChart items={history} scenarioName={scenarioName} />
     </div>
   )
 }

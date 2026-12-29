@@ -38,27 +38,32 @@ function TrainingOverview({ stats }: { stats: TrainingStats }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="p-4 space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatTile label="Total time" value={time(summary.totalSeconds)} detail={`since ${formatDate(summary.firstDate)}`} />
+      <div className="space-y-4 pr-1">
+        <section aria-label="Training volume" className="rounded-xl border border-primary bg-surface-2 p-4">
+          <h2 className="text-lg font-semibold tracking-tight">Training volume</h2>
+          <div className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+            <StatTile featured label="Time today" value={time(summary.today.seconds)} detail={pluralize(summary.today.runs, 'run')} />
+            <StatTile featured label="Total time" value={time(summary.totalSeconds)} detail={`since ${formatDate(summary.firstDate)}`} />
+            <StatTile featured label="Unique scenarios" value={formatNumber(stats.scenarios.length)} />
+            <StatTile featured
+              label="Days played"
+              value={formatNumber(summary.activeDays)}
+              detail={`${formatFraction(summary.activeDays / summary.calendarDays, 0)} of ${pluralize(summary.calendarDays, 'day')}`}
+            />
+          </div>
+        </section>
+        <WeeklyPlaytimeChart weeks={weeks} />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
           <StatTile label="Average per day" value={time(summary.perDay.calendar)} detail={`${time(summary.perDay.active)} per day played`} />
           <StatTile label="Average per week" value={time(summary.perWeek.calendar)} detail={`${time(summary.perWeek.active)} per week played`} />
           <StatTile label="Average per month" value={time(summary.perMonth.calendar)} detail={`${time(summary.perMonth.active)} per month played`} />
-          <StatTile label="Unique scenarios" value={formatNumber(stats.scenarios.length)} />
-          <StatTile label="Time today" value={time(summary.today.seconds)} detail={pluralize(summary.today.runs, 'run')} />
-          <StatTile
-            label="Days played"
-            value={formatNumber(summary.activeDays)}
-            detail={`${formatFraction(summary.activeDays / summary.calendarDays, 0)} of ${pluralize(summary.calendarDays, 'day')}`}
-          />
           <StatTile label="Longest streak" value={pluralize(summary.longestStreak, 'day')} detail={`${pluralize(summary.currentStreak, 'day')} current streak`} />
         </div>
         <p className="text-xs text-secondary">
           Averages cover every day from your first run to your latest, including days off. The figure under each counts only the days, weeks or months you played in.
-          Time excludes pauses. Busiest day: {formatDate(summary.busiestDay.date)} ({time(summary.busiestDay.seconds)}, {pluralize(summary.busiestDay.runs, 'run')}).
+          Time excludes pauses. Your busiest day was {formatDate(summary.busiestDay.date)} with {time(summary.busiestDay.seconds)} across {pluralize(summary.busiestDay.runs, 'run')}.
           {skipped && ` ${skipped}`}
         </p>
-        <WeeklyPlaytimeChart weeks={weeks} />
         <RankProgression stats={stats} totalSeconds={summary.totalSeconds} />
         <ScenarioTrainingTable scenarios={stats.scenarios} totalSeconds={summary.totalSeconds} />
       </div>

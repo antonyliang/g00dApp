@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Star } from 'lucide-react'
+import { Library, Star } from 'lucide-react'
 import { ExportPlaylist } from '../../../wailsjs/go/main/App'
 import { useUIState } from '../../hooks/useUIState'
 import type { useThresholdTracker } from '../../hooks/useThresholdTracker'
@@ -15,6 +15,8 @@ type Confirmation = { action: 'Delete' | 'Replace' | 'Start'; menu: Menu }
 
 export function Menus({ tracker, ratio }: { tracker: ReturnType<typeof useThresholdTracker>; ratio: number }) {
   const [menus, setMenus] = useUIState<Menu[]>('trainer:menus', [])
+  const [activeMenu, setActiveMenu] = useUIState('trainer:activeMenu', '')
+  const ordered = [...menus].sort((a, b) => Number(b.favorite) - Number(a.favorite))
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [edit, setEdit] = useState<Edit | null>(null)
@@ -40,6 +42,7 @@ export function Menus({ tracker, ratio }: { tracker: ReturnType<typeof useThresh
     else setMenus(prev => [...prev, { name, favorite: false, items: edit?.menu.items ?? menuPlan(tracker.tracked, ratio) }])
     setEdit(null)
     setDraft('')
+    if (!edit || (edit.action === 'Rename' && edit.menu.name === activeMenu)) setActiveMenu(name)
     setStatus('Saved ' + name)
   }
 
@@ -55,16 +58,36 @@ export function Menus({ tracker, ratio }: { tracker: ReturnType<typeof useThresh
   function apply({ action, menu }: Confirmation) {
     setEdit(null)
     setDraft('')
-    if (action === 'Delete') setMenus(prev => prev.filter(m => m !== menu))
-    if (action === 'Replace') change(menu, { items: menuPlan(tracker.tracked, ratio) })
+    if (action === 'Delete') {
+      setMenus(prev => prev.filter(m => m !== menu))
+      if (activeMenu === menu.name) setActiveMenu('')
+    }
+    if (action === 'Replace') {
+      change(menu, { items: menuPlan(tracker.tracked, ratio) })
+      setActiveMenu(menu.name)
+    }
     if (action === 'Start') {
-      tracker.startMenu(menu.items)
+      tracker.startMenu(menu.items, menu.name)
       close()
     }
   }
 
+  function start(menu: Menu) {
+    if (tracker.tracked.length) setConfirm({ action: 'Start', menu })
+    else apply({ action: 'Start', menu })
+  }
+
   return <>
-    <Button onClick={() => setOpen(true)}>My menus</Button>
+    {ordered.length > 0 && (
+      <select aria-label="Start saved menu" value="" onChange={event => {
+        const menu = ordered.find(m => m.name === event.target.value)
+        if (menu) start(menu)
+      }} className="min-w-0 max-w-48 rounded-lg border border-primary bg-surface-2 px-3 py-2 text-sm text-primary">
+        <option value="" disabled>{activeMenu ? 'Switch menu' : 'Start saved menu'}</option>
+        {ordered.map(menu => <option key={menu.name} value={menu.name}>{menu.favorite ? '★ ' : ''}{menu.name}</option>)}
+      </select>
+    )}
+    <Button onClick={() => setOpen(true)}><Library size={15} className="mr-1.5" />My menus</Button>
     <Modal isOpen={open} onClose={close} title="My menus" width={780} height="auto">
       <div className="overflow-auto p-4 space-y-4 text-sm text-primary">
         <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); save() }}>
@@ -77,7 +100,7 @@ export function Menus({ tracker, ratio }: { tracker: ReturnType<typeof useThresh
         <p className="text-secondary">Start loads a fresh copy using current personal bests. Append keeps your current goals and skips scenarios already in training.</p>
         {status && <p role="status" className="break-all">{status}</p>}
         {!menus.length && <p>Add scenarios in Trainer, then save your first menu here.</p>}
-        {[...menus].sort((a, b) => Number(b.favorite) - Number(a.favorite)).map(menu =>
+        {ordered.map(menu =>
           <section key={menu.name} className="border-t border-primary pt-3 space-y-2">
             <div className="flex items-center gap-2">
               <button aria-label={'Favorite ' + menu.name} aria-pressed={menu.favorite} onClick={() => change(menu, { favorite: !menu.favorite })}>
@@ -86,7 +109,7 @@ export function Menus({ tracker, ratio }: { tracker: ReturnType<typeof useThresh
               <strong className="truncate flex-1">{menu.name}</strong>
               <span className="text-secondary">{menu.items.length} scenarios · {menu.items.flatMap(i => i.goals).reduce((n, g) => n + g.required, 0)} plays</span>
               <Button onClick={() => { tracker.appendScenarios(menu.items); close() }}>Append</Button>
-              <Button variant="accent" onClick={() => tracker.tracked.length ? setConfirm({ action: 'Start', menu }) : apply({ action: 'Start', menu })}>Start</Button>
+              <Button variant="accent" onClick={() => start(menu)}>Start</Button>
             </div>
             <details>
               <summary className="cursor-pointer text-secondary">Scenarios and menu actions</summary>

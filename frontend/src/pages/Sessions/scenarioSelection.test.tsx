@@ -181,3 +181,27 @@ it('defaults to most recently played and searches across the scenario list', asy
   await settle()
   expect(screen.getByRole('region', { name: 'Scenarios details' }).textContent).toContain('Alpha')
 })
+
+it('opens the session breakdown and drills into the chosen scenario without changing sessions', async () => {
+  await renderAt('/sessions?scenario=Recent%20A', [...loaded, run(11, NOW - 90_000, 'Recent B')])
+  fireEvent.click(screen.getByRole('button', { name: 'Overview' }))
+  const roster = within(screen.getByRole('region', { name: 'Played this session' }))
+  fireEvent.click(roster.getByRole('button', { name: /Recent B.*2 runs.*Best 11/ }))
+  expect(dropdown().textContent).toBe('Recent B')
+  expect(chartedScores()).toBe('11,9')
+  fireEvent.click(roster.getByRole('button', { name: /Played this session/ }))
+  expect(roster.queryByRole('button', { name: /Recent B/ })).toBeNull()
+  expect(chartedScores()).toBe('11,9')
+})
+
+it('switches scenario analysis without dropping the current selection', async () => {
+  await renderAt('/scenarios?scenario=Recent%20B')
+  fireEvent.click(screen.getByRole('tab', { name: 'Performance vs sens' }))
+  expect(screen.getByText('Performance vs Sens (cm/360)')).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: 'Plays per day' }))
+  expect(screen.getByText(/Plays per day \(last 30 days\)/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: 'Performance' }))
+  expect(chartedScores()).toBe('9')
+  fireEvent.click(screen.getByRole('button', { name: 'Add to menu' }))
+  expect(screen.getByRole('button', { name: 'Open in Train' })).toBeTruthy()
+})

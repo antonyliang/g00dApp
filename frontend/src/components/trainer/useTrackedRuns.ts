@@ -25,12 +25,14 @@ export function useTrackedRuns(names: string[]): Map<string, ScenarioRun[]> {
       return
     }
     let cancelled = false
-    let timer: any = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let generation = 0
 
     const load = () => {
+      const request = ++generation
       Promise.all(wanted.map(n => getScenarioHistory(n).catch(() => null)))
         .then(results => {
-          if (cancelled) return
+          if (cancelled || request !== generation) return
           // A failed fetch must never seed a goal from bounded recent runs.
           const loaded = new Map<string, ScenarioRecord[]>()
           results.forEach((records, i) => { if (records) loaded.set(wanted[i], records) })
@@ -38,17 +40,25 @@ export function useTrackedRuns(names: string[]): Map<string, ScenarioRun[]> {
         })
         .catch(() => { /* ignore */ })
     }
-    const trigger = () => {
+    const keys = new Set(wanted.map(normalizeScenarioKey))
+    const trigger = (record?: ScenarioRecord) => {
+      if (record?.stats && !keys.has(normalizeScenarioKey(getScenarioName(record)))) return
       if (timer) clearTimeout(timer)
       timer = setTimeout(load, 400)
     }
 
     load()
+    const offStart = EventsOn('watcher:started', () => {
+      generation++
+      setHistories(new Map())
+      trigger()
+    })
     const offAdd = EventsOn('scenario:added', trigger)
     const offUpd = EventsOn('scenario:updated', trigger)
     return () => {
       cancelled = true
       if (timer) clearTimeout(timer)
+      try { offStart() } catch { /* ignore */ }
       try { offAdd() } catch { /* ignore */ }
       try { offUpd() } catch { /* ignore */ }
     }

@@ -50,3 +50,14 @@ it('never treats the recent store as complete history after a load failure', asy
   await act(async () => result.current.store.addScenario(run(100, NOW, 'A')))
   expect(result.current.runs.has('A')).toBe(false)
 })
+
+it('discards the previous stats directory and refetches the same menu on watcher restart', async () => {
+  api.getScenarioHistory.mockResolvedValueOnce([run(900)]).mockResolvedValueOnce([run(400)])
+  const { result } = renderHook(() => useTrackedRuns(['A']), { wrapper: StoreProvider })
+  await act(async () => {})
+  expect(result.current.get('A')?.[0].score).toBe(900)
+  act(() => events.get('watcher:started')!())
+  expect(result.current.has('A')).toBe(false)
+  await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+  expect(result.current.get('A')?.[0].score).toBe(400)
+})

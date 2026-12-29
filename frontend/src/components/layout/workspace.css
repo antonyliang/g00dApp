@@ -1,0 +1,69 @@
+.workspace-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  background: var(--shell-bg);
+  color: var(--shell-text);
+  padding-inline: clamp(1rem, 3.2vw, 4rem);
+  gap: clamp(.75rem, 2.6vw, 3rem);
+}
+.workspace-header { height: 60px; border-bottom: 1px solid var(--shell-border); }
+.workspace-mark {
+  width: 23px; height: 23px;
+  border: 6px solid var(--shell-accent);
+  border-radius: 50%;
+  background: var(--shell-accent);
+  box-shadow: inset 0 0 0 3px var(--shell-bg);
+}
+.workspace-header nav a {
+  display: flex;
+  align-items: center;
+  padding-top: 3px;
+  border-bottom: 3px solid transparent;
+  font-size: .92rem;
+  font-weight: 600;
+}
+.workspace-header nav a, .workspace-settings, .dock-label { color: var(--shell-muted); }
+.workspace-header a:hover, .workspace-header [aria-current=page] { color: var(--shell-text); }
+.workspace-header nav a[aria-current=page] { border-color: var(--shell-accent); }
+.workspace-settings[aria-current=page] svg { color: var(--shell-accent); }
+.training-dock {
+  position: relative;
+  padding-block: 12px;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--shell-border);
+  box-shadow: 0 -1px 15px #12292012;
+}
+.training-dock strong { font-size: .96rem; font-weight: 600; }
+.dock-label { font-size: .77rem; }
+div > .dock-label { display: block; }
+.dock-ring { display: grid; flex: none; place-items: center; width: 46px; height: 46px; border-radius: 50%; }
+.dock-ring span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  font-weight: 600;
+  font-size: .7rem;
+  background: var(--shell-bg);
+  border-radius: 50%;
+}
+.dock-play {
+  background: var(--shell-accent);
+  color: var(--shell-on-accent);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: .9rem;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 12px 18px;
+}
+.dock-play:hover { filter: brightness(1.08); }
+.dock-play:disabled { opacity: .7; }
+.training-dock a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-height: 760px) {
+  .workspace-header { height: 48px; }
+  .training-dock { padding-block: 7px; }
+  .dock-play { padding-block: 9px; }
+}

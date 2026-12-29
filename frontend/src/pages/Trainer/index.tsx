@@ -1,6 +1,7 @@
 import { AddScenarios } from '../../components/trainer/AddScenarios'
 import { Menus } from '../../components/trainer/Menus'
-import { dayWindow } from '../../lib/trainer/menu'
+import { useTrainingWindow } from '../../hooks/useTrainingWindow'
+import { useUIState } from '../../hooks/useUIState'
 import { ChevronUp, Eraser, Target } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EventsOn } from '../../../wailsjs/runtime'
@@ -28,7 +29,6 @@ import {
   type BenchmarkRowRef,
   type PlayStamp,
 } from '../../lib/trainer/benchmarkRefs'
-import { sessionProgressWindow } from '../../lib/trainer/tracker'
 import { getDatePlayed, getScenarioName, normalizePlayCounts, normalizeScenarioKey } from '../../lib/utils'
 import type { Benchmark, BenchmarkProgress as ProgressModel } from '../../types/ipc'
 
@@ -44,9 +44,9 @@ const INLINE_COLUMNS: BenchmarkColumnFlags = {
 }
 
 export function TrainerPage() {
-  const goalViewport = useRef<HTMLDivElement>(null)
+  const [menu] = useUIState<string>('trainer:activeMenu', '')
+  const [, setSelected] = useUIState<string>('trainer:activeScenario', '')
   const playedViewport = useRef<HTMLDivElement>(null)
-  const activeSession = useStore(s => s.isInSession ? s.sessions[0] : null)
 
   // One threshold for new goals and the inline benchmark rows.
   const [threshold, setThreshold] = usePageState<number>('bench:progress:threshold', 0.95)
@@ -107,16 +107,7 @@ export function TrainerPage() {
   const tracker = useThresholdTracker()
   const { tracked, track, clearedAt } = tracker
   const recent = useStore(s => s.scenarios)
-  const [period, setPeriod] = usePageState<'today' | 'session'>('period', 'today')
-  const [day, setDay] = useState(() => new Date())
-  useEffect(() => {
-    const refresh = () => setDay(new Date())
-    const timer = window.setTimeout(refresh, Math.max(1, dayWindow(day, null).through + 1 - Date.now()))
-    window.addEventListener('focus', refresh)
-    return () => { window.clearTimeout(timer); window.removeEventListener('focus', refresh) }
-  }, [day])
-  const progressWindow = useMemo(() => period === 'today' ? dayWindow(day, clearedAt)
-    : sessionProgressWindow(activeSession, clearedAt), [period, day, activeSession, clearedAt])
+  const { period, setPeriod, progressWindow, activeSession } = useTrainingWindow(clearedAt)
   const records = period === 'today' ? recent : activeSession?.items
 
   const plays = useMemo<PlayStamp[]>(() => {
@@ -210,128 +201,117 @@ export function TrainerPage() {
   }, [index, rowsFor])
 
   return (
-    <div className="p-4 h-full overflow-auto space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">Training menu</h1>
-        <select aria-label="Count plays for" className="bg-surface-2 border border-primary rounded px-2 py-1 text-sm"
-          value={period} onChange={event => setPeriod(event.target.value === 'today' ? 'today' : 'session')}>
-          <option value="today">Today</option>
-          <option value="session">Current session</option>
-        </select>
-        <div className="flex-1" />
-        <Menus tracker={tracker} ratio={threshold} />
-        <AddScenarios overrides={overrides} tracked={tracked} benchmarks={benchmarks} progresses={progresses} onAdd={tracker.appendScenarios} />
-      </div>
-      {progressWarning && <div role="status" className="text-sm text-secondary">{progressWarning}</div>}
-      {/* Each section gets its own horizontal scroller, so scrolling the benchmark
-          rows in one does not drag the other sideways. Within a section every row
-          shares one fixed-width grid template, so the columns still line up under
-          its scrollbar; headings and goal rows are `sticky left-0`, so they stay
-          put while the rank columns move under them. */}
-      <div ref={goalViewport} role="region" aria-label="Training progress" tabIndex={0} className="overflow-x-auto">
-        <div className="w-full min-w-max">
-          <ThresholdTracker
-            tracker={tracker}
-            window={progressWindow}
-            extrasFor={extrasFor}
-            defaultRatio={threshold}
-            overrides={overrides}
-            onOverride={saveScoring}
-            headerSlot={tracked.length > 0 || index.refs.length > 0 ? <>
-              <RankScrollControls viewport={goalViewport} />
-              <Dropdown
-                size="sm"
-                label="Threshold"
-                ariaLabel="Threshold"
-                value={String(threshold)}
-                onChange={(v) => setThreshold(Number(v))}
-                options={THRESHOLD_OPTIONS}
-              />
-            </> : null}
-          />
+    <div className="h-full overflow-auto">
+      <div className="max-w-[1500px] mx-auto px-4 lg:px-[4vw] pt-5 lg:pt-6 pb-8 space-y-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 title={menu} className="flex-auto min-w-0 truncate font-bold text-[clamp(1.75rem,3vw,2.625rem)] tracking-[-0.04em] leading-tight">
+            {menu || 'Training menu'}
+          </h1>
+          <select aria-label="Count plays for" className="bg-surface-2 border border-primary rounded-lg px-2 py-2 text-sm"
+            value={period} onChange={event => setPeriod(event.target.value === 'today' ? 'today' : 'session')}>
+            <option value="today">Today</option>
+            <option value="session">Current session</option>
+          </select>
+          <Dropdown size="sm" label="Threshold" ariaLabel="Threshold" value={String(threshold)}
+            onChange={v => setThreshold(Number(v))} options={THRESHOLD_OPTIONS} />
+          <Menus tracker={tracker} ratio={threshold} />
+          <AddScenarios defaultRatio={threshold} overrides={overrides} tracked={tracked} benchmarks={benchmarks} progresses={progresses}
+            onAdd={items => {
+              tracker.appendScenarios(items)
+              if (items.length) setSelected(items[0].name)
+            }} />
         </div>
-      </div>
+        {progressWarning && <div role="status" className="text-sm text-secondary">{progressWarning}</div>}
+        <ThresholdTracker
+          tracker={tracker}
+          window={progressWindow}
+          extrasFor={extrasFor}
+          defaultRatio={threshold}
+          overrides={overrides}
+          onOverride={saveScoring}
+        />
 
-      {tracked.length === 0 && favorites.length === 0 && (
-        <div className="text-secondary text-sm">
-          Favorite a benchmark on the Benchmarks tab to see your benchmark
-          progress here too.
-        </div>
-      )}
-
-      {untrackedScenarios.length > 0 && (
-        <div ref={playedViewport} role="region" aria-label="Played scenarios" tabIndex={0} className="overflow-x-auto">
-          <div className="w-full min-w-max space-y-2">
-            <PinnedRow
-              left={
-                <>
-                  <div className="text-base font-medium text-primary">Played {period === 'today' ? 'today' : 'this session'}</div>
-                  <span className="text-secondary text-sm">
-                    · {untrackedScenarios.length} scenario{untrackedScenarios.length === 1 ? '' : 's'}
-                  </span>
-                </>
-              }
-              right={
-                <>
-                  {!playedCollapsed && <RankScrollControls viewport={playedViewport} />}
-                  <button
-                    className="inline-flex items-center gap-1 text-xs px-1.5 py-1 rounded text-secondary hover:text-primary hover:bg-surface-3"
-                    onClick={() => setPlayedClearedAt(Date.now())}
-                    title="Clear these scenarios from the list. Any you play again come back; tracked scenarios are untouched."
-                  >
-                    <Eraser size={14} />clear
-                  </button>
-                  <button
-                    className="p-1 rounded hover:bg-surface-3 text-primary"
-                    onClick={() => setPlayedCollapsed(c => !c)}
-                    title={playedCollapsed ? 'Show played scenarios' : 'Hide played scenarios'}
-                    aria-label={playedCollapsed ? 'Show played scenarios' : 'Hide played scenarios'}
-                    aria-expanded={!playedCollapsed}
-                  >
-                    <ChevronUp
-                      size={18}
-                      className={`transition-transform ${playedCollapsed ? 'rotate-180' : ''}`}
-                    />
-                  </button>
-                </>
-              }
-            />
-            {/* Unmounted rather than hidden: collapsing this is worth doing partly
-                because it stops rendering a benchmark grid per scenario. */}
-            {!playedCollapsed && (
-              <>
-                <div className="sticky left-0 w-fit text-secondary text-xs">
-                  In a favorited benchmark, with no goal set.
-                </div>
-                <div className="border border-primary rounded divide-y divide-primary">
-                  {untrackedScenarios.map(({ key, name, refs }) => (
-                    <div key={key} className="px-3 py-2 text-sm">
-                      <div className="sticky left-0 w-fit max-w-full flex items-center gap-2">
-                        <button
-                          className="min-w-0 truncate text-primary hover:underline text-left"
-                          onClick={() => openInSessions(name)}
-                          title={`${name} — open in Sessions`}
-                        >
-                          {name}
-                        </button>
-                        <button
-                          className="shrink-0 inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded text-secondary hover:text-primary hover:bg-surface-3"
-                          onClick={() => track(name, threshold)}
-                          title={`Track ${name} and set a goal`}
-                        >
-                          <Target size={12} />track
-                        </button>
-                      </div>
-                      {rowsFor(refs)}
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
+        {tracked.length === 0 && favorites.length === 0 && (
+          <div className="text-secondary text-sm">
+            Favorite a benchmark on the Benchmarks tab to see your benchmark
+            progress here too.
           </div>
-        </div>
-      )}
+        )}
 
+        {untrackedScenarios.length > 0 && (
+          <div ref={playedViewport} role="region" aria-label="Played scenarios" tabIndex={0} className="overflow-x-auto">
+            <div className="w-full min-w-max space-y-2">
+              <PinnedRow
+                left={
+                  <>
+                    <div className="text-base font-medium text-primary">Played {period === 'today' ? 'today' : 'this session'}</div>
+                    <span className="text-secondary text-sm">
+                      · {untrackedScenarios.length} scenario{untrackedScenarios.length === 1 ? '' : 's'}
+                    </span>
+                  </>
+                }
+                right={
+                  <>
+                    {!playedCollapsed && <RankScrollControls viewport={playedViewport} />}
+                    <button
+                      className="inline-flex items-center gap-1 text-xs px-1.5 py-1 rounded text-secondary hover:text-primary hover:bg-surface-3"
+                      onClick={() => setPlayedClearedAt(Date.now())}
+                      title="Clear these scenarios from the list. Any you play again come back; tracked scenarios are untouched."
+                    >
+                      <Eraser size={14} />clear
+                    </button>
+                    <button
+                      className="p-1 rounded hover:bg-surface-3 text-primary"
+                      onClick={() => setPlayedCollapsed(c => !c)}
+                      title={playedCollapsed ? 'Show played scenarios' : 'Hide played scenarios'}
+                      aria-label={playedCollapsed ? 'Show played scenarios' : 'Hide played scenarios'}
+                      aria-expanded={!playedCollapsed}
+                    >
+                      <ChevronUp
+                        size={18}
+                        className={`transition-transform ${playedCollapsed ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                  </>
+                }
+              />
+              {/* Unmounted rather than hidden: collapsing this is worth doing partly
+                  because it stops rendering a benchmark grid per scenario. */}
+              {!playedCollapsed && (
+                <>
+                  <div className="sticky left-0 w-fit text-secondary text-xs">
+                    In a favorited benchmark, with no goal set.
+                  </div>
+                  <div className="border border-primary rounded divide-y divide-primary">
+                    {untrackedScenarios.map(({ key, name, refs }) => (
+                      <div key={key} className="px-3 py-2 text-sm">
+                        <div className="sticky left-0 w-fit max-w-full flex items-center gap-2">
+                          <button
+                            className="min-w-0 truncate text-primary hover:underline text-left"
+                            onClick={() => openInSessions(name)}
+                            title={`${name} — open in Sessions`}
+                          >
+                            {name}
+                          </button>
+                          <button
+                            className="shrink-0 inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded text-secondary hover:text-primary hover:bg-surface-3"
+                            onClick={() => { track(name, threshold); setSelected(name) }}
+                            title={`Track ${name} and set a goal`}
+                          >
+                            <Target size={12} />track
+                          </button>
+                        </div>
+                        {rowsFor(refs)}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+      </div>
       {overlays}
     </div>
   )

@@ -23,7 +23,7 @@ export function BenchmarkCard({ id, title, abbreviation, color, isFavorite, pinn
   return (
     <div
       onClick={() => onOpen(id)}
-      className="relative group cursor-pointer pl-2 pr-10 py-2 rounded border border-primary bg-surface-2 hover:bg-surface-3"
+      className="relative group cursor-pointer pl-2 pr-10 py-2 rounded-xl border border-primary bg-surface-2 hover:bg-surface-3"
     >
       <div className="flex items-center gap-3">
         <button
