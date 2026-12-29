@@ -5,8 +5,8 @@ import type { TrackedScenario, ProgressWindow } from './tracker'
 export function menuPlan(items: readonly TrackedScenario[], defaultRatio: number): TrackedScenario[] {
   return items.map(({ name, goals }) => ({
     name,
-    goals: goals.map(({ id, required, cm360, seedRatio, threshold }) => ({
-      id, required, cm360,
+    goals: goals.map(({ id, required, cm360, seedRatio, threshold, manualBaseline }) => ({
+      id, required, cm360, manualBaseline,
       threshold: seedRatio == null ? threshold : null,
       seedRatio: threshold == null ? seedRatio ?? defaultRatio : seedRatio,
       achieved: null,

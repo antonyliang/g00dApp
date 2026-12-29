@@ -69,6 +69,8 @@ export type TrackerGoal = {
    * threshold (the Scenarios tab), so the Trainer's current one applies.
    */
   seedRatio?: number
+  /** Original pair for typed targets. Reuse it to avoid cumulative rounding on recalibration. */
+  manualBaseline?: { pb: number, score: number }
   /** How many qualifying plays the user wants within the counting window. */
   required: number
   /** Sensitivity the plays must be at; `null` means any sensitivity counts. */
@@ -195,6 +197,8 @@ export function makeGoal(id: string, patch: Partial<Omit<TrackerGoal, 'id'>> = {
   return {
     id,
     threshold: patch.threshold ?? null,
+    ...(patch.seedRatio != null && { seedRatio: patch.seedRatio }),
+    ...(patch.manualBaseline && { manualBaseline: patch.manualBaseline }),
     required: patch.required ?? DEFAULT_REQUIRED_PLAYS,
     cm360: patch.cm360 ?? null,
     // Explicitly null, never left undefined: JSON.stringify drops undefined keys
@@ -298,7 +302,11 @@ export function updateGoal(
 ): TrackedScenario[] {
   return mapScenario(list, name, t => ({
     ...t,
-    goals: t.goals.map(g => (g.id === goalId ? { ...g, ...patch, seedRatio: patch.threshold === undefined ? g.seedRatio : undefined } : g)),
+    goals: t.goals.map(g => {
+      if (g.id !== goalId) return g
+      if (patch.threshold === undefined) return { ...g, ...patch }
+      return { ...g, ...patch, seedRatio: undefined, manualBaseline: undefined }
+    }),
   }))
 }
 
@@ -367,10 +375,14 @@ export function seedMissingTargets(
   let changed = false
   const next = list.map(scenario => {
     const personalBest = pbByName.get(scenario.name) ?? null
-    if (personalBest == null || !scenario.goals.some(goal => goal.threshold == null)) return scenario
+    if (personalBest == null) return scenario
     const mode = modeByName.get(scenario.name) ?? 'raw'
     const goals = scenario.goals.map(goal => {
-      if (goal.threshold != null) return goal
+      if (goal.threshold != null) {
+        // Includes legacy typed scores for which the original PB was never saved.
+        if (goal.seedRatio != null || goal.manualBaseline || personalBest <= 0) return goal
+        return { ...goal, manualBaseline: { pb: personalBest, score: goal.threshold } }
+      }
       const threshold = defaultTargetFor(personalBest, goal.seedRatio ?? ratio, mode)
       return threshold == null ? goal : { ...goal, threshold, seedRatio: goal.seedRatio ?? ratio }
     })
@@ -379,6 +391,38 @@ export function seedMissingTargets(
     return { ...scenario, goals }
   })
   return changed ? next : (list as TrackedScenario[])
+}
+
+/** Explicit menu action. Keep per-goal ratios, sensitivity requirements and recorded plays. */
+export function recalibrateGoals(
+  list: TrackedScenario[],
+  pbByName: ReadonlyMap<string, number | null>,
+  modeByName: ReadonlyMap<string, TargetMode>,
+): TrackedScenario[] {
+  const next = list.map(scenario => {
+    const pb = pbByName.get(scenario.name)
+    const mode = modeByName.get(scenario.name)
+    if (pb == null || pb <= 0 || !mode) return scenario
+    const goals = scenario.goals.map(goal => {
+      if (goal.threshold == null) return goal
+      const base = goal.manualBaseline
+      let threshold: number | null
+      if (goal.seedRatio != null) {
+        threshold = defaultTargetFor(pb, goal.seedRatio, mode)
+      } else if (base) {
+        // Raw scales points. Decay scales elapsed seconds (1000 minus score),
+        // equivalent to inverting the decay formula then applying it to the new PB.
+        const origin = mode === 'decay' ? 1000 : 0
+        if (base.pb === origin) return goal
+        const scaled = origin + (base.score - origin) * (pb - origin) / (base.pb - origin)
+        threshold = pb === base.pb ? base.score : Math.round(scaled * 100) / 100
+      } else return goal
+      if (threshold == null || !Number.isFinite(threshold) || threshold === goal.threshold) return goal
+      return { ...goal, threshold }
+    })
+    return goals.every((goal, i) => goal === scenario.goals[i]) ? scenario : { ...scenario, goals }
+  })
+  return next.every((scenario, i) => scenario === list[i]) ? list : next
 }
 
 export type ProgressWindow = { from: number, through: number }

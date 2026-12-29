@@ -170,6 +170,13 @@ describe('Trainer session progress', () => {
     expect(screen.getByDisplayValue('Goal 225')).toBeTruthy()
     expect(screen.getByRole('progressbar', { name: 'Goal at any sensitivity' })).toBeTruthy()
 
+    const recalibrate = screen.getByRole<HTMLButtonElement>('button', { name: 'Recalibrate' })
+    expect(screen.getByRole('button', { name: 'Select Beta' }).textContent).toContain('Any ≥ 76')
+    fireEvent.click(recalibrate)
+    expect(screen.getByDisplayValue('180')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Select Beta' }).textContent).toContain('Any ≥ 85.5')
+    expect(recalibrate.disabled).toBe(true)
+
     fireEvent.click(active().getByRole('button', { name: 'Remove scenario' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(active().getByRole('heading', { name: 'Alpha' })).toBeTruthy()

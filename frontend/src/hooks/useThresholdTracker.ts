@@ -7,6 +7,7 @@ import {
   clearGoalAchievement,
   clearScenarioProgress,
   latchAchievedGoals,
+  recalibrateGoals,
   removeGoal,
   removeTracked,
   reorderTracked,
@@ -64,6 +65,12 @@ export function useThresholdTracker() {
   const addGoalFor = useCallback(
     (name: string, personalBest: number | null, ratio: number, mode: TargetMode) =>
       setTracked(prev => addGoal(prev, name, personalBest, ratio, mode)),
+    [setTracked],
+  )
+
+  const recalibrate = useCallback(
+    (pbs: ReadonlyMap<string, number | null>, modes: ReadonlyMap<string, TargetMode>) =>
+      setTracked(prev => recalibrateGoals(prev, pbs, modes)),
     [setTracked],
   )
 
@@ -174,6 +181,7 @@ export function useThresholdTracker() {
     removeGoalFor,
     updateGoalFor,
     seedTargets,
+    recalibrate,
     latchAchieved,
     resetAchievements,
     resetScenarioProgress,

@@ -19,6 +19,7 @@ import {
   parseNumericInput,
   parseRequiredInput,
   rankGoalsByStrictness,
+  recalibrateGoals,
   removeGoal,
   removeTracked,
   reorderTracked,
@@ -319,7 +320,9 @@ describe('seedMissingTargets', () => {
 
   it('leaves a target that is already set alone, however stale', () => {
     const list = [scenario('S', [makeGoal('g1', { threshold: 100 })])]
-    expect(seedMissingTargets(list, pbs([['S', 1000]]))).toBe(list)
+    const seeded = seedMissingTargets(list, pbs([['S', 1000]]))
+    expect(seeded[0].goals[0].threshold).toBe(100)
+    expect(seedMissingTargets(seeded, pbs([['S', 1200]]))).toBe(seeded)
   })
 
   it('seeds only the goals that lack a target', () => {
@@ -341,7 +344,7 @@ describe('seedMissingTargets', () => {
   })
 
   it('returns the same list when there is nothing to seed', () => {
-    const list = [scenario('S', [makeGoal('g1', { threshold: 50 })])]
+    const list = [scenario('S', [makeGoal('g1', { threshold: 50, seedRatio: 0.9 })])]
     expect(seedMissingTargets(list, pbs([['S', 1000]]))).toBe(list)
   })
 
@@ -1150,4 +1153,41 @@ it('credits extra 20 cm/360 plays to Any while reserving both specific goals', (
   expect(progress.complete).toBe(true)
   expect(progress.goals.map(goal => goal.qualified)).toEqual([2, 2, 2])
   expect(computeTrackedProgress(scenario('Pasu', goals), plays.slice(0, 5), { from: 0, through: 6 }).complete).toBe(false)
+})
+
+describe('recalibrateGoals', () => {
+  const modes = new Map<string, 'raw' | 'decay'>([['A', 'raw'], ['B', 'decay']])
+
+  it('keeps individual percentages and scales typed gauntlet targets by completion time', () => {
+    const list = ['A', 'B'].map(name => scenario(name, [
+      makeGoal('g1', { seedRatio: 0.95 }),
+      makeGoal('g2', { threshold: 890, required: 3, cm360: 30 }),
+    ]))
+    const seeded = seedMissingTargets(list, new Map([['A', 1000], ['B', 900]]), 0.8, modes)
+    const latest = new Map([['A', 1200], ['B', 920]])
+    expect(seedMissingTargets(seeded, latest, 0.85, modes)).toBe(seeded)
+    const result = recalibrateGoals(seeded, latest, modes)
+    expect(result.map(s => s.goals.map(g => g.threshold))).toEqual([[1140, 1068], [916, 912]])
+    expect(result[1].goals[1]).toMatchObject({ cm360: 30, required: 3 })
+    expect(recalibrateGoals(result, latest, modes)).toBe(result)
+    expect(seeded[1].goals[1].threshold).toBe(890)
+  })
+
+  it('retains full precision across recalibrations and replaces the baseline after manual edits', () => {
+    const list = [scenario('A', [makeGoal('g1', { threshold: 2 })])]
+    const seeded = seedMissingTargets(list, new Map([['A', 3]]))
+    const first = recalibrateGoals(seeded, new Map([['A', 4]]), modes)
+    expect(first[0].goals[0].threshold).toBe(2.67)
+    const latest = new Map([['A', 6]])
+    expect(recalibrateGoals(first, latest, modes)[0].goals[0].threshold).toBe(4)
+    const edited = updateGoal(first, 'A', 'g1', { threshold: 5 })
+    const reset = seedMissingTargets(edited, new Map([['A', 4]]))
+    expect(recalibrateGoals(reset, latest, modes)[0].goals[0].threshold).toBe(7.5)
+  })
+
+  it('skips unavailable PBs and undefined ratios', () => {
+    const list = ['A', 'B'].map(name => scenario(name, [makeGoal('g1', { threshold: 980 })]))
+    const seeded = seedMissingTargets(list, new Map([['A', 1200], ['B', 1000]]))
+    expect(recalibrateGoals(seeded, new Map([['B', 990]]), modes)).toBe(seeded)
+  })
 })

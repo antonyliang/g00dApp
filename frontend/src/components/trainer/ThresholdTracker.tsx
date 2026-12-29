@@ -11,6 +11,7 @@ import type { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { formatNumber, normalizeScenarioKey } from '../../lib/utils'
 import {
   DEFAULT_TARGET_RATIO,
+  recalibrateGoals,
   type ProgressWindow,
 } from '../../lib/trainer/tracker'
 import { detectScoring, type ScoringOverride } from '../../lib/trainer/scoring'
@@ -99,11 +100,13 @@ export function ThresholdTracker({
     [progresses],
   )
   const needsSeeding = progresses.some(
-    p => p.personalBest != null && p.goals.some(g => g.goal.threshold == null),
+    p => p.personalBest != null && p.goals.some(({ goal }) => goal.threshold == null || (goal.seedRatio == null && !goal.manualBaseline)),
   )
   useEffect(() => {
     if (needsSeeding && overrides) seedTargets(pbByName, defaultRatio, modeByName)
   }, [needsSeeding, overrides, pbByName, seedTargets, defaultRatio, modeByName])
+
+  const canRecalibrate = overrides != null && recalibrateGoals(tracked, pbByName, modeByName) !== tracked
 
   // Latch the plays that completed each goal so later plays go to looser goals
   // without reshuffling the completion during this session.
@@ -143,8 +146,15 @@ export function ThresholdTracker({
     <section aria-label="Training progress">
       <div className={`grid items-start gap-4 lg:gap-7 ${allGoals ? 'grid-cols-1' : 'md:grid-cols-[minmax(16rem,34%)_minmax(0,1fr)]'}`}>
         <aside className="min-w-0">
-          <div className="flex items-center gap-2 px-2 py-2 text-secondary">
+          <div className="flex flex-wrap items-center gap-2 px-2 py-2 text-secondary">
             <h2 className="text-sm font-semibold tracking-normal grow">Scenarios</h2>
+            {tracked.length > 0 && <button type="button"
+              className="text-xs border border-primary rounded px-2 py-1 enabled:hover:text-primary disabled:opacity-50"
+              disabled={!canRecalibrate}
+              title="Update all targets in this menu using each goal’s original percentage and the latest personal bests"
+              onClick={() => tracker.recalibrate(pbByName, modeByName)}>
+              Recalibrate
+            </button>}
             {tracked.length > 0 && <button type="button" aria-pressed={allGoals}
               onClick={() => setAllGoals(!allGoals)}
               className="text-xs whitespace-nowrap border border-primary rounded px-2 py-1 hover:text-primary aria-pressed:text-primary aria-pressed:font-semibold aria-pressed:border-accent">
