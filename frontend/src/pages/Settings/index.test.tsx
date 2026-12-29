@@ -34,7 +34,7 @@ describe('Settings page request outcomes', () => {
     expect(api.getSettings).toHaveBeenCalledTimes(2)
   })
   it('uses the saved, sanitized settings in both the form and active application state', async () => {
-    const sanitized: Settings = { ...settings, statsDir: '/resolved-stats', sessionGapMinutes: 45, theme: 'light', font: 'inter' }
+    const sanitized: Settings = { ...settings, statsDir: '/resolved-stats', sessionGapMinutes: 45, theme: 'nord', font: 'inter' }
     api.getSettings.mockResolvedValueOnce(settings).mockResolvedValueOnce(sanitized)
     page()
     const gap = await screen.findByRole<HTMLInputElement>('spinbutton', { name: 'Session gap (minutes)' })
@@ -46,7 +46,7 @@ describe('Settings page request outcomes', () => {
     await waitFor(() => expect((screen.getByLabelText('Session gap (minutes)') as HTMLInputElement).value).toBe('45'))
     expect((screen.getByLabelText('Stats directory') as HTMLInputElement).value).toBe('/resolved-stats')
     expect(screen.getByTestId('session-gap').textContent).toBe('45')
-    expect(api.setTheme).toHaveBeenCalledWith('light')
+    expect(api.setTheme).toHaveBeenCalledWith('nord')
     expect(api.setFont).toHaveBeenCalledWith('inter')
   })
   it.each(['', '0', '4.5'])('requires a positive whole-number session gap before saving %j', async (value) => {

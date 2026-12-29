@@ -49,6 +49,7 @@ func main() {
 			return false
 		},
 		Windows: &windows.Options{
+			Theme:                windows.Dark,
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
 			DisableWindowIcon:    false,

@@ -1,3 +1,4 @@
+import { resolveTheme } from './theme'
 import {
   ClearCache as _ClearCache,
   GetAllBenchmarkProgresses as _GetAllBenchmarkProgresses,
@@ -73,7 +74,7 @@ export async function getLastScenarioScores(scenarioName: string): Promise<Scena
 
 export async function getSettings(): Promise<Settings> {
   const s = await _GetSettings()
-  return s as unknown as Settings
+  return { ...(s as unknown as Settings), theme: resolveTheme(s.theme) }
 }
 
 export async function getDefaultSettings(): Promise<Settings> {

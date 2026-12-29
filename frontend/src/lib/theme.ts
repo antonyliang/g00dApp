@@ -1,13 +1,9 @@
 export const THEMES = [
   'dark',
-  'light',
   'dracula',
   'gruvbox',
-  'gruvbox-light',
   'nord',
-  'ocean',
   'solarized-dark',
-  'solarized-light',
   'midnight',
 ] as const
 export type Theme = typeof THEMES[number]
@@ -48,9 +44,13 @@ function updateFontClasses(font: Font) {
   body?.classList.add(cls)
 }
 
+export function resolveTheme(value: string | null): Theme {
+  const id = value?.toLowerCase()
+  return THEMES.find(theme => theme === id) ?? DEFAULT_THEME
+}
+
 export function getSavedTheme(): Theme {
-  const v = (localStorage.getItem(THEME_STORAGE_KEY) || DEFAULT_THEME).toLowerCase()
-  return (THEMES as readonly string[]).includes(v) ? (v as Theme) : DEFAULT_THEME
+  return resolveTheme(localStorage.getItem(THEME_STORAGE_KEY))
 }
 
 export function applyTheme(theme: Theme) {

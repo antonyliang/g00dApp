@@ -206,7 +206,7 @@ export function ThresholdTracker({
                       </span>
                       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] tabular-nums">
                         {p.goals.map(g => (
-                          <span key={g.goal.id} className={`inline-flex items-center gap-1 ${g.complete ? isActive ? 'text-[var(--shell-muted)]' : 'text-success' : ''}`}>
+                          <span key={g.goal.id} className={`inline-flex items-center gap-1 ${g.complete ? 'text-success' : ''}`}>
                             {g.complete && <Check size={12} aria-label="Complete" />}
                             {g.goal.cm360 == null ? 'Any' : `${formatNumber(g.goal.cm360)} cm`}
                             {targets.length > 1 && ` ≥ ${formatNumber(g.threshold)}`}
