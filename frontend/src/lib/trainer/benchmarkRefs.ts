@@ -6,7 +6,6 @@
 // whole shape of the merged view is testable without rendering anything.
 
 import { normalizeScenarioKey } from '../utils'
-import { resolveVisibleRankIndices, scenarioRanksIn, type RankVisibilitySettings } from '../benchmarks/visibility'
 import type {
   Benchmark,
   BenchmarkProgress,
@@ -30,8 +29,9 @@ export type BenchmarkRowRef = {
   /** The scenario's group, which `BenchmarkScenarioRow` needs for its energy cell. */
   group: ProgressGroup
   ranks: RankDef[]
-  /** Shared by every ref of the same benchmark difficulty, so one header serves them all. */
-  visibleRankIndices: number[]
+  benchmarkId: number
+  /** Every row of this difficulty uses the same played scenarios for auto-hide. */
+  playedProgress: BenchmarkProgress
 }
 
 export type BenchmarkRowIndex = {
@@ -49,7 +49,6 @@ export type BuildBenchmarkRowIndexArgs = {
   progresses: Readonly<Record<number, BenchmarkProgress>>
   /** Scenarios played in the current session, as `normalizeScenarioKey` keys. */
   playedKeys: ReadonlySet<string>
-  visibility: RankVisibilitySettings
 }
 
 /**
@@ -60,7 +59,7 @@ export type BuildBenchmarkRowIndexArgs = {
  * what lets a single header line stand above them all.
  */
 export function buildBenchmarkRowIndex(args: BuildBenchmarkRowIndexArgs): BenchmarkRowIndex {
-  const { favorites, benchmarks, progresses, playedKeys, visibility } = args
+  const { favorites, benchmarks, progresses, playedKeys } = args
 
   const byId = new Map(benchmarks.map(b => [`${b.abbreviation}-${b.benchmarkName}`, b]))
 
@@ -74,11 +73,6 @@ export function buildBenchmarkRowIndex(args: BuildBenchmarkRowIndexArgs): Benchm
 
       const filtered = filterProgressByScenarioKeys(progress, playedKeys)
       const ranks = progress.ranks ?? []
-      const visibleRankIndices = resolveVisibleRankIndices(
-        ranks.length,
-        scenarioRanksIn(filtered),
-        visibility,
-      )
       const benchLabel = `${bench.abbreviation} ${bench.benchmarkName}`.trim()
 
       return (filtered.categories ?? []).flatMap(cat =>
@@ -92,7 +86,8 @@ export function buildBenchmarkRowIndex(args: BuildBenchmarkRowIndexArgs): Benchm
             scenario,
             group,
             ranks,
-            visibleRankIndices,
+            benchmarkId: diff.kovaaksBenchmarkId,
+            playedProgress: filtered,
           })),
         ),
       )

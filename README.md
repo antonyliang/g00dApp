@@ -14,6 +14,7 @@ Configuration lives under `%USERPROFILE%\.g00dApp`. See [.env.example](.env.exam
 
 - **Train** keeps your menu beside the selected scenario. Select a row to see recent scores and qualifying runs, then choose **Edit goals** to change targets, sensitivity or play counts.
 - **Benchmarks** keeps the rank matrix and pinned tabs. Right-click a scenario for training, notes and history.
+- Use the gear beside a benchmark name in **Train** to hide earlier ranks automatically or choose individual columns. Preferences are shared with **Benchmarks** for that difficulty. Train checks the scenarios played in the selected period when deciding which ranks to hide.
 - **Review** groups Sessions, Scenarios and Statistics. Open a session to see what you played, or choose a scenario to compare performance across sensitivities. Collapse the search list to give the chart more space.
 - The training bar on Train shows the first unfinished goal for the selected scenario. Progress continues to count while you browse other tabs.
 

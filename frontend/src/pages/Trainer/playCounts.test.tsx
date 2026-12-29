@@ -81,6 +81,24 @@ describe('Trainer play counts', () => {
 
     expect(screen.getByTitle('2 plays counted in this period, at any sensitivity')).toBeTruthy()
     expect(screen.getByText('57')).toBeTruthy()
+    const row = within(screen.getByRole('region', { name: 'Active scenario ranks' }))
+    expect(row.getByText('Iron')).toBeTruthy()
+    fireEvent.click(row.getByRole('button', { name: 'Rank column settings for VT S5 · Novice' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('tab', { name: 'On' }))
+    fireEvent.click(dialog.getByLabelText('Target number of visible rank columns'))
+    fireEvent.click(screen.getByRole('option', { name: '1' }))
+    expect(row.queryByText('Iron')).toBeNull()
+    expect(row.getByText('Gold')).toBeTruthy()
+    expect(dialog.getByRole('button', { name: 'Iron' }).hasAttribute('disabled')).toBe(true)
+    expect(localStorage.getItem('page:/benchmarks:bench:visibility:1:autoHide')).toBe('true')
+    expect(localStorage.getItem('page:/benchmarks:bench:visibility:1:count')).toBe('1')
+    fireEvent.click(dialog.getByRole('tab', { name: 'Off' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Iron' }))
+    expect(row.queryByText('Iron')).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: 'Reset All' }))
+    expect(row.getByText('Iron')).toBeTruthy()
+    fireEvent.click(dialog.getByLabelText('Close dialog'))
   })
 })
 
@@ -97,6 +115,7 @@ it('scrolls the Played ranks independently with no scenarios in Training Progres
   )
   await act(async () => { fireEvent.click(screen.getByText('Load untracked runs')) })
   const played = screen.getByRole('region', { name: 'Played scenarios' })
+  expect(within(played).getByRole('button', { name: /Rank column settings/ })).toBeTruthy()
   const scrollBy = vi.fn()
   Object.defineProperties(played, {
     clientWidth: { value: 600 }, scrollWidth: { value: 1000 }, scrollBy: { value: scrollBy },

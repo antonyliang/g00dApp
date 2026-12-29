@@ -1,18 +1,20 @@
-import { memo, useMemo } from 'react'
+import { Settings2 } from 'lucide-react'
+import { memo, useState } from 'react'
+import { useBenchmarkVisibility } from '../../hooks/useBenchmarkVisibility'
+import { INLINE_SCENARIO_COL_WIDTH, RANK_MIN_WIDTH } from '../../lib/benchmarks/layout'
+import { RankVisibilityControls } from '../benchmarks/BenchmarkControls'
+import { Modal } from '../shared/Modal'
 import type { BenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
 import type { TargetMode } from '../../lib/benchmarks/target'
-import type { BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
+import { benchmarkColumnsTemplate, type BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
 import type { BenchmarkRowRef } from '../../lib/trainer/benchmarkRefs'
 import { playCountFor } from '../../lib/utils'
-import type { RankDef } from '../../types/ipc'
 import { BenchmarkScenarioRow } from '../benchmarks/BenchmarkScenarioRow'
 import { CompactBenchmarkHeader } from './CompactBenchmarkHeader'
 
 type InlineBenchmarkRowsProps = {
   /** Every benchmark row belonging to one scenario. */
   refs: readonly BenchmarkRowRef[]
-  /** Grid template, shared page-wide so every block's columns line up. */
-  template: string
   columns: BenchmarkColumnFlags
   mode?: TargetMode
   /** App settings, for the per-scenario target formula. Fetched once per page. */
@@ -24,102 +26,78 @@ type InlineBenchmarkRowsProps = {
   actions: BenchmarkRowActions
 }
 
-/**
- * One scenario's benchmark rows, rendered inline below its goals.
- *
- * `BenchmarkScenarioRow` emits bare grid cells, so each row gets its own
- * single-row grid on the shared template. Energy is off deliberately:
- * `EnergyCell` spans `g.scenarios.length` grid rows for a group-level value,
- * which assumes the multi-row grid of the full table.
- */
-export const InlineBenchmarkRows = memo(function InlineBenchmarkRows({
-  refs,
-  template,
-  columns,
-  mode,
-  settings,
-  playCounts,
-  threshold,
-  actions,
-}: InlineBenchmarkRowsProps) {
-  // One header per distinct rank ladder. A scenario usually sits in benchmark
-  // difficulties that share one, so this is normally a single header; when it
-  // genuinely spans two ladders, a second header beats mislabelled columns.
-  const ladders = useMemo(() => groupByRankLadder(refs), [refs])
-
-  if (refs.length === 0) return null
-
+export const InlineBenchmarkRows = memo(function InlineBenchmarkRows({ refs, ...props }: InlineBenchmarkRowsProps) {
+  if (!refs.length) return null
   return (
-    // Tinted and inset so stacked scenarios read as separate blocks, and set off
-    // from whatever names the scenario above. surface-3, not surface-2, or the
-    // rank bars' unfilled halves vanish into it.
     <div className="mt-3 p-2 rounded bg-surface-3 space-y-3">
-      {ladders.map(({ signature, visibleRanks, refs: laddered }) => (
-        <div key={signature} className="space-y-1">
-          <CompactBenchmarkHeader
-            template={template}
-            columns={columns}
-            visibleRanks={visibleRanks}
-          />
-          {laddered.map(ref => (
-            <div key={ref.key} className="space-y-0.5">
-              {/* Above the grid rather than beside it: a leading flex cell would
-                  shift this grid's left edge out of line with the header. */}
-              <div
-                className="text-[10px] uppercase tracking-wide sticky left-0 w-fit"
-                style={{ color: ref.color ? `color-mix(in srgb, ${ref.color}, white)` : undefined }}
-              >
-                {ref.benchLabel}
-                {ref.difficultyName && (
-                  <span className="text-secondary normal-case"> · {ref.difficultyName}</span>
-                )}
-              </div>
-              <div className="grid gap-1" style={{ gridTemplateColumns: template }}>
-                <BenchmarkScenarioRow
-                  s={ref.scenario}
-                  g={ref.group}
-                  si={0}
-                  showTargetCol={columns.showTargetCol}
-                  showHistoryCol={columns.showHistoryCol}
-                  threshold={threshold}
-                  mode={mode}
-                  settings={settings}
-                  ranks={ref.ranks}
-                  visibleRankIndices={ref.visibleRankIndices}
-                  energy={null}
-                  playCount={playCountFor(playCounts, ref.scenario.name)}
-                  // The row knows its scenario's thresholds but not its
-                  // benchmark's rank ladder, so bind that here.
-                  handleContextMenu={(e, name, thresholds) =>
-                    actions.handleContextMenu(e, name, thresholds, ref.ranks)}
-                  openHistory={(name, thresholds) =>
-                    actions.openHistory(name, thresholds, ref.ranks)}
-                  openInSessions={actions.openInSessions}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      ))}
+      {refs.map(row => <InlineBenchmarkRow key={row.key} row={row} {...props} />)}
     </div>
   )
 })
 
-type RankLadder = {
-  signature: string
-  visibleRanks: RankDef[]
-  refs: BenchmarkRowRef[]
-}
+// Each difficulty has its own visibility preferences. Keep the tracks fixed
+// so hiding a rank also shrinks the scrollable width without shifting Score.
+function InlineBenchmarkRow({
+  row, columns, mode, settings, playCounts, threshold, actions,
+}: Omit<InlineBenchmarkRowsProps, 'refs'> & { row: BenchmarkRowRef }) {
+  const [showSettings, setShowSettings] = useState(false)
+  const visibility = useBenchmarkVisibility(row.playedProgress, row.benchmarkId)
+  const template = benchmarkColumnsTemplate({
+    ...columns,
+    scenarioWidth: INLINE_SCENARIO_COL_WIDTH,
+    visibleRankCount: visibility.visibleRankIndices.length,
+    hasEnergy: false,
+    rankTrack: `${RANK_MIN_WIDTH}px`,
+  })
+  const label = [row.benchLabel, row.difficultyName].filter(Boolean).join(' · ')
 
-/** Buckets refs by the rank columns they show, so one header can label each bucket. */
-function groupByRankLadder(refs: readonly BenchmarkRowRef[]): RankLadder[] {
-  const bySignature = new Map<string, RankLadder>()
-  for (const ref of refs) {
-    const visibleRanks = ref.visibleRankIndices.map(i => ref.ranks[i]).filter(Boolean)
-    const signature = visibleRanks.map(r => r.name).join('|')
-    const bucket = bySignature.get(signature)
-    if (bucket) bucket.refs.push(ref)
-    else bySignature.set(signature, { signature, visibleRanks, refs: [ref] })
-  }
-  return Array.from(bySignature.values())
+  return (
+    <div className="space-y-1">
+      <div className="sticky left-0 w-fit flex items-center gap-2">
+        <span className="text-xs font-medium"
+          style={{ color: row.color ? `color-mix(in srgb, ${row.color}, white)` : undefined }}>
+          {label}
+        </span>
+        <button type="button" title="Rank column settings" aria-label={`Rank column settings for ${label}`}
+          className="rounded p-1 text-secondary hover:text-primary hover:bg-surface-2"
+          onClick={() => setShowSettings(true)}>
+          <Settings2 size={16} />
+        </button>
+      </div>
+      <CompactBenchmarkHeader template={template} columns={columns} visibleRanks={visibility.visibleRanks} />
+      <div className="grid gap-1" style={{ gridTemplateColumns: template }}>
+        <BenchmarkScenarioRow
+          s={row.scenario}
+          g={row.group}
+          si={0}
+          showTargetCol={columns.showTargetCol}
+          showHistoryCol={columns.showHistoryCol}
+          threshold={threshold}
+          mode={mode}
+          settings={settings}
+          ranks={row.ranks}
+          visibleRankIndices={visibility.visibleRankIndices}
+          energy={null}
+          playCount={playCountFor(playCounts, row.scenario.name)}
+          // The row knows its scenario's thresholds but not its
+          // benchmark's rank ladder, so bind that here.
+          handleContextMenu={(e, name, thresholds) =>
+            actions.handleContextMenu(e, name, thresholds, row.ranks)}
+          openHistory={(name, thresholds) =>
+            actions.openHistory(name, thresholds, row.ranks)}
+          openInSessions={actions.openInSessions}
+        />
+      </div>
+      {showSettings && (
+        <Modal isOpen onClose={() => setShowSettings(false)} title={`Rank columns · ${label}`} width="600px" height="auto">
+          <div className="p-4 space-y-4">
+            <p className="text-sm text-secondary">
+              These settings also apply in Benchmarks. Train checks only the scenarios played in the selected period.
+            </p>
+            <RankVisibilityControls {...visibility} />
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
 }

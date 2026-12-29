@@ -6,7 +6,10 @@ import {
   type RankVisibilitySettings,
 } from '../lib/benchmarks/visibility'
 import type { BenchmarkProgress } from '../types/ipc'
-import { usePageState } from './usePageState'
+import { useUIState } from './useUIState'
+
+// Both views share the original Benchmarks keys, including existing preferences.
+const storagePrefix = 'page:/benchmarks:'
 
 /**
  * The user's rank-column preferences, without a benchmark's progress to resolve
@@ -17,25 +20,20 @@ import { usePageState } from './usePageState'
  * column indices only mean something per benchmark. A benchmark not yet
  * customised starts from the page-wide preferences, which is also what you get
  * with no id at all.
- *
- * Split out because which columns are visible also depends on how far the
- * benchmark's scenarios have got. A page rendering several benchmarks reads the
- * preferences once here and hands them to `resolveVisibleRankIndices` per
- * benchmark; a hook cannot be called in a loop.
  */
 export function useBenchmarkVisibilitySettings(benchmarkId?: number) {
   // The page-wide preferences, from before they were per benchmark. Seeding from
   // them means nobody loses their columns on upgrade.
-  const [pageAutoHide] = usePageState<boolean>('bench:visibility:autoHide', false)
-  const [pageCount] = usePageState<number>('bench:visibility:count', 4)
-  const [pageManual] = usePageState<number[]>('bench:visibility:manual', [])
+  const [pageAutoHide] = useUIState<boolean>(storagePrefix + 'bench:visibility:autoHide', false)
+  const [pageCount] = useUIState<number>(storagePrefix + 'bench:visibility:count', 4)
+  const [pageManual] = useUIState<number[]>(storagePrefix + 'bench:visibility:manual', [])
 
-  const prefix = visibilityKeyPrefix(benchmarkId)
-  const [autoHideCleared, setAutoHideCleared] = usePageState<boolean>(`${prefix}:autoHide`, pageAutoHide)
-  const [visibleRankCount, setVisibleRankCount] = usePageState<number>(`${prefix}:count`, pageCount)
+  const prefix = storagePrefix + visibilityKeyPrefix(benchmarkId)
+  const [autoHideCleared, setAutoHideCleared] = useUIState<boolean>(`${prefix}:autoHide`, pageAutoHide)
+  const [visibleRankCount, setVisibleRankCount] = useUIState<number>(`${prefix}:count`, pageCount)
 
   // Store manually hidden indices as array for JSON serialization
-  const [manuallyHiddenArr, setManuallyHiddenArr] = usePageState<number[]>(`${prefix}:manual`, pageManual)
+  const [manuallyHiddenArr, setManuallyHiddenArr] = useUIState<number[]>(`${prefix}:manual`, pageManual)
 
   const manuallyHidden = useMemo(() => new Set(manuallyHiddenArr), [manuallyHiddenArr])
 

@@ -4,7 +4,7 @@ import { Button } from '../shared/Button'
 import { Dropdown } from '../shared/Dropdown'
 import { Toggle } from '../shared/Toggle'
 
-type BenchmarkControlsProps = {
+type RankVisibilityControlsProps = {
   rankDefs: RankDef[]
   autoHideCleared: boolean
   setAutoHideCleared: (v: boolean) => void
@@ -14,6 +14,9 @@ type BenchmarkControlsProps = {
   toggleManualRank: (idx: number) => void
   resetManual: () => void
   autoHidden: Set<number>
+}
+
+type BenchmarkControlsProps = RankVisibilityControlsProps & {
   showTargetCol: boolean
   setShowTargetCol: (v: boolean) => void
   showHistoryCol: boolean
@@ -21,14 +24,34 @@ type BenchmarkControlsProps = {
 }
 
 export function BenchmarkControls({
+  showTargetCol, setShowTargetCol,
+  showHistoryCol, setShowHistoryCol,
+  ...visibility
+}: BenchmarkControlsProps) {
+  return (
+    <div className="space-y-6">
+      <div className="space-y-3">
+        <h3 className="text-sm font-medium text-primary">Feature Columns</h3>
+        <div className="flex flex-wrap gap-4">
+          <Toggle size="sm" label="Target" checked={showTargetCol} onChange={setShowTargetCol} />
+          <Toggle size="sm" label="History" checked={showHistoryCol} onChange={setShowHistoryCol} />
+        </div>
+      </div>
+
+      <div className="h-px bg-border-secondary" />
+
+      <RankVisibilityControls {...visibility} />
+    </div>
+  )
+}
+
+export function RankVisibilityControls({
   rankDefs,
   autoHideCleared, setAutoHideCleared,
   visibleRankCount, setVisibleRankCount,
   manuallyHidden, toggleManualRank, resetManual,
   autoHidden,
-  showTargetCol, setShowTargetCol,
-  showHistoryCol, setShowHistoryCol
-}: BenchmarkControlsProps) {
+}: RankVisibilityControlsProps) {
   const ranks = (
     <div className="flex flex-wrap gap-1">
       {rankDefs.map((r, i) => {
@@ -41,6 +64,7 @@ export function BenchmarkControls({
             size="sm"
             variant={visible ? 'secondary' : 'ghost'}
             onClick={() => toggleManualRank(i)}
+            aria-pressed={visible}
             disabled={auto}
             className={`${auto ? 'opacity-60 cursor-not-allowed' : ''} ${r.color ? '' : 'text-secondary'}`}
             title={auto ? 'Hidden automatically (all scenarios are past this rank)' : (visible ? 'Click to hide this column' : 'Click to show this column')}
@@ -55,16 +79,6 @@ export function BenchmarkControls({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-3">
-        <h3 className="text-sm font-medium text-primary">Feature Columns</h3>
-        <div className="flex flex-wrap gap-4">
-          <Toggle size="sm" label="Target" checked={showTargetCol} onChange={setShowTargetCol} />
-          <Toggle size="sm" label="History" checked={showHistoryCol} onChange={setShowHistoryCol} />
-        </div>
-      </div>
-
-      <div className="h-px bg-border-secondary" />
-
       <div className="space-y-3">
         <h3 className="text-sm font-medium text-primary">Visibility Settings</h3>
         <div className="flex flex-wrap items-center gap-4">

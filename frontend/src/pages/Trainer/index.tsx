@@ -12,15 +12,13 @@ import { PinnedRow } from '../../components/trainer/PinnedRow'
 import { ThresholdTracker } from '../../components/trainer/ThresholdTracker'
 import { useBenchmarkCatalogRevision } from '../../hooks/useBenchmarkCatalogRevision'
 import { useBenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
-import { useBenchmarkVisibilitySettings } from '../../hooks/useBenchmarkVisibility'
 import { useOpenInSessions } from '../../hooks/useOpenInSessions'
 import { usePageState } from '../../hooks/usePageState'
 import { useScenarioPlayCounts } from '../../hooks/useScenarioPlayCounts'
 import { useStore } from '../../hooks/useStore'
 import { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import type { TargetMode } from '../../lib/benchmarks/target'
-import { benchmarkColumnsTemplate, type BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
-import { INLINE_SCENARIO_COL_WIDTH, RANK_MIN_WIDTH } from '../../lib/benchmarks/layout'
+import type { BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
 import { getAllBenchmarkProgresses, getBenchmarks, getFavoriteBenchmarks } from '../../lib/internal'
 import {
   buildBenchmarkRowIndex,
@@ -131,13 +129,9 @@ export function TrainerPage() {
     [plays, playedClearedAt],
   )
 
-  // Read once here and resolved per benchmark inside the index: which rank columns
-  // are visible depends on the benchmark, the preferences behind it do not.
-  const { settings: visibility } = useBenchmarkVisibilitySettings()
-
   const index = useMemo(
-    () => buildBenchmarkRowIndex({ favorites, benchmarks, progresses, playedKeys, visibility }),
-    [favorites, benchmarks, progresses, playedKeys, visibility],
+    () => buildBenchmarkRowIndex({ favorites, benchmarks, progresses, playedKeys }),
+    [favorites, benchmarks, progresses, playedKeys],
   )
 
   const trackedKeys = useMemo(
@@ -147,8 +141,8 @@ export function TrainerPage() {
 
   // History is available before the first play of the day, unlike session rows.
   const historyIndex = useMemo(
-    () => buildBenchmarkRowIndex({ favorites, benchmarks, progresses, playedKeys: trackedKeys, visibility }),
-    [favorites, benchmarks, progresses, trackedKeys, visibility],
+    () => buildBenchmarkRowIndex({ favorites, benchmarks, progresses, playedKeys: trackedKeys }),
+    [favorites, benchmarks, progresses, trackedKeys],
   )
 
   const untrackedScenarios = useMemo(
@@ -171,34 +165,17 @@ export function TrainerPage() {
 
   const openInSessions = useOpenInSessions()
 
-  // One template for every inline grid on the page, with fixed-width rank tracks
-  // and room for the deepest rank ladder on show. A benchmark with a shallower
-  // ladder leaves its trailing tracks empty, so every block's columns line up
-  // under the single horizontal scroller.
-  const maxRankCount = useMemo(
-    () => index.refs.reduce((m, r) => Math.max(m, r.visibleRankIndices.length), 0),
-    [index],
-  )
-  const template = useMemo(() => benchmarkColumnsTemplate({
-    ...INLINE_COLUMNS,
-    scenarioWidth: INLINE_SCENARIO_COL_WIDTH,
-    visibleRankCount: maxRankCount,
-    hasEnergy: false,
-    rankTrack: `${RANK_MIN_WIDTH}px`,
-  }), [maxRankCount])
-
   const rowsFor = useCallback((refs: readonly BenchmarkRowRef[], mode?: TargetMode) => (
     <InlineBenchmarkRows
       refs={refs}
       mode={mode}
-      template={template}
       columns={INLINE_COLUMNS}
       settings={settings}
       playCounts={totalPlayCounts}
       threshold={threshold}
       actions={actions}
     />
-  ), [template, settings, totalPlayCounts, threshold, actions])
+  ), [settings, totalPlayCounts, threshold, actions])
 
   // A tracked scenario shows its benchmark rows once it has been played this session.
   const extrasFor = useCallback((name: string, mode: TargetMode) => {

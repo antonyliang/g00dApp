@@ -7,7 +7,7 @@ import {
   scenarioKeysOf,
   type BuildBenchmarkRowIndexArgs,
 } from './benchmarkRefs'
-import type { RankVisibilitySettings } from '../benchmarks/visibility'
+import { scenarioRanksIn } from '../benchmarks/visibility'
 import type { Benchmark, BenchmarkProgress, ProgressScenario } from '../../types/ipc'
 
 const RANKS = [
@@ -36,12 +36,6 @@ const vt: Benchmark = {
   ],
 }
 
-const visibility: RankVisibilitySettings = {
-  autoHideCleared: false,
-  visibleRankCount: 4,
-  manuallyHidden: new Set(),
-}
-
 const build = (patch: Partial<BuildBenchmarkRowIndexArgs> = {}) => buildBenchmarkRowIndex({
   favorites: ['VT-S5'],
   benchmarks: [vt],
@@ -50,13 +44,13 @@ const build = (patch: Partial<BuildBenchmarkRowIndexArgs> = {}) => buildBenchmar
     2: progress([[sc('Pasu Voltaic')]]),
   },
   playedKeys: new Set(['pasu voltaic', '1w4ts']),
-  visibility,
   ...patch,
 })
 
 describe('buildBenchmarkRowIndex', () => {
   it('emits one ref per scenario per benchmark difficulty', () => {
     const { refs } = build()
+    expect(refs.map(r => r.benchmarkId)).toEqual([1, 1, 2])
     expect(refs.map(r => [r.scenario.name, r.difficultyName])).toEqual([
       ['Pasu Voltaic', 'Novice'],
       ['1w4ts', 'Novice'],
@@ -97,13 +91,13 @@ describe('buildBenchmarkRowIndex', () => {
     // to agree on which rank columns are showing.
     const { byScenario } = build({
       progresses: { 1: progress([[sc('Pasu Voltaic', 2), sc('1w4ts', 3)]]) },
-      visibility: { ...visibility, autoHideCleared: true, visibleRankCount: 3 },
     })
     const novice = [
       ...byScenario.get('pasu voltaic')!,
       ...byScenario.get('1w4ts')!,
     ]
-    expect(novice.map(r => r.visibleRankIndices)).toEqual([[1, 2, 3], [1, 2, 3]])
+    expect(novice[0].playedProgress).toBe(novice[1].playedProgress)
+    expect(scenarioRanksIn(novice[0].playedProgress)).toEqual([2, 3])
   })
 
   it('resolves the rank window against the played scenarios, not the whole benchmark', () => {
@@ -115,9 +109,8 @@ describe('buildBenchmarkRowIndex', () => {
       benchmarks: [{ ...vt, difficulties: [vt.difficulties[0]] }],
       progresses: { 1: both },
       playedKeys: new Set(['pasu voltaic']),
-      visibility: { ...visibility, autoHideCleared: true, visibleRankCount: 2 },
     })
-    expect(refs[0].visibleRankIndices).toEqual([2, 3])
+    expect(scenarioRanksIn(refs[0].playedProgress)).toEqual([3])
   })
 
   it('carries the scenario group through, for the row that needs it', () => {
