@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AddScenarios } from './AddScenarios'
 import { run } from '../../lib/analysis/testFixtures'
@@ -111,4 +111,31 @@ it('defaults new scenarios to the percentage selected in Train', () => {
   fireEvent.click(screen.getByLabelText('Air'))
   click('Add to menu')
   expect(onAdd.mock.calls[0][0][0].goals[0].seedRatio).toBe(0.85)
+})
+
+it('keeps search focused while Enter checks the first match across successive searches', async () => {
+  const onAdd = openBuilder()
+  const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search scenarios' })
+  await waitFor(() => expect(document.activeElement).toBe(search))
+  const enter = () => fireEvent.keyDown(search, { key: 'Enter' })
+  change('Search scenarios', 'a')
+  const first = screen.getAllByRole<HTMLInputElement>('checkbox')[0]
+  const firstName = first.getAttribute('aria-label')
+  enter()
+  expect(search.value).toBe('')
+  expect(document.activeElement).toBe(search)
+  expect(screen.getByLabelText<HTMLInputElement>(firstName!).checked).toBe(true)
+  change('Search scenarios', 'a')
+  enter()
+  change('Search scenarios', 'no matches')
+  enter()
+  expect(search.value).toBe('no matches')
+  change('Search scenarios', 'bounce')
+  fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+  expect(search.value).toBe('bounce')
+  enter()
+  expect(onAdd).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(search)
+  click('Add to menu')
+  expect(onAdd.mock.calls[0][0].map(item => item.name)).toEqual([firstName, 'Bounce'])
 })

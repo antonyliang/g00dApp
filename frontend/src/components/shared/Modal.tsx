@@ -48,7 +48,10 @@ export function Modal({
     }
     document.addEventListener('keydown', handleEsc)
     const timer = window.setTimeout(() => {
-      if (openModals[openModals.length - 1]?.id === id) containerRef.current?.focus()
+      const container = containerRef.current
+      if (!container || openModals[openModals.length - 1]?.id !== id || container.contains(document.activeElement)) return
+      const initialFocus = container.querySelector<HTMLElement>('[data-initial-focus]') ?? container
+      initialFocus.focus()
     }, 0)
     return () => {
       window.clearTimeout(timer)

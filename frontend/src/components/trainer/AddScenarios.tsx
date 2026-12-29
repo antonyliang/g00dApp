@@ -97,7 +97,15 @@ function Builder({ defaultRatio = DEFAULT_TARGET_RATIO, overrides, tracked, benc
             <option value="raw">Raw only</option>
             <option value="decay">Gauntlets only</option>
           </select>
-          <input type="search" aria-label="Search scenarios" placeholder="Search scenarios" value={query}
+          <input type="search" data-initial-focus aria-label="Search scenarios" placeholder="Search scenarios · Enter selects first" value={query}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              const first = matches[0]
+              if (!first || event.repeat) return
+              if (!chosen.has(first)) setSelected([...selected, first])
+              setQuery('')
+            }}
             onChange={e => setQuery(e.target.value)} className={field} />
           <div className="flex items-center justify-between">
             <Button variant="ghost" disabled={!matches.length} onClick={() => setSelected([...new Set([...selected, ...matches])])}>
@@ -107,7 +115,7 @@ function Builder({ defaultRatio = DEFAULT_TARGET_RATIO, overrides, tracked, benc
           </div>
           <div className="flex-1 min-h-32">
             {matches.length ? (
-              <VirtualizedList items={matches} rowHeight={40} getKey={key => key} renderItem={key => (
+              <VirtualizedList key={query} items={matches} rowHeight={40} getKey={key => key} renderItem={key => (
                 <label className="flex items-center gap-2 rounded px-2 py-1 cursor-pointer hover:bg-surface-3">
                   <input aria-label={available.get(key)} type="checkbox" checked={chosen.has(key)} onChange={e =>
                     setSelected(e.target.checked ? [...selected, key] : selected.filter(k => k !== key))} />
