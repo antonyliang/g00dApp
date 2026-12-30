@@ -9,6 +9,7 @@ import { localDateKey } from '../../lib/analysis/training'
 import { formatDate, formatNumber, pluralize } from '../../lib/utils'
 import { compareRating, signed, type Comparison, type Period } from './comparison'
 import { RatingChart } from './RatingChart'
+import { BenchmarkContext } from './BenchmarkContext'
 
 const periods = [7, 14, 28, 90, 'all'] as const
 const panel = 'rounded-xl border border-primary bg-surface-2'
@@ -57,6 +58,7 @@ export function AimRatingPage() {
         </section>
       ) : <Calibration history={history} />}
       <RatingGuide />
+      {comparison && <BenchmarkContext history={history} />}
       {comparison && <Contributions result={comparison} />}
     </div>
   )

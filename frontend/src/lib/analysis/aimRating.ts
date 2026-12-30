@@ -21,15 +21,20 @@ export type RatingChange = {
   after: number
 }
 export type RatingDay = { date: string; rating: number; changes: RatingChange[] }
+export type ScenarioEstimate = {
+  date: string
+  score: number
+  mode: RatingChange['mode']
+}
 export type RatingHistory = {
   days: RatingDay[]
   qualified: number
-  progress: { name: string; familiarization: number; samples: number }[]
+  progress: { name: string; familiarization: number; samples: number; estimate?: ScenarioEstimate }[]
 }
 
 type Sample = { day: number; score: number }
 type Scenario = { name: string; familiarization: number; gauntletVotes: number; samples: Sample[] }
-type Estimate = { day: number; value: number; confidence: number }
+type Estimate = { day: number; value: number; confidence: number; mode: RatingChange['mode'] }
 
 function sampleDay(previous: Scenario, runs: RatingRun[], day: number): Scenario {
   // Freeze scoring mode using the first 40 attempts. An ambiguous or missing
@@ -130,14 +135,23 @@ export function aimRating(runs: readonly RatingRun[], today: string): RatingHist
         changes.push({ name: state.name, mode, before, after, points })
         rating += points
       }
-      estimates.set(key, { day, value: after, confidence: Math.min(1, weight + group.length / RECOVERY_RUNS) })
+      estimates.set(key, { day, mode, value: after, confidence: Math.min(1, weight + group.length / RECOVERY_RUNS) })
     }
     if (estimates.size >= RATING_START_SCENARIOS) {
       days.push({ date: new Date(day * DAY_MS).toISOString().slice(0, 10), rating, changes })
     }
   }
-  const progress = Array.from(scenarios.values(), ({ name, familiarization, samples }) =>
-    ({ name, familiarization, samples: samples.length }),
-  ).sort((a, b) => b.samples - a.samples || b.familiarization - a.familiarization)
+  // Share the last valid window with the optional benchmark comparison. This
+  // includes scenarios whose baseline is set but which have no later changes.
+  const progress = Array.from(scenarios, ([key, { name, familiarization, samples }]) => {
+    const last = estimates.get(key)
+    const entry = { name, familiarization, samples: samples.length }
+    if (!last) return entry
+    return { ...entry, estimate: {
+      date: new Date(last.day * DAY_MS).toISOString().slice(0, 10),
+      score: last.mode === 'decay' ? 1000 - last.value : last.value,
+      mode: last.mode,
+    } }
+  }).sort((a, b) => b.samples - a.samples || b.familiarization - a.familiarization)
   return { days, qualified: estimates.size, progress }
 }

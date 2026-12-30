@@ -1,0 +1,29 @@
+[
+  {
+    "benchmark": "Voltaic S5",
+    "ranks": [
+      {"rank": "Gold", "players": 4, "q1": 695.5, "median": 825.8, "q3": 887.0},
+      {"rank": "Diamond", "players": 38, "q1": 935.4, "median": 1006.2, "q3": 1056.6},
+      {"rank": "Jade", "players": 6, "q1": 1033.6, "median": 1083.1, "q3": 1113.8},
+      {"rank": "Master", "players": 6, "q1": 1195.7, "median": 1216.2, "q3": 1311.5},
+      {"rank": "Grandmaster", "players": 8, "q1": 1258.0, "median": 1303.6, "q3": 1336.7},
+      {"rank": "Nova", "players": 4, "q1": 1357.0, "median": 1366.1, "q3": 1385.2},
+      {"rank": "Astra", "players": 3, "q1": 1459.8, "median": 1487.6, "q3": 1491.3}
+    ]
+  },
+  {
+    "benchmark": "Viscose S2",
+    "ranks": [
+      {"rank": "Viridian", "players": 10, "q1": 893.2, "median": 978.7, "q3": 1122.9},
+      {"rank": "Cerulean", "players": 6, "q1": 1142.8, "median": 1216.4, "q3": 1229.5},
+      {"rank": "Lavender", "players": 5, "q1": 1031.0, "median": 1211.9, "q3": 1213.9},
+      {"rank": "Indigo", "players": 5, "q1": 1231.7, "median": 1242.3, "q3": 1288.6},
+      {"rank": "Fuchsia", "players": 4, "q1": 1312.2, "median": 1320.9, "q3": 1345.3},
+      {"rank": "Wool", "players": 5, "q1": 1224.1, "median": 1260.5, "q3": 1343.8},
+      {"rank": "Rayon", "players": 5, "q1": 1260.8, "median": 1266.3, "q3": 1269.2},
+      {"rank": "Linen", "players": 5, "q1": 1235.7, "median": 1257.2, "q3": 1314.7},
+      {"rank": "Velvet", "players": 5, "q1": 1227.9, "median": 1277.9, "q3": 1279.3},
+      {"rank": "Chiffon", "players": 4, "q1": 1340.3, "median": 1370.6, "q3": 1392.3}
+    ]
+  }
+]
