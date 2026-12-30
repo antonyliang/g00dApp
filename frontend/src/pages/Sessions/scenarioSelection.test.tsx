@@ -27,7 +27,11 @@ vi.mock('react-chartjs-2', async () => {
     const score = data.datasets.find(d => d.label === 'Score')
     return score ? <output aria-label="Charted scores">{score.data.join(',')}</output> : null
   })
-  return { Line, Bar: Empty, Scatter: Empty, Radar: Empty, Doughnut: Empty }
+  const Scatter = ({ data }: LineProps) => {
+    const counts = data.datasets.find(d => d.label === 'Sensitivity counts')
+    return counts ? <output aria-label="Charted sensitivities">{counts.data.map(point => (point as { x: number }).x).join(',')}</output> : null
+  }
+  return { Line, Bar: Empty, Scatter, Radar: Empty, Doughnut: Empty }
 })
 vi.mock('react-virtualized', async importOriginal => ({
   ...await importOriginal<typeof import('react-virtualized')>(),
@@ -212,14 +216,28 @@ it('opens the session breakdown and drills into the chosen scenario without chan
   expect(chartedScores()).toBe('11,9')
 })
 
-it('switches scenario analysis without dropping the current selection', async () => {
-  await renderAt('/scenarios?scenario=Recent%20B')
-  fireEvent.click(screen.getByRole('tab', { name: 'Performance vs sens' }))
-  expect(screen.getByText('Performance vs Sens (cm/360)')).toBeTruthy()
-  fireEvent.click(screen.getByRole('tab', { name: 'Plays per day' }))
-  expect(screen.getByText(/Plays per day \(last 30 days\)/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('tab', { name: 'Performance' }))
-  expect(chartedScores()).toBe('9')
+it('shows all three analyses together in order and updates them when switching scenarios', async () => {
+  const runs = [
+    run(14, NOW, 'Air', { 'cm/360': 20 }),
+    run(10, NOW - 60_000, 'Pasu', { 'cm/360': 40 }),
+    run(7, NOW - 120_000, 'Pasu', { 'cm/360': 35 }),
+  ]
+  api.getScenarioHistory.mockImplementation(async (name: string) => runs.filter(r => r.stats.Scenario === name))
+  await renderAt('/scenarios?scenario=Air', runs)
+  const detail = within(screen.getByRole('region', { name: 'Scenarios details' }))
+  expect(detail.getAllByRole('region').map(section => section.getAttribute('aria-label'))).toEqual([
+    'Historical performance', 'Performance vs sens', 'Plays per day',
+  ])
+  expect(detail.queryByRole('tab', { name: /Performance|Plays per day/ })).toBeNull()
+  expect(chartedScores()).toBe('14')
+  expect(detail.getByLabelText('Charted sensitivities').textContent).toBe('20')
+  expect(detail.getByText('Plays per day (last 30 days) · 1 total')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: /^Pasu/ }))
+  await settle()
+  expect(chartedScores()).toBe('7,10')
+  expect(detail.getByLabelText('Charted sensitivities').textContent).toBe('35,40')
+  expect(detail.getByText('Plays per day (last 30 days) · 2 total')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Add to menu' }))
   expect(screen.getByRole('button', { name: 'Open in Train' })).toBeTruthy()
 })

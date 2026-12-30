@@ -10,7 +10,6 @@ import { useScenarioLaunch } from '../../hooks/useScenarioLaunch';
 import { Dropdown } from '../../components/shared/Dropdown';
 import { ListDetail, ResultRow } from '../../components/shared/ListDetail';
 import { useFavoriteBenchmarkFilters } from '../../hooks/useFavoriteBenchmarkFilters';
-import { SegmentedControl } from '../../components/shared/SegmentedControl';
 import { useUIState } from '../../hooks/useUIState';
 import { usePageState } from '../../hooks/usePageState';
 import { useScenarioHistory } from '../../hooks/useScenarioHistory';
@@ -24,15 +23,12 @@ import { isTracked } from '../../lib/trainer/tracker';
 import { formatRelativeAgoShort, getDatePlayed, getScenarioName } from '../../lib/utils';
 import type { ScenarioRecord } from '../../types/ipc';
 
-
-type DetailView = 'history' | 'sensitivity' | 'frequency'
 type SortMode = 'az' | 'za' | 'recent' | 'oldest'
 
 export function ScenariosPage() {
   const navigate = useNavigate()
   const { launching, play, launchError } = useScenarioLaunch()
   const [, setActive] = useUIState('trainer:activeScenario', '')
-  const [view, setView] = usePageState<DetailView>('scenario:view', 'history', { persist: false })
   const scenarios = useStore(s => s.scenarios)
   const [sp, setSp] = useSearchParams()
   const [search, setSearch] = useState('')
@@ -140,7 +136,6 @@ export function ScenariosPage() {
 
   return (
     <ListDetail
-      detailHeight="content"
       id="scenarios:list"
       title="Scenarios"
       search={search}
@@ -197,13 +192,6 @@ export function ScenariosPage() {
             <h2 className="text-lg font-semibold tracking-tight truncate" title={activeName}>{activeName}</h2>
             <ScenarioPlayButton name={activeName} launching={launching} play={play} />
           </div>
-          <SegmentedControl<DetailView> value={view} onChange={setView}
-            options={[
-              { value: 'history', label: 'Performance' },
-              { value: 'sensitivity', label: 'Performance vs sens' },
-              { value: 'frequency', label: 'Plays per day' },
-            ]}
-          />
           <button
             className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg border border-primary text-primary hover:bg-surface-3"
             onClick={() => {
@@ -220,12 +208,12 @@ export function ScenariosPage() {
           {launchError && <div className="basis-full">{launchError}</div>}
         </div>
       ) : null}
-      detail={<ScenarioDetail view={view} scenarioName={activeName} scenarios={scenarios} />}
+      detail={<ScenarioDetail scenarioName={activeName} scenarios={scenarios} />}
     />
   )
 }
 
-function ScenarioDetail({ scenarioName, scenarios, view }: { view: DetailView; scenarioName: string; scenarios: ScenarioRecord[] }) {
+function ScenarioDetail({ scenarioName, scenarios }: { scenarioName: string; scenarios: ScenarioRecord[] }) {
   // Bounded store data for the selected scenario, used as an instant fallback
   // while the full history loads.
   const storeFallback = useMemo(
@@ -249,18 +237,23 @@ function ScenarioDetail({ scenarioName, scenarios, view }: { view: DetailView; s
 
   if (!scenarioName) return <div className="p-8 text-center text-secondary">Select a scenario to view details</div>
 
-  if (view === 'sensitivity') return <PerformanceVsSensChart items={history} scenarioName={scenarioName} />
-  if (view === 'frequency') return <ScenarioPlaysPerDayChart items={history} scenarioName={scenarioName} days={30} />
-
   return (
-    <div className="space-y-4">
-      <ScenarioMetricsPanel
-        scenarioName={scenarioName}
-        items={history}
-        title="Historical Performance"
-        info={metricsInfo}
-        storageKeyPrefix="scenario"
-      />
+    <div className="grid h-full grid-cols-1 grid-rows-[20rem_18rem_18rem] gap-3 [--chart-height:100%] lg:grid-cols-2 lg:grid-rows-[minmax(14rem,1.2fr)_minmax(13rem,1fr)]">
+      <section aria-label="Historical performance" className="flex min-h-0 min-w-0 flex-col gap-2 lg:col-span-2">
+        <ScenarioMetricsPanel
+          scenarioName={scenarioName}
+          items={history}
+          title="Historical Performance"
+          info={metricsInfo}
+          storageKeyPrefix="scenario"
+        />
+      </section>
+      <section aria-label="Performance vs sens" className="min-w-0">
+        <PerformanceVsSensChart items={history} scenarioName={scenarioName} />
+      </section>
+      <section aria-label="Plays per day" className="min-w-0">
+        <ScenarioPlaysPerDayChart items={history} scenarioName={scenarioName} days={30} />
+      </section>
     </div>
   )
 }

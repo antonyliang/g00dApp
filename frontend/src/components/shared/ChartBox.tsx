@@ -83,7 +83,7 @@ export function ChartBox({
   return (
     <ChartBoxContext.Provider value={{ isExpanded }}>
       {(!expandable || !isExpanded) && (
-        <div className="bg-surface-2 rounded border border-primary flex flex-col" style={{ height }}>
+        <div className="bg-surface-2 rounded border border-primary flex flex-col" style={{ height: `var(--chart-height, ${height}px)` }}>
           <div className="flex items-center justify-between px-3 py-2 border-b border-primary shrink-0">
             <div className="text-sm font-medium text-primary truncate" title={titleText}>{title}</div>
             <div className="flex items-center gap-2">
