@@ -92,7 +92,7 @@ function BenchmarkGroup({
             ranks={row.ranks}
             visibleRankIndices={visibility.visibleRankIndices}
             energy={null}
-            playCount={playCounts.get(row.scenarioKey) ?? (activeKey == null ? null : 0)}
+            playCount={playCounts.get(row.scenarioKey) || null}
             // The row knows its scenario's thresholds but not its
             // benchmark's rank ladder, so bind that here.
             handleContextMenu={(e, name, thresholds) =>

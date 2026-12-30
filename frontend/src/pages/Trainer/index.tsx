@@ -123,13 +123,13 @@ export function TrainerPage() {
   // Scenarios played this session; decides which benchmark rows are shown.
   const playedKeys = useMemo(() => new Set(plays.map(p => p.key)), [plays])
 
-  // Menu cards and ranks always show this session, independent of progress resets.
+  // Menu cards show this session, independent of progress resets.
   const sessionPlayCounts = useMemo(
     () => normalizePlayCounts((records ?? []).map(item => [getScenarioName(item), 1])),
     [records],
   )
 
-  // The separate Played list retains its all-time counts.
+  // Both benchmark tables use all-time counts, just like the Benchmarks tab.
   const rawTotalPlayCounts = useScenarioPlayCounts()
   const totalPlayCounts = useMemo(() => normalizePlayCounts(rawTotalPlayCounts), [rawTotalPlayCounts])
 
@@ -181,11 +181,11 @@ export function TrainerPage() {
       activeKey={activeKey}
       columns={activeKey == null ? PLAYED_COLUMNS : MENU_COLUMNS}
       settings={settings}
-      playCounts={activeKey == null ? totalPlayCounts : sessionPlayCounts}
+      playCounts={totalPlayCounts}
       threshold={threshold}
       actions={actions}
     />
-  ), [settings, totalPlayCounts, sessionPlayCounts, threshold, actions])
+  ), [settings, totalPlayCounts, threshold, actions])
 
   return (
     <div className="h-full overflow-auto">
