@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useBenchmarkCatalogRevision } from '../../../hooks/useBenchmarkCatalogRevision';
 import { Button } from '../../../components/shared/Button';
 import { ConfirmModal } from '../../../components/shared/ConfirmModal';
 import { describeCatalogStatus, describeSyncResult } from '../../../lib/benchmarks/catalog';
@@ -20,10 +21,16 @@ export function SettingsBenchmarkCatalog() {
   const [error, setError] = useState<string | null>(null)
   const [confirmRevert, setConfirmRevert] = useState(false)
 
-  const refreshStatus = useCallback(() => {
-    getBenchmarkCatalogStatus().then(setStatus).catch(() => setStatus(null))
-  }, [])
-  useEffect(refreshStatus, [refreshStatus])
+  // Startup sync can finish while Settings is open. Ignore a slower status
+  // response from before the backend announced a new catalog.
+  const revision = useBenchmarkCatalogRevision()
+  useEffect(() => {
+    let cancelled = false
+    getBenchmarkCatalogStatus()
+      .then(current => { if (!cancelled) setStatus(current) })
+      .catch(() => { if (!cancelled) setStatus(null) })
+    return () => { cancelled = true }
+  }, [revision])
 
   const sync = async () => {
     setBusy('syncing')
@@ -35,7 +42,6 @@ export function SettingsBenchmarkCatalog() {
       setError(errorMessage(e))
     } finally {
       setBusy(null)
-      refreshStatus()
     }
   }
 
@@ -49,7 +55,6 @@ export function SettingsBenchmarkCatalog() {
       setError(errorMessage(e))
     } finally {
       setBusy(null)
-      refreshStatus()
     }
   }
 
@@ -75,8 +80,8 @@ export function SettingsBenchmarkCatalog() {
           </div>
         </div>
         <div className="text-xs text-secondary">
-          Downloads the master benchmark list from evxl.app, so new benchmarks show up without an
-          app update. Benchmarks evxl.app no longer lists are removed, and so are their favorites.
+          The catalog syncs from evxl.app at startup. Use Sync now to check again.
+          Benchmarks evxl.app no longer lists are removed, and so are their favorites.
         </div>
 
         {error && (
@@ -102,7 +107,7 @@ export function SettingsBenchmarkCatalog() {
           message={
             <>
               Discard the catalog synced from evxl.app and go back to the one built into this
-              version of the app? Benchmarks added by the sync disappear, along with their favorites.
+              version of the app? Benchmarks added by the sync disappear, along with their favorites. The catalog will sync again at startup.
             </>
           }
         />

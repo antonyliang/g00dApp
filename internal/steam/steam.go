@@ -12,11 +12,11 @@ import (
 
 // GetSteamID resolves the SteamID to use for Kovaak's API calls.
 // Priority order:
-// 1) settings override (Advanced)
+// 1) settings override (General)
 // 2) environment variable override (e.g., dev containers/CI)
 // 3) loginusers.vdf MostRecent user
 func GetSteamID(s models.Settings) string {
-	// Priority 1: explicit override in settings (Advanced)
+	// Priority 1: explicit override in settings (General)
 	if v := strings.TrimSpace(s.SteamIDOverride); v != "" {
 		return v
 	}

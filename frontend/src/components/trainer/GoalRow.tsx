@@ -93,7 +93,7 @@ export function GoalRow({ goal, canRemove, onRemove, onUpdate, onReopen }: GoalR
             <>
               <span
                 className="shrink-0 inline-flex items-center gap-1 text-success text-xs"
-                title={`Completed at ${formatAchievedAt(achievedAt)}. Stays complete until this period ends or you reopen it.`}
+                title={`Completed at ${formatAchievedAt(achievedAt)}. Stays complete until this session ends or you reopen it.`}
               >
                 <Check size={12} />{formatAchievedAt(achievedAt)}
               </span>

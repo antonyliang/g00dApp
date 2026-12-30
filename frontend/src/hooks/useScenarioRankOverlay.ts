@@ -34,7 +34,7 @@ export function useScenarioRankOverlay(scenarioName: string, showRanksKey: strin
     return null
   }, [showRanks, progress, scenarioName])
 
-  const benchName = bench ? `${bench.abbreviation} ${bench.benchmarkName}` : null
+  const benchName = bench?.benchmarkName ?? null
   const ranksUnavailable = showRanks && !scoreRanks
   return { showRanks, setShowRanks, scoreRanks, benchName, ranksUnavailable }
 }

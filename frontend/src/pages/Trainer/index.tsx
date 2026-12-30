@@ -15,7 +15,6 @@ import { useBenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
 import { useOpenInSessions } from '../../hooks/useOpenInSessions'
 import { usePageState } from '../../hooks/usePageState'
 import { useScenarioPlayCounts } from '../../hooks/useScenarioPlayCounts'
-import { useStore } from '../../hooks/useStore'
 import { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import type { TargetMode } from '../../lib/benchmarks/target'
 import type { BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
@@ -110,9 +109,8 @@ export function TrainerPage() {
 
   const tracker = useThresholdTracker()
   const { tracked, track, clearedAt } = tracker
-  const recent = useStore(s => s.scenarios)
-  const { period, setPeriod, progressWindow, activeSession } = useTrainingWindow(clearedAt)
-  const records = period === 'today' ? recent : activeSession?.items
+  const { progressWindow, activeSession } = useTrainingWindow(clearedAt)
+  const records = activeSession?.items
 
   const plays = useMemo<PlayStamp[]>(() => {
     if (!records || !progressWindow) return []
@@ -125,10 +123,10 @@ export function TrainerPage() {
   // Scenarios played this session; decides which benchmark rows are shown.
   const playedKeys = useMemo(() => new Set(plays.map(p => p.key)), [plays])
 
-  // Menu cards and ranks always show this session, independent of the goal period or resets.
+  // Menu cards and ranks always show this session, independent of progress resets.
   const sessionPlayCounts = useMemo(
-    () => normalizePlayCounts((activeSession?.items ?? []).map(item => [getScenarioName(item), 1])),
-    [activeSession],
+    () => normalizePlayCounts((records ?? []).map(item => [getScenarioName(item), 1])),
+    [records],
   )
 
   // The separate Played list retains its all-time counts.
@@ -196,11 +194,6 @@ export function TrainerPage() {
           <h1 title={menu} className="flex-auto min-w-0 truncate font-semibold text-2xl lg:text-[28px] tracking-normal leading-tight">
             {menu || 'Training menu'}
           </h1>
-          <select aria-label="Count plays for" className="bg-surface-2 border border-primary rounded-lg px-2 py-2 text-sm"
-            value={period} onChange={event => setPeriod(event.target.value === 'today' ? 'today' : 'session')}>
-            <option value="today">Today</option>
-            <option value="session">Current session</option>
-          </select>
           <Dropdown size="sm" label="Threshold" ariaLabel="Threshold" value={String(threshold)}
             onChange={v => setThreshold(Number(v))} options={THRESHOLD_OPTIONS} />
           <Menus tracker={tracker} ratio={threshold} onNewMenu={() => setAdding(true)} />
@@ -235,7 +228,7 @@ export function TrainerPage() {
               <PinnedRow
                 left={
                   <>
-                    <div className="text-base font-medium text-primary">Played {period === 'today' ? 'today' : 'this session'}</div>
+                    <div className="text-base font-medium text-primary">Played this session</div>
                     <span className="text-secondary text-sm">
                       · {untrackedScenarios.length} scenario{untrackedScenarios.length === 1 ? '' : 's'}
                     </span>

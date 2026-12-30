@@ -41,7 +41,7 @@ export function useFavoriteBenchmarkFilters(): BenchmarkFilterOption[] {
               }
             }
           }
-          opts.push({ id, label: `${b.abbreviation} ${b.benchmarkName}`, scenarios })
+          opts.push({ id, label: b.benchmarkName, scenarios })
         }
         setOptions(opts)
       })

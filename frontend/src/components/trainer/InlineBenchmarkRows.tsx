@@ -107,7 +107,7 @@ function BenchmarkGroup({
         <Modal isOpen onClose={() => setShowSettings(false)} title={`Rank columns · ${label}`} width="600px" height="auto">
           <div className="p-4 space-y-4">
             <p className="text-sm text-secondary">
-              These settings also apply in Benchmarks. Auto-hide checks {activeKey != null ? 'the scenarios in this menu' : 'scenarios played in the selected period'}.
+              These settings also apply in Benchmarks. Auto-hide checks {activeKey != null ? 'the scenarios in this menu' : 'scenarios played in the current session'}.
             </p>
             <RankVisibilityControls {...visibility} />
           </div>

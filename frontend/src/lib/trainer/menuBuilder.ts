@@ -24,7 +24,7 @@ export function buildMenuEntries(names: readonly string[], requirements: readonl
   }))
 }
 
-export type ScenarioSource = { label: string; names: string[] }
+export type ScenarioSource = { id: string; label: string; names: string[] }
 
 export function scenarioSources(
   recent: readonly ScenarioRecord[],
@@ -35,10 +35,10 @@ export function scenarioSources(
     const progress = progresses[difficulty.kovaaksBenchmarkId]
     const names = (progress?.categories ?? []).flatMap(category =>
       (category.groups ?? []).flatMap(group => (group.scenarios ?? []).map(scenario => scenario.name)))
-    const label = `${benchmark.abbreviation} ${benchmark.benchmarkName} · ${difficulty.difficultyName}`
-    return names.length ? [{ label, names }] : []
+    const label = `${benchmark.benchmarkName} · ${difficulty.difficultyName}`
+    return names.length ? [{ id: String(difficulty.kovaaksBenchmarkId), label, names }] : []
   }))
-  return [{ label: 'Recently played', names: recent.map(getScenarioName) }, ...difficulties]
+  return [{ id: 'recent', label: 'Recently played', names: recent.map(getScenarioName) }, ...difficulties]
 }
 
 // Keep the first spelling (recent stats first) and exclude entries already on the menu.

@@ -5,6 +5,8 @@ import { EventsOn } from '../../../wailsjs/runtime';
 import { PerformanceVsSensChart } from '../../components/sessions/PerformanceVsSensChart';
 import { ScenarioMetricsPanel } from '../../components/sessions/ScenarioMetricsPanel';
 import { ScenarioPlaysPerDayChart } from '../../components/scenarios/ScenarioPlaysPerDayChart';
+import { ScenarioPlayButton } from '../../components/shared/ScenarioPlayButton';
+import { useScenarioLaunch } from '../../hooks/useScenarioLaunch';
 import { Dropdown } from '../../components/shared/Dropdown';
 import { ListDetail, ResultRow } from '../../components/shared/ListDetail';
 import { useFavoriteBenchmarkFilters } from '../../hooks/useFavoriteBenchmarkFilters';
@@ -28,6 +30,7 @@ type SortMode = 'az' | 'za' | 'recent' | 'oldest'
 
 export function ScenariosPage() {
   const navigate = useNavigate()
+  const { launching, play, launchError } = useScenarioLaunch()
   const [, setActive] = useUIState('trainer:activeScenario', '')
   const [view, setView] = usePageState<DetailView>('scenario:view', 'history', { persist: false })
   const scenarios = useStore(s => s.scenarios)
@@ -189,8 +192,11 @@ export function ScenariosPage() {
         )
       }
       detailHeader={activeName ? (
-        <div className="flex items-center gap-3 min-w-0">
-          <h2 className="flex-1 text-lg font-semibold tracking-tight truncate" title={activeName}>{activeName}</h2>
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <div className="flex flex-auto items-center gap-2 min-w-0 max-w-full">
+            <h2 className="text-lg font-semibold tracking-tight truncate" title={activeName}>{activeName}</h2>
+            <ScenarioPlayButton name={activeName} launching={launching} play={play} />
+          </div>
           <SegmentedControl<DetailView> value={view} onChange={setView}
             options={[
               { value: 'history', label: 'Performance' },
@@ -211,6 +217,7 @@ export function ScenariosPage() {
           >
             {inMenu ? <><ArrowUpRight size={14} />Open in Train</> : <><Plus size={14} />Add to menu</>}
           </button>
+          {launchError && <div className="basis-full">{launchError}</div>}
         </div>
       ) : null}
       detail={<ScenarioDetail view={view} scenarioName={activeName} scenarios={scenarios} />}

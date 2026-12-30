@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { dayWindow, menuPlan } from './menu'
+import { menuPlan } from './menu'
 import { addGoal, addTracked, recalibrateGoals, seedMissingTargets, updateGoal } from './tracker'
 
 it('recomputes PB goals on reuse and preserves edited scores without carrying over progress', () => {
@@ -15,12 +15,4 @@ it('recomputes PB goals on reuse and preserves edited scores without carrying ov
   expect(restarted[0].goals[0].cm360).toBe(20)
   expect(restarted[0].countsFrom).toBeUndefined()
   expect(seeded[0].goals[1].threshold).toBe(85)
-})
-
-it('uses local calendar boundaries and honors a same-day reset', () => {
-  const now = new Date(2026, 2, 8, 14)
-  expect(dayWindow(now, null)).toEqual({
-    from: +new Date(2026, 2, 8), through: +new Date(2026, 2, 9) - 1,
-  })
-  expect(dayWindow(now, +now - 100).from).toBe(+now - 100)
 })

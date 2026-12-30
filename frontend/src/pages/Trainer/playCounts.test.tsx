@@ -30,7 +30,7 @@ const runs = [
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(NOW)
-  localStorage.setItem('page:/trainer:period', JSON.stringify('session'))
+  localStorage.setItem('page:/trainer:period', JSON.stringify('today'))
   localStorage.setItem('trainer:thresholdTracker', JSON.stringify([
     { name: 'Alpha', goals: [makeGoal('g1', { threshold: 100 })] },
     { name: 'Beta', goals: [makeGoal('g2', { threshold: 200 })] },
@@ -89,8 +89,8 @@ describe('Trainer play counts', () => {
     )
     await act(async () => {})
     const ranks = within(screen.getByRole('region', { name: 'Training menu ranks' }))
-    expect(ranks.getByRole('button', { name: 'Rank column settings for VT S5 · Novice' })).toBeTruthy()
-    expect(ranks.queryByRole('button', { name: /AB Aim/ })).toBeNull()
+    expect(ranks.getByRole('button', { name: 'Rank column settings for S5 · Novice' })).toBeTruthy()
+    expect(ranks.queryByRole('button', { name: /Aim · Expert/ })).toBeNull()
     expect(ranks.getAllByRole('button', { name: 'Beta' })).toHaveLength(1)
   })
 
@@ -109,12 +109,14 @@ describe('Trainer play counts', () => {
       </MemoryRouter>,
     )
     await act(async () => store.setScenarios([]))
-    expect(within(screen.getByRole('figure')).getByText('Iron 50')).toBeTruthy()
+    const chart = within(screen.getByRole('figure'))
+    expect(chart.getByText('Iron 50')).toBeTruthy()
+    expect(chart.queryByText(/S5/)).toBeNull()
 
     const ranks = within(screen.getByRole('region', { name: 'Training menu ranks' }))
     expect(ranks.getAllByRole('button', { name: /Rank column settings/ }).map(b => b.getAttribute('aria-label'))).toEqual([
-      'Rank column settings for VT S5 · Novice',
-      'Rank column settings for AB Aim · Expert',
+      'Rank column settings for S5 · Novice',
+      'Rank column settings for Aim · Expert',
     ])
     expect(ranks.getAllByRole('button', { name: /^(Alpha|Beta)$/ }).map(b => b.textContent)).toEqual(['Alpha', 'Beta', 'Beta'])
     expect(ranks.queryByText('Outside menu')).toBeNull()
@@ -133,16 +135,18 @@ describe('Trainer play counts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select Alpha' }))
     await act(async () => store.setScenarios(runs))
 
-    expect(screen.getByTitle('2 plays counted in this period, at any sensitivity')).toBeTruthy()
+    expect(screen.getByTitle('2 plays counted in this session, at any sensitivity')).toBeTruthy()
     expect(ranks.queryByText('57')).toBeNull()
     expect(ranks.getByText('2')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Count plays for'), { target: { value: 'today' } })
+    expect(screen.queryByLabelText('Count plays for')).toBeNull()
+    expect(screen.getByRole('heading', { level: 2, name: 'Training Menu' })).toBeTruthy()
     await act(async () => store.setScenarios([...runs, run(99, NOW - 60 * minute, 'Alpha')]))
+    expect(screen.getByTitle('2 plays counted in this session, at any sensitivity')).toBeTruthy()
     expect(ranks.getByText('2')).toBeTruthy()
     expect(within(screen.getByRole('button', { name: 'Select Alpha' })).getByText('2 plays')).toBeTruthy()
     expect(ranks.getAllByText('0')).toHaveLength(2)
     expect(ranks.getByText('Iron')).toBeTruthy()
-    fireEvent.click(ranks.getByRole('button', { name: 'Rank column settings for VT S5 · Novice' }))
+    fireEvent.click(ranks.getByRole('button', { name: 'Rank column settings for S5 · Novice' }))
     const dialog = within(screen.getByRole('dialog'))
     fireEvent.click(dialog.getByRole('tab', { name: 'On' }))
     fireEvent.click(dialog.getByLabelText('Target number of visible rank columns'))
@@ -166,7 +170,7 @@ it('scrolls the Played ranks independently with no scenarios in Training Progres
   function Setup() {
     const { clearAll } = useThresholdTracker()
     const { setScenarios } = useStore(s => s)
-    return <button onClick={() => { clearAll(); setScenarios(runs) }}>Load untracked runs</button>
+    return <button onClick={() => { clearAll(); setScenarios([...runs, run(88, NOW - 60 * minute, 'Beta')]) }}>Load untracked runs</button>
   }
   render(
     <MemoryRouter initialEntries={['/trainer']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -176,6 +180,8 @@ it('scrolls the Played ranks independently with no scenarios in Training Progres
   await act(async () => { fireEvent.click(screen.getByText('Load untracked runs')) })
   const played = screen.getByRole('region', { name: 'Played scenarios' })
   expect(within(played).getByRole('button', { name: /Rank column settings/ })).toBeTruthy()
+  expect(within(played).getByText('Played this session')).toBeTruthy()
+  expect(within(played).queryByText('Beta')).toBeNull()
   expect(within(played).getByText('Target')).toBeTruthy()
   expect(within(played).getByText('57')).toBeTruthy()
   const scrollBy = vi.fn()

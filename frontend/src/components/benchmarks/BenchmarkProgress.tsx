@@ -1,8 +1,7 @@
 import { useBenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
 import { useNavigate } from 'react-router-dom'
-import { useScenarioLaunch } from '../../hooks/useScenarioLaunch'
 import { scenariosScenarioPath } from '../../lib/routes'
-import { Play, Settings2 } from 'lucide-react'
+import { Settings2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useBenchmarkColumns } from '../../hooks/useBenchmarkColumns'
 import { useBenchmarkVisibility } from '../../hooks/useBenchmarkVisibility'
@@ -54,7 +53,6 @@ export function BenchmarkProgress({
   const [threshold, setThreshold] = usePageState<number>('bench:progress:threshold', 0.95)
   const { settings, actions, overlays } = useBenchmarkRowActions(threshold)
   const navigate = useNavigate()
-  const { launching, play, launchError } = useScenarioLaunch()
   const openHistory = (scenario: string, thresholds: number[]) => actions.openHistory(scenario, thresholds, rankDefs)
   const handleContextMenu = (event: React.MouseEvent, scenario: string, thresholds: number[]) => actions.handleContextMenu(event, scenario, thresholds, rankDefs)
 
@@ -104,7 +102,6 @@ export function BenchmarkProgress({
 
   return (
     <div className="space-y-4">
-      {launchError}
       <div className="flex flex-wrap gap-3 items-center justify-between text-sm text-primary">
         <BenchmarkStandingSummary standing={standing} benchmarkProgress={progress.benchmarkProgress} />
         <div className="flex flex-wrap items-center gap-3">
@@ -203,14 +200,6 @@ export function BenchmarkProgress({
                                     handleContextMenu={handleContextMenu}
                                     openHistory={openHistory}
                                     openScenario={name => navigate(scenariosScenarioPath(name))}
-                                    playButton={
-                                      <button type="button" aria-label={`Play ${s.name} in KovaaK’s`}
-                                        title="Play in challenge mode" disabled={launching !== null}
-                                        onClick={() => play(s.name)}
-                                        className="mr-2 inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--shell-accent)] px-2 py-1 text-xs font-semibold text-[var(--shell-on-accent)] hover:brightness-105 disabled:opacity-50">
-                                        <Play size={12} fill="currentColor" />Play
-                                      </button>
-                                    }
                                   />
                                 ))}
                               </div>

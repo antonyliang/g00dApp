@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -75,7 +76,18 @@ func (a *App) startup(ctx context.Context) {
 		runtime.LogWarningf(a.ctx, "Auto-start watcher failed: %v", err)
 	}
 
-	// Fire-and-forget benchmark cache warmup/sync
+	// Sync the public catalog independently of Steam and player progress.
+	// Offline launches keep using the last saved or built-in catalog.
+	go func() {
+		if _, err := a.SyncBenchmarkCatalog(); err != nil {
+			runtime.LogWarningf(a.ctx, "benchmark catalog sync failed: %v", err)
+		}
+	}()
+
+	// Wait for an explicit player ID before warming the progress cache.
+	if !validSteamID(settings.SteamIDOverride) {
+		return
+	}
 	go func() {
 		time.Sleep(1 * time.Second)
 		_, err := a.benchmarkSvc.GetAllBenchmarkProgresses()
@@ -220,8 +232,17 @@ func (a *App) GetSettings() models.Settings {
 	return a.settingsSvc.Get()
 }
 
+func validSteamID(id string) bool {
+	id = strings.TrimSpace(id)
+	return len(id) == 17 && strings.Trim(id, "0123456789") == ""
+}
+
 // UpdateSettings updates settings and persists them; applies to watcher if needed.
 func (a *App) UpdateSettings(s models.Settings) error {
+	s.SteamIDOverride = strings.TrimSpace(s.SteamIDOverride)
+	if !validSteamID(s.SteamIDOverride) {
+		return errors.New("enter your 17-digit Steam ID")
+	}
 	return a.trackingSvc.UpdateSettings(s)
 }
 

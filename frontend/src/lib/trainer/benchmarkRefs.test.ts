@@ -74,7 +74,7 @@ describe('buildBenchmarkRowIndex', () => {
 
   it('labels each ref with its benchmark and colour', () => {
     const { refs } = build()
-    expect(refs[0]).toMatchObject({ benchLabel: 'VT S5', color: '#0af' })
+    expect(refs[0]).toMatchObject({ benchLabel: 'S5', color: '#0af' })
   })
 
   it('matches a decoratively-prefixed played name to the bare API name', () => {

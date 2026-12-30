@@ -74,7 +74,7 @@ export function OverviewTab({ session }: OverviewTabProps) {
     if (s?.thresholds?.length) return { ranks: benchProgress?.ranks || [], thresholds: s.thresholds }
     return null
   }, [showRanks, benchProgress, effectiveName])
-  const benchName = bench ? `${bench.abbreviation} ${bench.benchmarkName}` : null
+  const benchName = bench?.benchmarkName ?? null
   const ranksUnavailable = showRanks && !scoreRanks
 
   // Scenario progress UI is encapsulated in its own component below

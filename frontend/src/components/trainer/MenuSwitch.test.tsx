@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { useUIState } from '../../hooks/useUIState'
@@ -43,10 +43,14 @@ it('resumes each menu with its own target, completion, reset time and selected s
   localStorage.setItem('trainer:thresholdTracker', JSON.stringify([pasu, { name: 'Air', goals: [completed] }]))
 
   render(<Training />)
-  const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Current menu' })
-  const choose = (value: string) => fireEvent.change(picker, { target: { value } })
+  expect(screen.queryByRole('combobox', { name: 'Current menu' })).toBeNull()
+  const choose = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'My menus' }))
+    const row = within(screen.getByText(name, { selector: 'strong' }).closest('section')!)
+    fireEvent.click(row.getByRole('button', { name: 'Select' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  }
   const progress = () => screen.getByLabelText('Air progress').textContent
-  expect(picker.selectedOptions[0].textContent).toBe('Warmup')
   expect(progress()).toBe('1/1 at 980')
 
   choose('Tracking')

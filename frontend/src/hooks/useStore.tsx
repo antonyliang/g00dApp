@@ -15,12 +15,15 @@ type Ctx = SessionState & {
   incNew: () => void
   resetNew: () => void
   setSessionGap: (minutes: number) => void
+  steamIdReady: boolean | null
+  setSteamIdReady: (ready: boolean) => void
   isInSession: boolean
 }
 
 const StoreCtx = createContext<Ctx | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const [steamIdReady, setSteamIdReady] = useState<boolean | null>(null)
   const [state, dispatch] = useReducer(sessionReducer, initialSessionState)
 
   const sessions = useMemo(() => groupSessions(state.scenarios, state.sessionGapMinutes), [state.scenarios, state.sessionGapMinutes])
@@ -67,8 +70,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     incNew,
     resetNew,
     setSessionGap,
+    steamIdReady,
+    setSteamIdReady,
     isInSession,
-  }), [state, sessions, mergeScenarios, setScenarios, addScenario, updateScenario, incNew, resetNew, setSessionGap, isInSession])
+  }), [state, sessions, mergeScenarios, setScenarios, addScenario, updateScenario, incNew, resetNew, setSessionGap, steamIdReady, isInSession])
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }
 

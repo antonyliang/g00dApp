@@ -1,4 +1,5 @@
 import { Dropdown } from '../../../components/shared/Dropdown';
+import { validSteamId } from '../../../lib/steamId';
 import { setAutostart } from '../../../lib/internal';
 import type { Settings } from '../../../types/ipc';
 import { Field } from './Field';
@@ -9,6 +10,7 @@ type Props = {
 }
 
 export function SettingsGeneral({ settings, updateField }: Props) {
+  const invalidId = !validSteamId(settings.steamIdOverride)
   const handleAutostartChange = async (enabled: boolean) => {
     try {
       await setAutostart(enabled)
@@ -30,6 +32,23 @@ export function SettingsGeneral({ settings, updateField }: Props) {
             className="w-full px-2 py-1 rounded bg-surface-3 border border-primary"
           />
         </Field>
+        <Field label="Steam ID override">
+          <input
+            required
+            autoFocus={invalidId}
+            inputMode="numeric"
+            autoComplete="off"
+            aria-invalid={invalidId}
+            aria-describedby="steam-id-help"
+            value={settings.steamIdOverride ?? ''}
+            onChange={e => updateField('steamIdOverride', e.target.value)}
+            placeholder="17-digit SteamID64"
+            className={`w-full px-2 py-1 rounded bg-surface-3 border ${invalidId ? 'border-danger ring-1 ring-danger' : 'border-primary'}`}
+          />
+        </Field>
+        <p id="steam-id-help" className={`text-xs ml-[12.75rem] ${invalidId ? 'text-danger' : 'text-secondary'}`}>
+          {invalidId ? 'Enter your 17-digit Steam ID and save to unlock the app.' : 'Used to load your KovaaK’s benchmark progress.'}
+        </p>
         <Field label="Autostart with Kovaak's">
           <div className="flex flex-col gap-1">
             <Dropdown

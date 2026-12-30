@@ -13,7 +13,6 @@ export type BenchmarkRowRef = {
   key: string
   /** `normalizeScenarioKey` of the scenario name, for lookups. */
   scenarioKey: string
-  /** e.g. "VT S5". */
   benchLabel: string
   difficultyName: string
   /** The benchmark's brand colour, for the label line. */
@@ -68,7 +67,7 @@ export function buildBenchmarkRowIndex(args: BuildBenchmarkRowIndexArgs): Benchm
 
       const filtered = filterProgressByScenarioKeys(progress, scenarioKeys)
       const ranks = progress.ranks ?? []
-      const benchLabel = `${bench.abbreviation} ${bench.benchmarkName}`.trim()
+      const benchLabel = bench.benchmarkName
 
       return (filtered.categories ?? []).flatMap(cat =>
         (cat.groups ?? []).flatMap(group =>

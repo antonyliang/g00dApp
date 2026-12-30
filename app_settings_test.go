@@ -170,3 +170,22 @@ func TestQuittingOverridesRunningInTheBackground(t *testing.T) {
 		t.Fatal("the app would hide instead of quitting")
 	}
 }
+
+func TestUpdateSettingsRequiresSteamID(t *testing.T) {
+	app, _ := newTestApp(t)
+	s := app.GetSettings()
+	const id = "76561198000000000"
+	s.SteamIDOverride = " " + id + " "
+	if err := app.UpdateSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"", "   ", "1234", "7656119800000000x", id + "0"} {
+		s.SteamIDOverride = invalid
+		if err := app.UpdateSettings(s); err == nil {
+			t.Errorf("accepted invalid Steam ID %q", invalid)
+		}
+		if got := app.GetSettings().SteamIDOverride; got != id {
+			t.Fatalf("saved ID = %q, want %q", got, id)
+		}
+	}
+}

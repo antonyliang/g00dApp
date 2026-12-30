@@ -30,14 +30,6 @@ export function SettingsAdvanced({ settings, updateField }: Props) {
               className="w-full px-2 py-1 rounded bg-surface-3 border border-primary"
             />
           </Field>
-          <Field label="SteamID override (optional)">
-            <input
-              value={settings.steamIdOverride || ''}
-              onChange={e => updateField('steamIdOverride', e.target.value)}
-              placeholder="7656119..."
-              className="w-full px-2 py-1 rounded bg-surface-3 border border-primary"
-            />
-          </Field>
           <Field label="Parse existing on start (max, 0 = unlimited)">
             <input
               type="number"

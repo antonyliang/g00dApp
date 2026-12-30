@@ -10,22 +10,37 @@ export type ScoringOverride = TargetMode | 'auto'
 // 59.x seconds and a gauntlet's score plus elapsed time can differ from 1000.
 const TIME_TOLERANCE = 1
 
+function classifyRun({ score, seconds }: ScenarioRun): ScoringType | 'ambiguous' {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return 'unknown'
+  const raw = Math.abs(seconds - 60) <= TIME_TOLERANCE
+  const decay = Math.abs(score + seconds - 1000) <= TIME_TOLERANCE
+  if (raw && decay) return 'ambiguous'
+  if (raw) return 'raw'
+  return decay ? 'decay' : 'unknown'
+}
+
 export function detectScoring(runs: readonly ScenarioRun[]): ScoringType {
-  let count = 0
-  let fastest = Infinity
-  let slowest = 0
-  let decay = true
-  for (const { score, seconds } of runs) {
-    if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) continue
-    count++
-    fastest = Math.min(fastest, seconds)
-    slowest = Math.max(slowest, seconds)
-    decay &&= Math.abs(score + seconds - 1000) <= TIME_TOLERANCE
+  // Disk history and live updates can arrive out of order.
+  let latest: ScenarioRun | undefined
+  for (const run of runs) {
+    if (!latest || run.ts > latest.ts) latest = run
   }
-  if (count < 3) return 'unknown'
-  // Scores near 940 on a timed scenario could match either model.
-  if (decay) return slowest - fastest > 2 * TIME_TOLERANCE ? 'decay' : 'unknown'
-  return fastest >= 60 - TIME_TOLERANCE && slowest <= 60 + TIME_TOLERANCE ? 'raw' : 'unknown'
+  if (!latest) return 'unknown'
+  const result = classifyRun(latest)
+  if (result !== 'ambiguous') return result
+
+  // Only a run matching both formulas warrants looking for older evidence.
+  let fallback: ScoringType = 'unknown'
+  let fallbackTime = -Infinity
+  for (const run of runs) {
+    if (run.ts >= latest.ts || run.ts <= fallbackTime) continue
+    const mode = classifyRun(run)
+    if (mode === 'raw' || mode === 'decay') {
+      fallback = mode
+      fallbackTime = run.ts
+    }
+  }
+  return fallback
 }
 
 export function toRun(rec: ScenarioRecord): ScenarioRun | null {

@@ -12,7 +12,7 @@ vi.mock('./sections/SettingsAppearance', () => ({ SettingsAppearance: () => null
 vi.mock('./sections/SettingsBenchmarkCatalog', () => ({ SettingsBenchmarkCatalog: () => null }))
 vi.mock('./sections/SettingsUpdates', () => ({ SettingsUpdates: () => null }))
 
-const settings: Settings = { statsDir: '/stats', sessionGapMinutes: 30, theme: 'dark', font: 'montserrat', maxExistingOnStart: 500 }
+const settings: Settings = { steamIdOverride: '76561198000000000', statsDir: '/stats', sessionGapMinutes: 30, theme: 'dark', font: 'montserrat', maxExistingOnStart: 500 }
 const StoreStatus = () => <output data-testid="session-gap">{useStore(state => state.sessionGapMinutes)}</output>
 const page = () => render(<StoreProvider><SettingsPage /><StoreStatus /></StoreProvider>)
 beforeEach(() => {

@@ -37,7 +37,7 @@ export function ShareBenchmarkProgress({ bench, difficultyIndex, progress, stand
           </div>
         </div>
         <div className="mt-1 text-sm text-secondary">
-          Benchmark: <span className="font-medium text-primary">{bench.abbreviation} {bench.benchmarkName}</span> · Difficulty: <span className="font-medium text-primary">{bench.difficulties?.[difficultyIndex]?.difficultyName}</span>
+          Benchmark: <span className="font-medium text-primary">{bench.benchmarkName}</span> · Difficulty: <span className="font-medium text-primary">{bench.difficulties?.[difficultyIndex]?.difficultyName}</span>
         </div>
         <div className="mt-1 text-sm text-primary">
           <BenchmarkStandingSummary standing={standing} benchmarkProgress={progress.benchmarkProgress} />

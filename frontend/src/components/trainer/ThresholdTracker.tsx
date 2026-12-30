@@ -71,7 +71,6 @@ export function ThresholdTracker({
   // Resetting a scenario cannot be undone (its earlier plays never count again),
   // so it asks first too.
   const [pendingReset, setPendingReset] = useState<string | null>(null)
-  const [allGoals, setAllGoals] = useUIState('trainer:allGoals', false)
   const [selected, setSelected] = useUIState<string>('trainer:activeScenario', '')
   const rankViewport = useRef<HTMLDivElement>(null)
 
@@ -125,16 +124,13 @@ export function ThresholdTracker({
   const overlay = useScenarioRankOverlay(active?.name ?? '', 'trainer:showRanks')
   const match = active && menuIndex.byScenario.get(normalizeScenarioKey(active.name))
     ?.find(ref => ref.scenario.thresholds?.length && ref.ranks.length)
-  const historyRanks = overlay.scoreRanks
-    ? { ...overlay.scoreRanks, label: overlay.benchName ?? 'Benchmark' }
-    : match ? {
-      ranks: match.ranks, thresholds: match.scenario.thresholds,
-      label: [match.benchLabel, match.difficultyName].filter(Boolean).join(' · '),
-    } : undefined
+  const historyRanks = overlay.scoreRanks ?? (match && {
+    ranks: match.ranks, thresholds: match.scenario.thresholds,
+  })
   const activeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!allGoals) activeButton.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [active?.name, tracker.menuRevision, allGoals])
+    activeButton.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [active?.name, tracker.menuRevision])
 
   const showClearedAt = clearedAt != null && clearedAt === window?.from
   const latchedCount = progresses.reduce(
@@ -144,21 +140,17 @@ export function ThresholdTracker({
 
   return (
     <section aria-label="Training progress">
-      <div className={`grid items-start gap-4 lg:gap-7 ${allGoals ? 'grid-cols-1' : 'md:grid-cols-[minmax(16rem,34%)_minmax(0,1fr)]'}`}>
-        <aside className="min-w-0">
+      <div className="grid items-start gap-4 lg:gap-7 md:grid-cols-[minmax(16rem,34%)_minmax(0,1fr)]">
+        {/* On wide screens only the scenario card sets the grid row height. */}
+        <aside className="flex min-w-0 flex-col md:self-stretch md:[contain:size]">
           <div className="flex flex-wrap items-center gap-2 px-2 py-2 text-secondary">
-            <h2 className="text-sm font-semibold tracking-normal grow">Scenarios</h2>
+            <h2 className="text-sm font-semibold tracking-normal grow">Training Menu</h2>
             {tracked.length > 0 && <button type="button"
               className="text-xs border border-primary rounded px-2 py-1 enabled:hover:text-primary disabled:opacity-50"
               disabled={!canRecalibrate}
               title="Update all targets in this menu using each goal’s original percentage and the latest personal bests"
               onClick={() => tracker.recalibrate(pbByName, modeByName)}>
               Recalibrate
-            </button>}
-            {tracked.length > 0 && <button type="button" aria-pressed={allGoals}
-              onClick={() => setAllGoals(!allGoals)}
-              className="text-xs whitespace-nowrap border border-primary rounded px-2 py-1 hover:text-primary aria-pressed:text-primary aria-pressed:font-semibold aria-pressed:border-accent">
-              All goals
             </button>}
             <span className="text-xs">{progresses.filter(p => p.complete).length} / {tracked.length} complete</span>
             <button className="p-1 rounded hover:bg-surface-3 hover:text-primary" onClick={() => setShowSettings(true)}
@@ -167,9 +159,7 @@ export function ThresholdTracker({
             </button>
           </div>
           {showClearedAt && <p className="text-secondary text-xs mx-2 mb-2">Counting plays since {formatClearedAt(clearedAt)}</p>}
-          <ol className={allGoals
-            ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,23rem),1fr))] gap-x-5'
-            : 'overflow-y-auto max-h-72 md:max-h-[clamp(21rem,calc(100vh-19rem),52rem)]'}>
+          <ol className="min-h-0 max-h-72 overflow-y-auto md:max-h-none">
             {progresses.map((p, i) => {
               const { qualified, required } = scenarioSummary(p)
               const scenarioKey = normalizeScenarioKey(p.name)
@@ -290,7 +280,7 @@ export function ThresholdTracker({
         <div className="p-4 space-y-4">
           <div className="text-sm text-secondary">
             Tracked scenarios and goals persist across restarts. Play counts and completions
-            reset at the end of the selected period. New goals use the selected threshold
+            reset when the session ends. New goals use the selected threshold
             ({Math.round(defaultRatio * 100)}%) and the scenario's personal best to set an
             editable target. The preview above the chart updates when you change the threshold.
             Existing goals keep their saved scores. Leave cm/360 blank to accept plays at any sensitivity.

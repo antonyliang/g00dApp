@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { StoreProvider } from '../../hooks/useStore'
+import { StoreProvider, useStore } from '../../hooks/useStore'
 import { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { TrainerPage } from '../../pages/Trainer'
 import { makeGoal } from '../../lib/trainer/tracker'
@@ -12,7 +12,8 @@ import { ReviewLayout } from './ReviewLayout'
 
 const api = vi.hoisted(() => ({
   getScenarioHistory: vi.fn(), LaunchScenario: vi.fn(),
-  getSettings: async () => ({ scenarioNotes: {} }),
+  getRecentScenarios: async () => [],
+  getSettings: async () => ({ steamIdOverride: '76561198000000000', scenarioNotes: {} }),
   getFavoriteBenchmarks: async () => [],
   getBenchmarks: async () => [],
   getAllBenchmarkProgresses: async () => ({ progresses: {}, failures: {} }),
@@ -20,24 +21,24 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../../lib/internal', () => api)
 vi.mock('../../../wailsjs/go/main/App', () => api)
-vi.mock('../../hooks/useAppInitialization', () => ({ useAppInitialization: () => {} }))
 vi.mock('../../../wailsjs/runtime', () => ({ EventsOn: () => () => {} }))
 
 afterEach(cleanup)
 
 function Training() {
   const { clearAll } = useThresholdTracker()
-  return <><TrainerPage /><button onClick={clearAll}>Clear</button></>
+  const addScenario = useStore(s => s.addScenario)
+  return <><TrainerPage /><button onClick={() => addScenario(run(950, Date.now(), 'Pasu', { 'cm/360': 20 }))}>Record play</button><button onClick={clearAll}>Clear</button></>
 }
 
-it('shows Play only on Train and keeps progress and selection across navigation', async () => {
+it('keeps live session progress and selection across navigation', async () => {
   const tracked = [
     { name: 'Pasu', goals: [makeGoal('1', { cm360: 20, required: 1, threshold: 900 }), makeGoal('2', { threshold: 850 })] },
     { name: 'Air', goals: [makeGoal('3', { cm360: 40, threshold: 1400 })] },
   ]
   localStorage.setItem('trainer:thresholdTracker', JSON.stringify(tracked))
   localStorage.setItem('trainer:activeMenu', JSON.stringify('Warmup'))
-  api.getScenarioHistory.mockImplementation(async name => name === 'Pasu' ? [run(950, Date.now(), name, { 'cm/360': 20 })] : [])
+  api.getScenarioHistory.mockResolvedValue([])
   render(
     <MemoryRouter initialEntries={['/trainer']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <StoreProvider>
@@ -57,6 +58,7 @@ it('shows Play only on Train and keeps progress and selection across navigation'
   )
   const card = () => within(screen.getByRole('article', { name: 'Active scenario' }))
   expect(screen.queryByRole('contentinfo')).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: 'Record play' }))
   expect(await card().findByTitle('950 · 20 cm/360 · new PB')).toBeTruthy()
   expect(card().getByRole('button', { name: /Play Pasu/ })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Select Air' }))

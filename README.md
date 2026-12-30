@@ -5,15 +5,15 @@ A Windows desktop training companion for KovaaK’s. Track qualifying plays at d
 ## Getting started
 
 1. Extract the portable ZIP and run `g00dApp.exe` on Windows x64 with WebView2 installed.
-2. In Settings, check your Steam ID and select your KovaaK’s stats directory. Existing CSVs supply the history. No other application's settings are imported.
+2. In **Settings → General**, select your KovaaK’s stats directory, enter your 17-digit SteamID64 under **Steam ID override**, and click **Save**. The other tabs unlock once the ID is saved.
 3. Open Train to set targets. A qualifying play counts toward one goal. Specific sensitivities take priority, then additional runs count toward Any.
 
 Configuration lives under `%USERPROFILE%\.g00dApp`. See [.env.example](.env.example) for optional overrides. Trainer and interface state use local WebView2 storage.
 
 ## Workspace
 
-- **Train** keeps your menu beside the selected scenario. Select a scenario to edit targets, sensitivity and play counts directly. **Remove scenario** takes it out of the active menu and leaves your score history intact.
-- **Benchmarks** keeps the rank matrix and pinned tabs. Click a scenario name to open **Review → Scenarios**, or click **Play** beside it to launch challenge mode in KovaaK’s. Right-click a scenario for training, notes and history.
+- **Train** keeps your menu beside the selected scenario. Select a scenario to edit targets, sensitivity and play counts directly. The trash icon removes it from the active menu and leaves your score history intact. The chart shows your last 20 runs with a dotted line for each distinct goal score.
+- **Benchmarks** syncs the catalog from evxl.app in the background at startup. If sync fails, the last saved or built-in catalog stays available. Use **Settings → Benchmarks → Sync now** to retry. Click a scenario name to open **Review → Scenarios**. There, click **Play** beside its name to launch challenge mode in KovaaK’s. Right-click a scenario for training, notes and history.
 - Use the gear beside a benchmark name in **Train** to hide earlier ranks automatically or choose individual columns. Preferences are shared with **Benchmarks** for that difficulty. The menu groups all matching scenarios by benchmark and difficulty, with favorites first. Auto-hide considers every menu scenario in that difficulty, including ones you have yet to play.
 - **Review** groups Sessions, Scenarios and Statistics. Open a session to see what you played, or choose a scenario to compare performance across sensitivities. Collapse the search list to give the chart more space.
 - The training bar on Train shows the first unfinished goal for the selected scenario. Progress continues to count while you browse other tabs.
@@ -40,8 +40,8 @@ See [contributing](CONTRIBUTING.md), [attribution](ATTRIBUTION.md) and the [GNU 
 
 ## Training
 
-- **Add scenarios** lets you select multiple scenarios, apply a percentage of PB and save a set of sensitivity requirements. Use cm/360 as your in-game sensitivity scale for specific goals. Other recorded scales count only toward Any.
-- **My menus** saves the active list. **Select** resumes a menu, including paused edits and progress. **Update** replaces the saved plan with your current scenarios and goals. **Start fresh** refreshes percentage goals against current PBs, while manually typed scores stay fixed. Today includes earlier runs on the same local calendar day. Use Clear progress in training settings to count from now.
-- **Auto** uses timed history to distinguish fixed 60-second scenarios from gauntlets. Unknown uses raw scoring. Use the selector beside a scenario to override it for future targets. The picker uses recent runs and the active menu uses full history.
+- **Add scenarios** lets you select multiple scenarios, apply a percentage of PB and save a set of sensitivity requirements. Search skips selected scenarios. Clear the search to review or uncheck them. Use cm/360 as your in-game sensitivity scale for specific goals. Other recorded scales count only toward Any.
+- **My menus** saves the active list. **Select** resumes a menu, including paused edits and progress. **Update** replaces the saved plan with your current scenarios and goals. **Start fresh** refreshes percentage goals against current PBs, while manually typed scores stay fixed. Only runs from the current session count toward goals. The session ends after the inactivity gap in Settings (20 minutes by default). Use Clear progress in training settings to count from now.
+- **Auto** checks the latest run for each scenario. Raw matches 59–61 seconds of unpaused play. Gauntlet matches when the score plus unpaused seconds is within 1 of 1,000. If both match, Auto uses the most recent earlier run that matches just one rule. If there’s no such run, or the latest run matches neither rule, Auto shows Unknown and uses raw scoring. Existing goal scores stay fixed until you edit or recalibrate them.
 - **Play** opens the selected scenario in challenge mode through Steam. Change sensitivity inside the game.
 - **My menus → Scenarios and menu actions → Export** writes an ordered collection with one play per scenario under the game's Saved/SaveGames/Playlists directory. Export requires the original stats directory next to Saved. Exporting again replaces the matching `g00dApp - <menu>.json`, including in-game edits. If the game still shows an older playlist, click a scenario in the expanded menu to launch it through Steam without switching your active menu.

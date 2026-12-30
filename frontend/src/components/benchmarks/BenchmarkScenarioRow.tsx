@@ -1,5 +1,5 @@
 import { ChartLine } from 'lucide-react'
-import { Fragment, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, type MouseEvent } from 'react'
 import { computeTarget, parseTargetMode, type TargetMode } from '../../lib/benchmarks/target'
 import { cellFill, computeFillColor } from '../../lib/benchmarks/ui'
 import { MISSING_STR } from '../../lib/constants'
@@ -27,7 +27,6 @@ type BenchmarkScenarioRowProps = {
   playCount: number | null
   handleContextMenu: (e: MouseEvent, scenario: string, thresholds: number[]) => void
   openHistory: (scenario: string, thresholds: number[]) => void
-  playButton?: ReactNode
   openScenario: (scenario: string) => void
 }
 
@@ -40,7 +39,7 @@ export function BenchmarkScenarioRow({
   ranks, visibleRankIndices,
   energy, groupIndex = 0,
   playCount,
-  handleContextMenu, openHistory, openScenario, playButton
+  handleContextMenu, openHistory, openScenario
 }: BenchmarkScenarioRowProps) {
   const sName = s.name
   const maxes: number[] = s.thresholds
@@ -54,7 +53,6 @@ export function BenchmarkScenarioRow({
         className="text-[13px] text-primary truncate flex items-center cursor-[context-menu]"
         onContextMenu={(e) => handleContextMenu(e, sName, s.thresholds)}
       >
-        {playButton}
         <div className="w-1 h-3 rounded-full mr-2 flex-shrink-0" style={{ backgroundColor: rankColor }} />
         <button
           type="button"

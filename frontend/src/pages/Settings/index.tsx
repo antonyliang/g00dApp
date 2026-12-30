@@ -5,6 +5,7 @@ import { Button } from '../../components/shared/Button';
 import { Loading } from '../../components/shared/Loading';
 import { useStore } from '../../hooks/useStore';
 import { clearCache, getSettings, quitApp, resetSettings, updateSettings } from '../../lib/internal';
+import { validSteamId } from '../../lib/steamId';
 import { setFont, setTheme } from '../../lib/theme';
 import type { Settings } from '../../types/ipc';
 import { SettingsAdvanced } from './sections/SettingsAdvanced';
@@ -14,6 +15,7 @@ import { SettingsGeneral } from './sections/SettingsGeneral';
 import { SettingsUpdates } from './sections/SettingsUpdates';
 
 export function SettingsPage() {
+  const setSteamIdReady = useStore(s => s.setSteamIdReady)
   const setSessionGap = useStore(s => s.setSessionGap)
 
   const [error, setError] = useState<string | null>(null)
@@ -26,9 +28,13 @@ export function SettingsPage() {
   useEffect(() => {
     let cancelled = false
     setError(null)
-    getSettings().then(value => { if (!cancelled) setSettings(value) }).catch(reason => { if (!cancelled) setError(String(reason)) })
+    getSettings().then(value => {
+      if (cancelled) return
+      setSettings(value)
+      setSteamIdReady(validSteamId(value.steamIdOverride))
+    }).catch(reason => { if (!cancelled) setError(String(reason)) })
     return () => { cancelled = true }
-  }, [loadRevision])
+  }, [loadRevision, setSteamIdReady])
 
   const updateField = <K extends keyof Settings>(key: K, value: Settings[K]) => {
     setSettings(prev => {
@@ -38,7 +44,7 @@ export function SettingsPage() {
   }
 
   const save = async () => {
-    if (!settings || saving) return
+    if (!settings || saving || !validSteamId(settings.steamIdOverride)) return
     if (!Number.isSafeInteger(settings.sessionGapMinutes) || settings.sessionGapMinutes < 1) {
       setError('Enter a whole number of minutes greater than zero for the session gap.')
       return
@@ -46,11 +52,12 @@ export function SettingsPage() {
     setSaving(true)
     setError(null)
     try {
-      await updateSettings(settings)
+      await updateSettings({ ...settings, steamIdOverride: settings.steamIdOverride?.trim() })
       const saved = await getSettings()
       setTheme(saved.theme)
       setFont(saved.font)
       setSettings(saved)
+      setSteamIdReady(validSteamId(saved.steamIdOverride))
       setSessionGap(saved.sessionGapMinutes)
     } catch (e) {
       setError(String(e))
@@ -63,8 +70,10 @@ export function SettingsPage() {
     setError(null)
     try {
       await resetSettings(config, favorites, scenarioNotes)
+      if (config) setSteamIdReady(false)
       const s = await getSettings()
       setSettings(s)
+      setSteamIdReady(validSteamId(s.steamIdOverride))
 
       setTheme(s.theme)
       setFont(s.font)
@@ -93,15 +102,15 @@ export function SettingsPage() {
       <div className="text-lg font-medium">Settings</div>
       {error && <div role="alert" className="text-sm text-secondary">{error}</div>}
       <div className="space-y-6 max-w-5xl">
-        <SettingsUpdates />
         <SettingsGeneral settings={settings} updateField={updateField} />
         <SettingsAppearance settings={settings} updateField={updateField} />
         <SettingsBenchmarkCatalog />
         <SettingsAdvanced settings={settings} updateField={updateField} />
+        <SettingsUpdates />
 
-        <section>
+        <section className="sticky bottom-0 bg-surface py-2">
           <div className="flex items-center gap-2">
-            <Button variant="accent" size="md" onClick={save} disabled={saving}>{saving ? 'Saving...' : 'Save'}</Button>
+            <Button variant="accent" size="md" onClick={save} disabled={saving || !validSteamId(settings.steamIdOverride)}>{saving ? 'Saving...' : 'Save'}</Button>
             <Button variant="secondary" size="md" onClick={() => setIsResetOpen(true)} disabled={saving}>Reset to defaults</Button>
             <Button variant="secondary" size="md" onClick={() => setIsClearCacheOpen(true)} disabled={saving}>Clear Cache</Button>
             {settings.autostartEnabled && (

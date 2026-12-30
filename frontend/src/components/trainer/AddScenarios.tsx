@@ -68,14 +68,16 @@ function Builder({ defaultRatio = DEFAULT_TARGET_RATIO, overrides, tracked, benc
     overrides?.forEach((mode, name) => modes.set(normalizeScenarioKey(name), mode))
     return modes
   }, [recent, overrides])
+  const chosen = useMemo(() => new Set(selected), [selected])
   const matches = useMemo(() => {
-    const group = sources.find(s => s.label === source)
+    const group = sources.find(s => s.id === source)
     const keys = group ? new Set(group.names.map(normalizeScenarioKey)) : available.keys()
     const search = normalizeScenarioKey(query)
-    return Array.from(keys).filter(key => available.has(key) && key.includes(search) &&
+    // Clearing search restores checked rows for individual deselection.
+    return Array.from(keys).filter(key => available.has(key) &&
+      (!search || (!chosen.has(key) && key.includes(search))) &&
       (filter === 'all' || (filter === 'hide' ? scoring.get(key) !== 'decay' : scoring.get(key) === filter)))
-  }, [available, sources, source, query, filter, scoring])
-  const chosen = new Set(selected)
+  }, [available, sources, source, query, filter, scoring, chosen])
   const names = selected.flatMap(key => available.get(key) ?? [])
   const requirements = parseRequirements(rows)
   const validPercent = Number(percent) > 0 && Number(percent) <= 100
@@ -91,7 +93,7 @@ function Builder({ defaultRatio = DEFAULT_TARGET_RATIO, overrides, tracked, benc
         <section className="min-h-64 flex flex-col gap-2">
           <select aria-label="Scenario source" className={field} value={source} onChange={e => setSource(e.target.value)}>
             <option value="">All scenarios</option>
-            {sources.map(s => <option key={s.label}>{s.label}</option>)}
+            {sources.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
           <select aria-label="Scoring type" className={field} value={filter} onChange={e => setFilter(e.target.value)}>
             <option value="all">All scoring types</option>
@@ -103,9 +105,10 @@ function Builder({ defaultRatio = DEFAULT_TARGET_RATIO, overrides, tracked, benc
             onKeyDown={event => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
               event.preventDefault()
-              const first = matches[0]
-              if (!first || event.repeat) return
-              if (!chosen.has(first)) setSelected([...selected, first])
+              if (event.repeat) return
+              const first = matches.find(key => !chosen.has(key))
+              if (!first) return
+              setSelected([...selected, first])
               setQuery('')
             }}
             onChange={e => setQuery(e.target.value)} className={field} />
@@ -127,7 +130,7 @@ function Builder({ defaultRatio = DEFAULT_TARGET_RATIO, overrides, tracked, benc
                   </span>
                 </label>
               )} />
-            ) : <p className="p-2 text-secondary">No matching scenarios outside your menu.</p>}
+            ) : <p className="p-2 text-secondary">No more matching scenarios. Clear the search to review your selection.</p>}
           </div>
         </section>
 

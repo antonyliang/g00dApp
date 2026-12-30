@@ -1,9 +1,9 @@
-import { CircleHelp, History, Play, Plus, RotateCcw, Timer, Trash2, Zap } from 'lucide-react'
+import { CircleHelp, History, Plus, RotateCcw, Timer, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { scenariosScenarioPath } from '../../lib/routes'
 import { useScenarioLaunch } from '../../hooks/useScenarioLaunch'
-import { Button } from '../shared/Button'
+import { ScenarioPlayButton } from '../shared/ScenarioPlayButton'
 import type { ScoringOverride, ScoringType } from '../../lib/trainer/scoring'
 import { scenarioSummary, type HistoryRanks } from '../../lib/trainer/summary'
 import { defaultTargetFor, type GoalPatch, type ScenarioRun, type TrackedProgress } from '../../lib/trainer/tracker'
@@ -32,7 +32,7 @@ export function ScenarioBlock({
   onAddGoal, onRemoveGoal, onUpdateGoal, onReopenGoal, onResetProgress, onRemove,
 }: ScenarioBlockProps) {
   const { name, goals, personalBest, playCount } = progress
-  const { current, targets, qualified, required } = scenarioSummary(progress)
+  const { targets, qualified, required } = scenarioSummary(progress)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const { launching, play, launchError } = useScenarioLaunch()
@@ -47,10 +47,7 @@ export function ScenarioBlock({
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="flex items-center gap-2.5 flex-auto min-w-0">
           <h2 className="text-xl leading-tight tracking-normal font-semibold break-words min-w-0">{name}</h2>
-          <Button type="button" variant="accent" className="shrink-0" disabled={launching !== null} onClick={() => play(name)}
-            aria-label={`Play ${name} in KovaaK’s`}>
-            <Play size={15} fill="currentColor" />{launching ? 'Opening…' : 'Play'}
-          </Button>
+          <ScenarioPlayButton name={name} launching={launching} play={play} />
           <Link to={scenariosScenarioPath(name)} title="View scenario history" aria-label="View scenario history"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-primary px-3 py-1.5 text-[13px] leading-5 font-semibold hover:bg-hover hover:border-secondary">
             <History size={15} />History
@@ -79,14 +76,14 @@ export function ScenarioBlock({
             <option className="bg-surface-2 text-primary" value="decay">Gauntlet</option>
           </select>
         </label>
-        <button type="button" onClick={onRemove} title={`Stop tracking ${name}`}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-secondary hover:bg-surface-3 hover:text-danger">
-          <Trash2 size={15} />Remove scenario
+        <button type="button" onClick={onRemove} aria-label="Remove scenario" title={`Stop tracking ${name}`}
+          className="rounded-md p-2 text-secondary hover:bg-surface-3 hover:text-danger">
+          <Trash2 size={16} aria-hidden />
         </button>
       </div>
       {launchError}
       {error && <p role="alert" className="text-sm text-danger mt-2">Couldn’t save scoring</p>}
-      {runs ? <ScoreTrend runs={runs} target={current?.threshold ?? targets[0] ?? null} targets={targets} overlay={historyRanks}
+      {runs ? <ScoreTrend runs={runs} targets={targets} overlay={historyRanks}
         preview={preview} thresholdRatio={thresholdRatio} personalBest={personalBest} />
         : <p role="status" className="text-sm text-secondary py-6">Waiting for score history…</p>}
 
@@ -94,7 +91,7 @@ export function ScenarioBlock({
         <div className="flex items-center gap-2 mb-3 flex-wrap">
           <h3 className="text-base font-semibold grow">Qualifying runs</h3>
           <span className="text-secondary text-xs tabular-nums"
-            title={`${playCount} play${playCount === 1 ? '' : 's'} counted in this period, at any sensitivity`}>
+            title={`${playCount} play${playCount === 1 ? '' : 's'} counted in this session, at any sensitivity`}>
             {qualified} of {required} complete · {playCount} {playCount === 1 ? 'play' : 'plays'}
           </span>
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { EventsOn } from '../../wailsjs/runtime'
 import { getRecentScenarios, getSettings } from '../lib/internal'
+import { validSteamId } from '../lib/steamId'
 import { getScenarioName } from '../lib/utils'
 import { clearScenarioHistory, invalidateScenarioHistory } from './useScenarioHistory'
 import { useStore } from './useStore'
@@ -13,6 +14,7 @@ export function useAppInitialization() {
   const incNew = useStore(s => s.incNew)
   const resetNew = useStore(s => s.resetNew)
   const setScenarios = useStore(s => s.setScenarios)
+  const setSteamIdReady = useStore(s => s.setSteamIdReady)
   const setSessionGap = useStore(s => s.setSessionGap)
 
   // Startup effect: run once to load initial data
@@ -24,16 +26,16 @@ export function useAppInitialization() {
       .then((arr) => { if (!cancelled && requestedGeneration === generation.current) mergeScenarios(arr) })
       .catch((err: unknown) => console.warn('GetRecentScenarios failed:', err))
 
-    // Initialize session gap
+    // Keep protected routes unmounted until the saved identity is known.
     getSettings()
       .then((s) => {
-        if (!cancelled && s) {
-          if (typeof s.sessionGapMinutes === 'number') setSessionGap(s.sessionGapMinutes)
-        }
+        if (cancelled) return
+        setSteamIdReady(validSteamId(s?.steamIdOverride))
+        if (typeof s?.sessionGapMinutes === 'number') setSessionGap(s.sessionGapMinutes)
       })
-      .catch(() => { })
+      .catch(() => { if (!cancelled) setSteamIdReady(false) })
     return () => { cancelled = true }
-  }, [mergeScenarios, setSessionGap])
+  }, [mergeScenarios, setSessionGap, setSteamIdReady])
 
   // Subscriptions effect: keep separate so it can cleanup/re-subscribe if handlers change
   useEffect(() => {

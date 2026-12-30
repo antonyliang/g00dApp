@@ -2,14 +2,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LaunchScenario } from '../../../wailsjs/go/main/App'
 import { StoreProvider } from '../../hooks/useStore'
 import type { Benchmark, BenchmarkProgress } from '../../types/ipc'
 import { BenchmarksDetail } from './BenchmarksDetail'
 
 const api = vi.hoisted(() => ({ getBenchmarks: vi.fn(), getBenchmarkProgress: vi.fn(), getSettings: vi.fn(), getScenarioPlayCounts: vi.fn() }))
 vi.mock('../../lib/internal', () => api)
-vi.mock('../../../wailsjs/go/main/App', () => ({ LaunchScenario: vi.fn() }))
 vi.mock('../../../wailsjs/runtime', () => ({ EventsOn: () => () => {} }))
 vi.mock('react-chartjs-2', () => ({ Line: () => null, Bar: () => null, Radar: () => null, Doughnut: () => null }))
 
@@ -100,24 +98,9 @@ describe('BenchmarksDetail', () => {
 
   it('opens the selected scenario in Review’s Scenarios tab without launching it', async () => {
     await renderDetail('review')
+    expect(screen.queryByRole('button', { name: /^Play / })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'ADAD Trance' }))
     expect(screen.getByLabelText('Location').textContent).toBe('/scenarios?scenario=ADAD%20Trance')
-    expect(LaunchScenario).not.toHaveBeenCalled()
-  })
-
-  it('launches the scenario without leaving Benchmarks and lets the player retry after an error', async () => {
-    vi.mocked(LaunchScenario).mockRejectedValueOnce(new Error('Steam unavailable')).mockResolvedValueOnce(undefined)
-    await renderDetail('play')
-    const play = screen.getByRole('button', { name: 'Play ADAD Trance in KovaaK’s' })
-    await act(async () => { fireEvent.click(play) })
-    expect(LaunchScenario).toHaveBeenCalledWith('ADAD Trance')
-    expect(screen.getByRole('alert').textContent).toContain('Steam unavailable')
-    expect(screen.getByLabelText('Location').textContent).toBe('/benchmarks')
-
-    await act(async () => { fireEvent.click(play) })
-    expect(LaunchScenario).toHaveBeenCalledTimes(2)
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByLabelText('Location').textContent).toBe('/benchmarks')
   })
 
   it('keeps one header cell per row cell', async () => {

@@ -13,9 +13,10 @@ import { StatsPage } from '../Stats'
 import { SessionsPage } from './index'
 
 const api = vi.hoisted(() => ({
-  getTrainingStats: vi.fn(), getScenarioHistory: vi.fn(), getScenarioPlayCounts: vi.fn(), getSettings: vi.fn(),
+  LaunchScenario: vi.fn(), getTrainingStats: vi.fn(), getScenarioHistory: vi.fn(), getScenarioPlayCounts: vi.fn(), getSettings: vi.fn(),
   getBenchmarks: vi.fn(), getFavoriteBenchmarks: vi.fn(), getAllBenchmarkProgresses: vi.fn(), getBenchmarkProgress: vi.fn(),
 }))
+vi.mock('../../../wailsjs/go/main/App', () => ({ LaunchScenario: api.LaunchScenario }))
 vi.mock('../../lib/internal', () => api)
 vi.mock('../../../wailsjs/runtime', () => ({ EventsOn: () => () => {} }))
 vi.mock('react-chartjs-2', async () => {
@@ -160,6 +161,23 @@ describe('Overview and Scenarios with a shared selection', () => {
     cleanup()
     await renderAt('/sessions')
     expect(dropdown().textContent).toBe('Old Scenario')
+  })
+
+  it('plays the selected scenario from Review and keeps its history open through a retry', async () => {
+    api.LaunchScenario.mockRejectedValueOnce(new Error('Steam unavailable')).mockResolvedValueOnce(undefined)
+    await renderAt('/scenarios?scenario=ADAD%20Trance')
+    const detail = within(screen.getByRole('region', { name: 'Scenarios details' }))
+    const play = detail.getByRole('button', { name: 'Play ✦ ADAD Trance in KovaaK’s' })
+    expect(api.LaunchScenario).not.toHaveBeenCalled()
+    fireEvent.click(play)
+    await settle()
+    expect(api.LaunchScenario).toHaveBeenCalledWith('✦ ADAD Trance')
+    expect(detail.getByRole('alert').textContent).toContain('Steam unavailable')
+    fireEvent.click(play)
+    await settle()
+    expect(api.LaunchScenario).toHaveBeenCalledTimes(2)
+    expect(detail.queryByRole('alert')).toBeNull()
+    expect(chartedScores()).toBe('20,30')
   })
 
   it('honours a scenario requested in the Scenarios URL', async () => {

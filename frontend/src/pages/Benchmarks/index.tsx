@@ -68,8 +68,7 @@ export function BenchmarksPage() {
           </button>
           <div className="flex gap-1 overflow-x-auto scrollbar-compact">
             {visiblePins.map(id => {
-              const { abbreviation, benchmarkName } = byId[id]
-              const title = [abbreviation, benchmarkName].filter(Boolean).join(' · ')
+              const title = byId[id].benchmarkName
               return (
                 <button
                   key={id}

@@ -124,15 +124,6 @@ export function Menus({ tracker, ratio, onNewMenu }: {
   }
 
   return <>
-    {ordered.length > 0 && (
-      <select aria-label="Current menu" value={activeMenu} onChange={event => {
-        const menu = ordered.find(m => m.name === event.target.value)
-        if (menu) requestSwitch({ action: 'Open', menu })
-      }} className="min-w-0 max-w-48 rounded-lg border border-primary bg-surface-2 px-3 py-2 text-sm text-primary">
-        {!activeMenu && <option value="" disabled>Untitled menu</option>}
-        {ordered.map(menu => <option key={menu.name} value={menu.name}>{menu.name}</option>)}
-      </select>
-    )}
     <Button onClick={() => requestSwitch({ action: 'New' })}><Plus size={15} />New menu</Button>
     <Button onClick={() => setOpen(true)}><Library size={15} className="mr-1.5" />My menus</Button>
     <Modal isOpen={open && !pending} onClose={close} title="My menus" width={780} height="auto">
@@ -201,7 +192,7 @@ export function Menus({ tracker, ratio, onNewMenu }: {
       </form>
     </Modal>}
     {confirm && <ConfirmModal title={confirm.action + ' ' + confirm.menu.name + '?'} confirmLabel={confirm.action}
-      message={({ Delete: 'Remove this saved menu and its paused progress? Your active goals stay in place.', Update: 'Replace the saved plan with your current scenarios and goals? This discards any paused progress for this menu and makes it your current menu.', Start: 'Reload the saved plan with current personal bests? This discards active edits and resets. Runs in the selected period will count.' })[confirm.action]}
+      message={({ Delete: 'Remove this saved menu and its paused progress? Your active goals stay in place.', Update: 'Replace the saved plan with your current scenarios and goals? This discards any paused progress for this menu and makes it your current menu.', Start: 'Reload the saved plan with current personal bests? This discards active edits and resets. Runs in the current session will count.' })[confirm.action]}
       onClose={() => setConfirm(null)} onConfirm={() => apply(confirm)} />}
   </>
 }
