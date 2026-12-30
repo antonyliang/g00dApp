@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 const sections = [
   { label: 'Sessions', path: '/sessions' },
   { label: 'Scenarios', path: '/scenarios' },
+  { label: 'Aim Rating', path: '/aim-rating' },
   { label: 'Statistics', path: '/stats' },
 ]
 

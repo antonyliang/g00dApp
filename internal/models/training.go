@@ -1,5 +1,13 @@
 package models
 
+// RatingRun is the compact set of fields needed to replay a scored run.
+type RatingRun struct {
+	Name    string  `json:"name"`
+	Date    string  `json:"date"` // local completion time, YYYY-MM-DD HH:MM:SS
+	Score   float64 `json:"score"`
+	Seconds float64 `json:"seconds,omitempty"` // excludes pauses, omitted without a challenge start
+}
+
 // TrainingStats summarizes every run in the stats folder, not just the recent
 // runs held in memory. Totals and averages derive from Days.
 type TrainingStats struct {

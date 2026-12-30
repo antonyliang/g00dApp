@@ -21,9 +21,9 @@ import (
 // it is unbounded, so lifetime totals only parse each file once.
 const trainingCacheFileName = "training.json"
 
-// trainingCacheSchemaVersion must be bumped whenever summarizeRun derives
+// trainingCacheSchemaVersion must be bumped whenever the compact index stores
 // different values, so previously cached summaries are recomputed.
-const trainingCacheSchemaVersion = 1
+const trainingCacheSchemaVersion = 2
 
 const (
 	// clockSkew is how far a start may trail the filename timestamp before it is
@@ -34,11 +34,13 @@ const (
 
 // trainingRun is what the lifetime stats need from one stats file.
 type trainingRun struct {
-	ModTime  int64    `json:"modTime"` // unix nanos; the freshness key
-	Scenario string   `json:"scenario"`
-	Day      string   `json:"day"` // YYYY-MM-DD the run started on
-	Seconds  float64  `json:"seconds"`
-	Score    *float64 `json:"score,omitempty"`
+	ModTime          int64    `json:"modTime"` // unix nanos; the freshness key
+	Scenario         string   `json:"scenario"`
+	Day              string   `json:"day"` // YYYY-MM-DD the run started on
+	Seconds          float64  `json:"seconds"`
+	Score            *float64 `json:"score,omitempty"`
+	Completed        string   `json:"completed,omitempty"`
+	ChallengeSeconds float64  `json:"challengeSeconds,omitempty"`
 }
 
 // trainingCache is the serialized shape of training.json. Runs is keyed by file
@@ -58,6 +60,30 @@ type statsFile struct {
 // GetTrainingStats summarizes every run in the stats folder. The first call
 // parses the whole folder; later calls only parse new or changed files.
 func (w *Watcher) GetTrainingStats() (models.TrainingStats, error) {
+	runs, skipped, err := w.trainingRuns()
+	if err != nil {
+		return models.TrainingStats{}, err
+	}
+	return summarizeTraining(runs, skipped), nil
+}
+
+// GetRatingRuns shares the lifetime index with Statistics. Use completion
+// times rather than training days to preserve the order around midnight.
+func (w *Watcher) GetRatingRuns() ([]models.RatingRun, error) {
+	runs, _, err := w.trainingRuns()
+	if err != nil {
+		return nil, err
+	}
+	scored := make([]models.RatingRun, 0, len(runs))
+	for _, r := range runs {
+		if r.Score != nil && r.Completed != "" {
+			scored = append(scored, models.RatingRun{Name: r.Scenario, Date: r.Completed, Score: *r.Score, Seconds: r.ChallengeSeconds})
+		}
+	}
+	return scored, nil
+}
+
+func (w *Watcher) trainingRuns() ([]trainingRun, int, error) {
 	dir := w.config().Path
 	// Held throughout so overlapping calls wait for one scan instead of repeating it.
 	w.trainingMu.Lock()
@@ -65,7 +91,7 @@ func (w *Watcher) GetTrainingStats() (models.TrainingStats, error) {
 
 	files, err := listStatsFiles(dir)
 	if err != nil {
-		return models.TrainingStats{}, err
+		return nil, 0, err
 	}
 	cached := w.loadTrainingRunsLocked(dir)
 	fresh, stale := partitionTrainingRuns(files, cached)
@@ -76,7 +102,7 @@ func (w *Watcher) GetTrainingStats() (models.TrainingStats, error) {
 	if len(parsed) > 0 || len(fresh) != len(cached) {
 		w.saveTrainingRunsLocked(dir, runs)
 	}
-	return summarizeTraining(chronologicalRuns(runs), len(files)-len(runs)), nil
+	return chronologicalRuns(runs), len(files) - len(runs), nil
 }
 
 // loadTrainingRunsLocked returns the cached runs for dir, or none when the cache
@@ -167,7 +193,19 @@ func (w *Watcher) parseTrainingRuns(dir string, files []statsFile) map[string]tr
 		entries := w.historyEntries(file, requests, forTotals)
 		for _, e := range entries {
 			if e.Training != nil {
-				runs[e.FileName] = *e.Training
+				// Enrich the compact index from augmented stats, including
+				// older history caches whose training summaries lack these fields.
+				run := *e.Training
+				if date, ok := e.Stats["Date Played"].(string); ok {
+					if end, err := time.Parse(time.RFC3339, date); err == nil {
+						run.Completed = end.Format(time.DateTime)
+					}
+				}
+				// Like Trainer, exclude synthetic and fight-time durations.
+				if start, ok := e.Stats["Challenge Start"].(string); ok && start != "" {
+					run.ChallengeSeconds = nonNegative(util.ToFloat(e.Stats["Duration"]) - util.ToFloat(e.Stats["Pause Duration"]))
+				}
+				runs[e.FileName] = run
 			}
 		}
 	}

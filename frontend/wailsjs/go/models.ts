@@ -340,6 +340,24 @@ export namespace models {
 	
 	
 	
+	export class RatingRun {
+	    name: string;
+	    date: string;
+	    score: number;
+	    seconds?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RatingRun(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.date = source["date"];
+	        this.score = source["score"];
+	        this.seconds = source["seconds"];
+	    }
+	}
 	export class ScenarioNote {
 	    notes: string;
 	    sens: string;

@@ -38,6 +38,10 @@ export function GetLastScenarioScores(arg1) {
   return window['go']['main']['App']['GetLastScenarioScores'](arg1);
 }
 
+export function GetRatingRuns() {
+  return window['go']['main']['App']['GetRatingRuns']();
+}
+
 export function GetRecentScenarios(arg1) {
   return window['go']['main']['App']['GetRecentScenarios'](arg1);
 }

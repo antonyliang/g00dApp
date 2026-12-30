@@ -14,7 +14,7 @@ import './workspace.css'
 function Header({ locked }: { locked: boolean }) {
   const { pathname } = useLocation()
   const [lastReview, setLastReview] = useUIState('review:lastTab', '/sessions')
-  const review = ['/sessions', '/scenarios', '/stats'].includes(pathname)
+  const review = ['/sessions', '/scenarios', '/aim-rating', '/stats'].includes(pathname)
   useEffect(() => {
     if (!locked && review) setLastReview(pathname)
   }, [locked, pathname, review, setLastReview])

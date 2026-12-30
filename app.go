@@ -117,6 +117,11 @@ func (a *App) GetScenarioPlayCounts() map[string]int {
 	return a.trackingSvc.GetPlayCounts()
 }
 
+// GetRatingRuns returns the lifetime scored run history for Aim Rating.
+func (a *App) GetRatingRuns() ([]models.RatingRun, error) {
+	return a.trackingSvc.GetRatingRuns()
+}
+
 // GetTrainingStats returns all-time training volume per scenario and per day,
 // from every local stats file.
 func (a *App) GetTrainingStats() (models.TrainingStats, error) {

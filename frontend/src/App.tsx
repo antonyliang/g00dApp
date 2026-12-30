@@ -6,6 +6,7 @@ import { ReviewLayout } from './components/layout/ReviewLayout'
 import { StoreProvider } from './hooks/useStore'
 import { applyFont, applyTheme, getSavedFont, getSavedTheme } from './lib/theme'
 
+const AimRatingPage = lazy(() => import('./pages/AimRating').then(m => ({ default: m.AimRatingPage })))
 const BenchmarksPage = lazy(() => import('./pages/Benchmarks').then(m => ({ default: m.BenchmarksPage })))
 const ScenariosPage = lazy(() => import('./pages/Scenarios').then(m => ({ default: m.ScenariosPage })))
 const SessionsPage = lazy(() => import('./pages/Sessions').then(m => ({ default: m.SessionsPage })))
@@ -30,6 +31,7 @@ export default function App() {
             <Route element={<ReviewLayout />}>
               <Route path="sessions" element={<SessionsPage />} />
               <Route path="scenarios" element={<ScenariosPage />} />
+              <Route path="aim-rating" element={<AimRatingPage />} />
               <Route path="stats" element={<StatsPage />} />
             </Route>
             <Route path="benchmarks" element={<BenchmarksPage />} />

@@ -8,6 +8,7 @@ import {
   GetDefaultSettings as _GetDefaultSettings,
   GetFavoriteBenchmarks as _GetFavoriteBenchmarks,
   GetLastScenarioScores as _GetLastScenarioScores,
+  GetRatingRuns as _GetRatingRuns,
   GetRecentScenarios as _GetRecentScenarios,
   GetScenarioHistory as _GetScenarioHistory,
   GetScenarioPlayCounts as _GetScenarioPlayCounts,
@@ -26,6 +27,7 @@ import {
   SyncBenchmarkCatalog as _SyncBenchmarkCatalog,
   UpdateSettings as _UpdateSettings
 } from '../../wailsjs/go/main/App'
+import type { RatingRun } from './analysis/aimRating'
 import type { Benchmark, BenchmarkProgress, BulkBenchmarkProgress, CatalogStatus, CatalogSyncResult, ScenarioRecord, ScenarioScore, Settings, TrainingStats } from '../types/ipc'
 
 // Typed wrappers around Wails-generated bindings with normalized results
@@ -59,6 +61,10 @@ export async function getScenarioHistory(scenarioName: string): Promise<Scenario
 export async function getScenarioPlayCounts(): Promise<Record<string, number>> {
   const res = await _GetScenarioPlayCounts()
   return (res ?? {}) as Record<string, number>
+}
+
+export async function getRatingRuns(): Promise<RatingRun[]> {
+  return (await _GetRatingRuns()) ?? []
 }
 
 // Slow the first time only: it reads every stats file, then caches the summaries.

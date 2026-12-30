@@ -20,6 +20,8 @@ export function GetFavoriteBenchmarks():Promise<Array<string>>;
 
 export function GetLastScenarioScores(arg1:string):Promise<Array<models.ScenarioScore>>;
 
+export function GetRatingRuns():Promise<Array<models.RatingRun>>;
+
 export function GetRecentScenarios(arg1:number):Promise<Array<models.ScenarioRecord>>;
 
 export function GetScenarioHistory(arg1:string):Promise<Array<models.ScenarioRecord>>;

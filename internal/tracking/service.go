@@ -113,6 +113,14 @@ func (s *Service) GetPlayCounts() map[string]int {
 	return s.watcher.GetPlayCounts()
 }
 
+// GetRatingRuns returns scored runs without the startup history limit.
+func (s *Service) GetRatingRuns() ([]models.RatingRun, error) {
+	if s.watcher == nil {
+		return nil, nil
+	}
+	return s.watcher.GetRatingRuns()
+}
+
 // GetTrainingStats summarizes every run in the stats folder.
 func (s *Service) GetTrainingStats() (models.TrainingStats, error) {
 	if s.watcher == nil {

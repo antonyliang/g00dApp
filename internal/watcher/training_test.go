@@ -264,3 +264,47 @@ func TestGetTrainingStats_SampleFolder(t *testing.T) {
 		t.Fatalf("%d scenarios, top %+v", len(stats.Scenarios), top)
 	}
 }
+
+func TestRatingRunsUseCompletionTimeAndMeasuredChallengeDuration(t *testing.T) {
+	dir := t.TempDir()
+	for name, extra := range map[string]string{
+		"Z - Challenge - 2026.01.02-00.00.11 Stats.csv": "Score:,927.5\nScenario:,✦ Z - Hard\nChallenge Start:,23:58:55.500\nPause Duration:,3\n",
+		"A - Challenge - 2026.01.02-10.01.00 Stats.csv": "Score:,0\nFight Time:,60\n",
+		"B - Challenge - 2026.01.02-13.01.00 Stats.csv": "Score:,unknown\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("Kill #,Timestamp\n\n"+extra), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := trainingWatcher(dir, nil)
+	if _, err := w.GetTrainingStats(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.GetRatingRuns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []models.RatingRun{
+		{Name: "✦ Z - Hard", Date: "2026-01-02 00:00:11", Score: 927.5, Seconds: 72.5},
+		{Name: "A", Date: "2026-01-02 10:01:00", Score: 0},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestRatingRunsFollowImportsAndReportMissingFolder(t *testing.T) {
+	dir := t.TempDir()
+	w := trainingWatcher(dir, nil)
+	writeRun(t, dir, "A - Challenge - 2026.01.02-10.01.00 Stats.csv", "10:00:00")
+	if got, err := w.GetRatingRuns(); err != nil || len(got) != 1 {
+		t.Fatalf("initial scan: %+v, %v", got, err)
+	}
+	writeRun(t, dir, "A - Challenge - 2026.01.01-10.01.00 Stats.csv", "10:00:00")
+	if got, err := w.GetRatingRuns(); err != nil || len(got) != 2 || got[0].Date != "2026-01-01 10:01:00" {
+		t.Fatalf("after import: %+v, %v", got, err)
+	}
+	if _, err := trainingWatcher(filepath.Join(dir, "missing"), nil).GetRatingRuns(); err == nil {
+		t.Fatal("missing folder should report an error")
+	}
+}
