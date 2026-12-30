@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Library, Plus, Star } from 'lucide-react'
+import { Library, Play, Plus, Star } from 'lucide-react'
 import { ExportPlaylist } from '../../../wailsjs/go/main/App'
+import { useScenarioLaunch } from '../../hooks/useScenarioLaunch'
 import { useUIState } from '../../hooks/useUIState'
 import type { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { menuPlan } from '../../lib/trainer/menu'
@@ -14,7 +15,7 @@ type WorkingMenu = { items: TrackedScenario[]; selection: string; cutoff: number
 type Menu = { name: string; items: TrackedScenario[]; favorite: boolean; paused?: WorkingMenu }
 type Destination = { action: 'New' } | { action: 'Open'; menu: Menu }
 type Edit = { action: 'Rename' | 'Duplicate'; menu: Menu }
-type Confirmation = { action: 'Delete' | 'Replace' | 'Start'; menu: Menu }
+type Confirmation = { action: 'Delete' | 'Update' | 'Start'; menu: Menu }
 
 export function Menus({ tracker, ratio, onNewMenu }: {
   tracker: ReturnType<typeof useThresholdTracker>
@@ -29,11 +30,13 @@ export function Menus({ tracker, ratio, onNewMenu }: {
   const [edit, setEdit] = useState<Edit | null>(null)
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
   const [pending, setPending] = useState<Destination | null>(null)
+  const { launching, play, launchError, dismissError } = useScenarioLaunch()
   const [status, setStatus] = useState('')
   const name = draft.trim()
   const taken = menus.some(m => m.name.toLowerCase() === name.toLowerCase() && !(edit?.action === 'Rename' && edit.menu === m))
 
   function close() {
+    dismissError()
     setPending(null)
     setOpen(false)
     setEdit(null)
@@ -108,10 +111,11 @@ export function Menus({ tracker, ratio, onNewMenu }: {
       setMenus(prev => prev.filter(m => m !== menu))
       if (activeMenu === menu.name) setActiveMenu('')
     }
-    if (action === 'Replace') {
+    if (action === 'Update') {
       if (menu.name !== activeMenu) pauseCurrent()
       change(menu, { items: menuPlan(tracker.tracked, ratio), paused: undefined })
       setActiveMenu(menu.name)
+      setStatus('Updated ' + menu.name)
     }
     if (action === 'Start') {
       tracker.startMenu(menu.items, menu.name)
@@ -140,7 +144,8 @@ export function Menus({ tracker, ratio, onNewMenu }: {
           {edit && <Button type="button" onClick={() => { setEdit(null); setDraft('') }}>Cancel</Button>}
         </form>
         {taken && <p role="alert">That menu name is in use.</p>}
-        <p className="text-secondary">Switching menus keeps your edits and progress. Append adds missing scenarios from the saved plan.</p>
+        <p className="text-secondary">Select a menu to pick up where you left off. Update saves your current scenarios and goals to that menu.</p>
+        {launchError}
         {status && <p role="status" className="break-all">{status}</p>}
         {!menus.length && <p>Add scenarios in Trainer, then save your first menu here.</p>}
         {ordered.map(menu =>
@@ -151,22 +156,31 @@ export function Menus({ tracker, ratio, onNewMenu }: {
               </button>
               <strong className="truncate flex-1">{menu.name}</strong>
               <span className="text-secondary">{menu.items.length} scenarios · {menu.items.flatMap(i => i.goals).reduce((n, g) => n + g.required, 0)} plays</span>
-              <Button onClick={() => { tracker.appendScenarios(menu.items); close() }}>Append</Button>
-              <Button variant="accent" onClick={() => requestSwitch({ action: 'Open', menu })}>
-                {menu.name === activeMenu ? 'Current' : menu.paused ? 'Resume' : 'Open'}
+              <Button disabled={!tracker.tracked.length} onClick={() => setConfirm({ action: 'Update', menu })}>Update</Button>
+              <Button variant="accent" disabled={menu.name === activeMenu} onClick={() => requestSwitch({ action: 'Open', menu })}>
+                {menu.name === activeMenu ? 'Current' : 'Select'}
               </Button>
             </div>
             <details>
               <summary className="cursor-pointer text-secondary">Scenarios and menu actions</summary>
-              <p className="my-2 break-words">{menu.items.map(i => i.name).join(' · ')}</p>
+              <div className="my-2 flex flex-wrap gap-1">
+                {menu.items.map(item =>
+                  <Button key={item.name} variant="ghost" aria-label={`Play ${item.name} in KovaaK’s`}
+                    disabled={launching !== null} onClick={() => play(item.name)}>
+                    <Play size={13} className="shrink-0" />
+                    <span className="break-words min-w-0">{item.name}</span>
+                  </Button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-1">
                 {menu.name === activeMenu && <Button onClick={() => setConfirm({ action: 'Start', menu })}>Start fresh</Button>}
                 <Button onClick={() => exportMenu(menu)}>Export to KovaaK’s</Button>
                 <Button onClick={() => { setEdit({ action: 'Rename', menu }); setDraft(menu.name) }}>Rename</Button>
                 <Button onClick={() => { setEdit({ action: 'Duplicate', menu }); setDraft(menu.name + ' copy') }}>Duplicate</Button>
-                <Button disabled={!tracker.tracked.length} onClick={() => setConfirm({ action: 'Replace', menu })}>Replace with current</Button>
+                <Button onClick={() => { tracker.appendScenarios(menu.items); close() }}>Add missing scenarios to current menu</Button>
                 <Button variant="ghost" onClick={() => setConfirm({ action: 'Delete', menu })}>Delete</Button>
               </div>
+              <p className="mt-2 text-xs text-secondary">Export replaces the matching playlist, including in-game edits. If KovaaK’s still shows the old list, play a scenario above.</p>
             </details>
           </section>
         )}
@@ -187,7 +201,7 @@ export function Menus({ tracker, ratio, onNewMenu }: {
       </form>
     </Modal>}
     {confirm && <ConfirmModal title={confirm.action + ' ' + confirm.menu.name + '?'} confirmLabel={confirm.action}
-      message={({ Delete: 'Remove this saved menu and its paused progress? Your active goals stay in place.', Replace: 'Overwrite the saved menu and its paused progress with your current goals?', Start: 'Reload the saved plan with current personal bests? This discards active edits and resets. Runs in the selected period will count.' })[confirm.action]}
+      message={({ Delete: 'Remove this saved menu and its paused progress? Your active goals stay in place.', Update: 'Replace the saved plan with your current scenarios and goals? This discards any paused progress for this menu and makes it your current menu.', Start: 'Reload the saved plan with current personal bests? This discards active edits and resets. Runs in the selected period will count.' })[confirm.action]}
       onClose={() => setConfirm(null)} onConfirm={() => apply(confirm)} />}
   </>
 }

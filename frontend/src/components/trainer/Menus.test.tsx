@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, expect, it, vi } from 'vitest'
 import { useThresholdTracker } from '../../hooks/useThresholdTracker'
 import { Menus } from './Menus'
-import { ExportPlaylist } from '../../../wailsjs/go/main/App'
+import { ExportPlaylist, LaunchScenario } from '../../../wailsjs/go/main/App'
 
-vi.mock('../../../wailsjs/go/main/App', () => ({ ExportPlaylist: vi.fn(async () => 'Daily.json') }))
+vi.mock('../../../wailsjs/go/main/App', () => ({ LaunchScenario: vi.fn(), ExportPlaylist: vi.fn(async () => 'Daily.json') }))
 
 afterEach(cleanup)
 function Trainer() {
@@ -42,17 +42,38 @@ it('keeps saved menus separate from active edits, exports only names and confirm
   fireEvent.change(screen.getByLabelText('Save as'), { target: { value: 'Second' } })
   click('Save and continue')
   expect(screen.getByRole('option', { name: 'Second' })).toBeTruthy()
-  fireEvent.change(picker, { target: { value: 'Daily' } })
+  click('My menus')
+  const dailyRow = () => within(screen.getByText('Daily', { selector: 'strong' }).closest('section')!)
+  expect(dailyRow().getByRole<HTMLButtonElement>('button', { name: 'Update' }).disabled).toBe(true)
+  fireEvent.click(dailyRow().getByRole('button', { name: 'Select' }))
   expect(screen.getByLabelText('Target').textContent).toBe('850')
   click('My menus')
-  const daily = within(screen.getByText('Daily', { selector: 'strong' }).closest('section')!)
+  const daily = dailyRow()
+  expect(daily.getByRole<HTMLButtonElement>('button', { name: 'Current' }).disabled).toBe(true)
+  fireEvent.click(daily.getByRole('button', { name: 'Update' }))
+  click('Cancel')
   fireEvent.click(daily.getByText('Scenarios and menu actions'))
   fireEvent.click(daily.getByRole('button', { name: 'Export to KovaaK’s' }))
   expect(await screen.findByText('Playlist saved to Daily.json')).toBeTruthy()
   expect(ExportPlaylist).toHaveBeenCalledWith('Daily', ['Pasu'])
+  const play = daily.getByRole('button', { name: 'Play Pasu in KovaaK’s' })
+  vi.mocked(LaunchScenario).mockRejectedValueOnce(new Error('Steam unavailable'))
+  fireEvent.click(play)
+  expect(await screen.findByText(/Steam unavailable/)).toBeTruthy()
+  expect(LaunchScenario).toHaveBeenCalledWith('Pasu')
+  expect(screen.getByLabelText('Target').textContent).toBe('850')
   click('Start fresh')
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Start Daily?' })).getByRole('button', { name: 'Start' }))
   expect(screen.getByLabelText('Target').textContent).toBe('Pending')
   expect(localStorage.getItem('trainer:activeMenu')).toBe('"Daily"')
   expect(localStorage.getItem('trainer:activeScenario')).toBe('"Pasu"')
+
+  click('Change target')
+  click('My menus')
+  fireEvent.click(dailyRow().getByRole('button', { name: 'Update' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Update Daily?' })).getByRole('button', { name: 'Update' }))
+  fireEvent.click(dailyRow().getByText('Scenarios and menu actions'))
+  click('Start fresh')
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Start Daily?' })).getByRole('button', { name: 'Start' }))
+  expect(screen.getByLabelText('Target').textContent).toBe('850')
 })

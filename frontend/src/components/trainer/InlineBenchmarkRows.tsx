@@ -99,7 +99,7 @@ function BenchmarkGroup({
               actions.handleContextMenu(e, name, thresholds, row.ranks)}
             openHistory={(name, thresholds) =>
               actions.openHistory(name, thresholds, row.ranks)}
-            openInSessions={actions.openInSessions}
+            openScenario={actions.openInSessions}
           />
         </div>
       ))}

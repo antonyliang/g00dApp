@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"g00dApp/internal/constants"
 	"g00dApp/internal/settings"
@@ -36,7 +35,7 @@ func TestBuildPlaylistRejectsUnsafeMenuNamesAndInvalidScenarios(t *testing.T) {
 	}
 }
 
-func TestExportPlaylistWritesUniqueScenariosInOrderAndProtectsEdits(t *testing.T) {
+func TestExportPlaylistWritesUniqueScenariosInOrderAndReplacesEdits(t *testing.T) {
 	root := t.TempDir()
 	stats := filepath.Join(root, "stats")
 	games := filepath.Join(root, "Saved", "SaveGames")
@@ -75,22 +74,30 @@ func TestExportPlaylistWritesUniqueScenariosInOrderAndProtectsEdits(t *testing.T
 	}{{"VT Pasu", 1}, {"✦ Aim", 1}}) {
 		t.Fatal(file)
 	}
-	if _, err := app.ExportPlaylist("Daily", []string{"Updated"}); err != nil {
+	// Kovaak's can rewrite the file without g00dApp's original metadata.
+	edited := `{"playlistName":"g00dApp - Daily","scenarioList":[{"scenarioName":"Edited","playCount":3}]}`
+	if err := os.WriteFile(path, []byte(edited), 0644); err != nil {
 		t.Fatal(err)
 	}
-	data, err = os.ReadFile(path)
-	if err != nil || !bytes.Contains(data, []byte("Updated")) {
-		t.Fatalf("re-export failed: %s %v", data, err)
+	if got, err := app.ExportPlaylist("Daily", []string{"Updated"}); err != nil || got != path {
+		t.Fatalf("re-export returned %q, %v", got, err)
 	}
-	for _, protected := range [][]byte{bytes.ReplaceAll(data, []byte("Updated"), []byte("Edited")), []byte(`{"playlistName":"g00dApp - Daily","scenarioList":[]}`)} {
-		if err := os.WriteFile(path, protected, 0644); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := app.ExportPlaylist("Daily", []string{"Test"}); err == nil {
-			t.Fatal("accepted user playlist")
-		}
-		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, protected) {
-			t.Fatal("changed user playlist")
-		}
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updated localPlaylist
+	if err := json.Unmarshal(data, &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Name != file.PlaylistName || !reflect.DeepEqual(updated.Scenarios, []playlistScenario{{Name: "Updated", Plays: 1}}) {
+		t.Fatalf("re-export did not replace the playlist: %s", data)
+	}
+
+	if err := os.Mkdir(filepath.Join(games, "Playlists", "g00dApp - Blocked.json"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.ExportPlaylist("Blocked", []string{"Test"}); err == nil {
+		t.Fatal("accepted a directory as a playlist")
 	}
 }

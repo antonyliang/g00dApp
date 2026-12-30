@@ -2,12 +2,14 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LaunchScenario } from '../../../wailsjs/go/main/App'
 import { StoreProvider } from '../../hooks/useStore'
 import type { Benchmark, BenchmarkProgress } from '../../types/ipc'
 import { BenchmarksDetail } from './BenchmarksDetail'
 
 const api = vi.hoisted(() => ({ getBenchmarks: vi.fn(), getBenchmarkProgress: vi.fn(), getSettings: vi.fn(), getScenarioPlayCounts: vi.fn() }))
 vi.mock('../../lib/internal', () => api)
+vi.mock('../../../wailsjs/go/main/App', () => ({ LaunchScenario: vi.fn() }))
 vi.mock('../../../wailsjs/runtime', () => ({ EventsOn: () => () => {} }))
 vi.mock('react-chartjs-2', () => ({ Line: () => null, Bar: () => null, Radar: () => null, Doughnut: () => null }))
 
@@ -88,15 +90,34 @@ describe('BenchmarksDetail', () => {
     expect(screen.queryByRole('button', { name: 'ADAD Trance' })).toBeNull()
   })
 
-  it('offers trainer, notes and history from the row menu, and opens a clicked scenario in Sessions', async () => {
+  it('offers trainer, notes and history from the row menu', async () => {
     await renderDetail('menu')
     const name = screen.getByRole('button', { name: 'ADAD Trance' })
     fireEvent.contextMenu(name)
     expect(['Add to trainer', 'Notes & Sensitivity', 'View History'].map(label => screen.getByText(label))).toHaveLength(3)
     expect(screen.queryByText(/play in kovaak/i)).toBeNull()
-    expect(screen.queryByRole('button', { name: /^play /i })).toBeNull()
-    fireEvent.click(name)
-    expect(screen.getByLabelText('Location').textContent).toBe('/sessions?scenario=ADAD%20Trance')
+  })
+
+  it('opens the selected scenario in Review’s Scenarios tab without launching it', async () => {
+    await renderDetail('review')
+    fireEvent.click(screen.getByRole('button', { name: 'ADAD Trance' }))
+    expect(screen.getByLabelText('Location').textContent).toBe('/scenarios?scenario=ADAD%20Trance')
+    expect(LaunchScenario).not.toHaveBeenCalled()
+  })
+
+  it('launches the scenario without leaving Benchmarks and lets the player retry after an error', async () => {
+    vi.mocked(LaunchScenario).mockRejectedValueOnce(new Error('Steam unavailable')).mockResolvedValueOnce(undefined)
+    await renderDetail('play')
+    const play = screen.getByRole('button', { name: 'Play ADAD Trance in KovaaK’s' })
+    await act(async () => { fireEvent.click(play) })
+    expect(LaunchScenario).toHaveBeenCalledWith('ADAD Trance')
+    expect(screen.getByRole('alert').textContent).toContain('Steam unavailable')
+    expect(screen.getByLabelText('Location').textContent).toBe('/benchmarks')
+
+    await act(async () => { fireEvent.click(play) })
+    expect(LaunchScenario).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByLabelText('Location').textContent).toBe('/benchmarks')
   })
 
   it('keeps one header cell per row cell', async () => {

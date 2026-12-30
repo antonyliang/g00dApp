@@ -1,8 +1,8 @@
-import { CircleHelp, History, Play, Plus, RotateCcw, Timer, Trash2, X, Zap } from 'lucide-react'
+import { CircleHelp, History, Play, Plus, RotateCcw, Timer, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { scenariosScenarioPath } from '../../lib/routes'
-import { LaunchScenario } from '../../../wailsjs/go/main/App'
+import { useScenarioLaunch } from '../../hooks/useScenarioLaunch'
 import { Button } from '../shared/Button'
 import type { ScoringOverride, ScoringType } from '../../lib/trainer/scoring'
 import { scenarioSummary, type HistoryRanks } from '../../lib/trainer/summary'
@@ -35,16 +35,7 @@ export function ScenarioBlock({
   const { current, targets, qualified, required } = scenarioSummary(progress)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
-  const [launching, setLaunching] = useState(false)
-  const [launchError, setLaunchError] = useState('')
-
-  async function play() {
-    setLaunching(true)
-    setLaunchError('')
-    try { await LaunchScenario(name) }
-    catch (reason) { setLaunchError(`Could not open ${name} in KovaaK’s. ${String(reason)}`) }
-    finally { setLaunching(false) }
-  }
+  const { launching, play, launchError } = useScenarioLaunch()
 
   const scoring = override === 'auto' ? detected : override
   const preview = ready ? defaultTargetFor(personalBest, thresholdRatio, scoring === 'decay' ? 'decay' : 'raw') : null
@@ -56,7 +47,7 @@ export function ScenarioBlock({
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="flex items-center gap-2.5 flex-auto min-w-0">
           <h2 className="text-xl leading-tight tracking-normal font-semibold break-words min-w-0">{name}</h2>
-          <Button type="button" variant="accent" className="shrink-0" disabled={launching} onClick={play}
+          <Button type="button" variant="accent" className="shrink-0" disabled={launching !== null} onClick={() => play(name)}
             aria-label={`Play ${name} in KovaaK’s`}>
             <Play size={15} fill="currentColor" />{launching ? 'Opening…' : 'Play'}
           </Button>
@@ -93,12 +84,7 @@ export function ScenarioBlock({
           <Trash2 size={15} />Remove scenario
         </button>
       </div>
-      {launchError && (
-        <div role="alert" className="flex items-center gap-2 text-sm text-danger mt-2">
-          {launchError}
-          <button type="button" aria-label="Dismiss launch error" onClick={() => setLaunchError('')}><X size={16} /></button>
-        </div>
-      )}
+      {launchError}
       {error && <p role="alert" className="text-sm text-danger mt-2">Couldn’t save scoring</p>}
       {runs ? <ScoreTrend runs={runs} target={current?.threshold ?? targets[0] ?? null} targets={targets} overlay={historyRanks}
         preview={preview} thresholdRatio={thresholdRatio} personalBest={personalBest} />

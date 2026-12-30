@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,10 +43,9 @@ type playlistScenario struct {
 }
 
 type localPlaylist struct {
-	Name        string             `json:"playlistName"`
-	Scenarios   []playlistScenario `json:"scenarioList"`
-	Favorite    bool               `json:"isFavorite"`
-	GeneratedBy string             `json:"generatedBy"`
+	Name      string             `json:"playlistName"`
+	Scenarios []playlistScenario `json:"scenarioList"`
+	Favorite  bool               `json:"isFavorite"`
 }
 
 func buildPlaylist(menuName string, scenarios []string) (localPlaylist, error) {
@@ -76,18 +73,7 @@ func buildPlaylist(menuName string, scenarios []string) (localPlaylist, error) {
 	return playlist, nil
 }
 
-// Include a fingerprint to avoid replacing playlists changed outside g00dApp.
-func encodePlaylist(playlist localPlaylist) ([]byte, error) {
-	playlist.GeneratedBy = ""
-	contents, err := json.Marshal(playlist)
-	if err != nil {
-		return nil, err
-	}
-	playlist.GeneratedBy = fmt.Sprintf("%s:%x", constants.AppName, sha256.Sum256(contents))
-	return json.MarshalIndent(playlist, "", "  ")
-}
-
-// ExportPlaylist creates a local playlist of online scenarios. Kovaak's
+// ExportPlaylist creates or replaces a local playlist of online scenarios. Kovaak's
 // receives one play per scenario, irrespective of training goals.
 func (a *App) ExportPlaylist(menuName string, scenarios []string) (string, error) {
 	playlist, err := buildPlaylist(menuName, scenarios)
@@ -117,24 +103,10 @@ func (a *App) ExportPlaylist(menuName string, scenarios []string) (string, error
 		if !info.Mode().IsRegular() {
 			return "", fmt.Errorf("refusing to replace %s", path)
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return "", err
-		}
-		// Only replace our own unchanged file. If Kovaak's or the user has
-		// modified it, ask for another name rather than discarding edits.
-		var old localPlaylist
-		if json.Unmarshal(data, &old) != nil || old.Name != playlist.Name {
-			return "", fmt.Errorf("playlist %q already exists, choose another name", playlist.Name)
-		}
-		original, err := encodePlaylist(old)
-		if err != nil || !bytes.Equal(data, original) {
-			return "", fmt.Errorf("playlist %q was edited, choose another name", playlist.Name)
-		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	data, err := encodePlaylist(playlist)
+	data, err := json.MarshalIndent(playlist, "", "  ")
 	if err != nil {
 		return "", err
 	}
