@@ -31,6 +31,9 @@ export function recentPlot(runs: readonly ScenarioRun[], targets: readonly numbe
     ticks: !latest.length ? [] : (high === low ? [high] : [high, (high + low) / 2, low])
       .map(score => ({ score, y: y(score) })),
     goalLines: targets.map(score => ({ score, y: y(score) })),
-    points: latest.map((run, i) => ({ run, x: latest.length === 1 ? 330 : 8 + 644 * i / (latest.length - 1), y: y(run.score) })),
+    points: latest.map((run, i) => ({
+      run, playNumber: runs.length - latest.length + i + 1,
+      x: latest.length === 1 ? 330 : 8 + 644 * i / (latest.length - 1), y: y(run.score),
+    })),
   }
 }

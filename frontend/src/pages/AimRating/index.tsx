@@ -6,10 +6,11 @@ import { usePageState } from '../../hooks/usePageState'
 import { useScenarioModifiers } from '../../hooks/useScenarioModifiers'
 import { useRatingRuns } from '../../hooks/useRatingRuns'
 import { aimRating, PROVISIONAL_START_FAMILIES, RATING_START_FAMILIES, RATING_WINDOW, type RatingHistory } from '../../lib/analysis/aimRating'
+import { MIN_RETURN_COVERAGE, MIN_RETURN_DAYS, RECALIBRATION_THRESHOLD, type RatingForm } from '../../lib/analysis/ratingForm'
 import { localDateKey } from '../../lib/analysis/training'
 import { scenariosScenarioPath } from '../../lib/routes'
 import { formatDate, formatNumber, normalizeScenarioKey, pluralize } from '../../lib/utils'
-import { compareRating, signed, type Comparison, type Period } from './comparison'
+import { compareRating, progressPercent, signed, type Comparison, type Period } from './comparison'
 import { RatingChart } from './RatingChart'
 
 const periods = [7, 14, 28, 90, 'all'] as const
@@ -25,6 +26,7 @@ export function AimRatingPage() {
   const [includeEarly, setIncludeEarly] = usePageState('includeProvisional', false)
   if (error) return <p role="alert" className="p-6 text-center">Couldn’t read your rating history. Check the stats directory in Settings. {error}</p>
   if (!history) return <p role="status" className="p-6 text-center text-secondary">Reading your full training history…</p>
+  const { form } = history
   const calibrationDate = history.days[0]?.date
   const canIncludeEarly = calibrationDate && history.provisional.length > 1 &&
     (period === 'all' || history.days.length <= period)
@@ -39,7 +41,9 @@ export function AimRatingPage() {
           <header className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
             <h2 className="flex items-center gap-2 text-lg font-semibold">
               Aim Rating
-              {!calibrationDate && <span className="rounded bg-surface-3 px-2 py-1 text-xs text-accent-light">Provisional</span>}
+              <span className="rounded bg-surface-3 px-2 py-1 text-xs text-accent-light">
+                {!calibrationDate ? 'Provisional' : form?.status === 'recalibrating' ? 'Recalibrating' : 'Calibrated'}
+              </span>
             </h2>
             <div role="group" aria-label="Comparison period" className="flex rounded-lg bg-surface p-1">
               {periods.map(p => (
@@ -57,12 +61,18 @@ export function AimRatingPage() {
                 <span className={'text-lg font-semibold ' + tone(comparison.points)}>{signed(comparison.points, 1)} pts</span>
                 <span className="text-xs text-secondary">{formatDate(comparison.first.date)} – {formatDate(comparison.last.date)}</span>
               </div>
+              {form && <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary">
+                <span>Overall confidence <strong className="text-primary">{progressPercent(form.confidence)}</strong></span>
+                <span>Peak rating <strong className="text-primary">{formatNumber(form.peak, 1)}</strong></span>
+              </div>}
               <div className="relative h-[clamp(320px,42vh,520px)]">
                 <RatingChart days={comparison.days} calibrationDate={calibrationDate} />
               </div>
             </div>
             <Interpretation result={comparison} />
           </div>
+          {form?.recovery && <ReturnSummary recovery={form.recovery} current={comparison.last.rating}
+            recalibrating={form.status === 'recalibrating'} />}
           <div className="flex flex-wrap justify-between gap-2 border-t border-primary px-5 py-3 text-xs text-secondary">
             {calibrationDate
               ? <span>Personal baseline of 1,000 on {formatDate(calibrationDate)} · {history.qualified} qualified families</span>
@@ -80,6 +90,37 @@ export function AimRatingPage() {
       <RatingGuide />
     </div>
   )
+}
+
+type Recovery = NonNullable<RatingForm['recovery']>
+
+function ReturnSummary({ recovery, current, recalibrating }: {
+  recovery: Recovery
+  current: number
+  recalibrating: boolean
+}) {
+  const { preBreak, low, trainingDays, coverage, returnDate, recoveredDate } = recovery
+  const delta = current - preBreak
+  const lost = preBreak - low
+  return <section aria-label="Return to training" className="space-y-2 border-t border-primary px-5 py-3 text-sm">
+    <div className="flex flex-wrap gap-x-5 gap-y-1">
+      <h3 className="font-semibold">{returnDate ? 'Returned ' + formatDate(returnDate) : 'Time away'}</h3>
+      <span>Pre-break rating <b>{formatNumber(preBreak, 1)}</b></span>
+      {recoveredDate && <span className="font-semibold text-success">Pre-break rating regained {formatDate(recoveredDate)}</span>}
+      {returnDate && !recoveredDate && <span className={tone(delta)}>{signed(delta, 1)} pts vs. pre-break</span>}
+      {returnDate && !recoveredDate && lost >= 0.1 && current >= low && <>
+        <span>{signed(current - low, 1)} pts since the low of {formatNumber(low, 1)}</span>
+        <span className="font-semibold text-accent-light">{progressPercent((current - low) / lost)} of lost points regained</span>
+      </>}
+    </div>
+    {!returnDate && <p className="text-secondary">Time away lowers confidence. Your rating stays at its last measured value until you train again.</p>}
+    {recalibrating && <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-secondary">
+      <strong>Recalibration targets</strong>
+      <span>Overall confidence ≥ {progressPercent(RECALIBRATION_THRESHOLD)}</span>
+      <span>Rated days {trainingDays} (target {MIN_RETURN_DAYS})</span>
+      <span>Profile coverage {progressPercent(coverage)} (target {progressPercent(MIN_RETURN_COVERAGE)})</span>
+    </div>}
+  </section>
 }
 
 function Interpretation({ result }: { result: Comparison }) {
@@ -125,12 +166,18 @@ function RatingGuide() {
         </div>
         <div>
           <h3 className="mb-1 font-semibold text-primary">How is performance measured?</h3>
-          <p>After practice, every run counts. Each scenario gets up to eight runs of weight per day, so 20 runs count as 0.4 each. We average the latest 40 effective runs after trimming the highest and lowest 5% by weight. A run from 30 days ago carries half the weight of a fresh one. Higher scores are better. For timed gauntlets we compare speed, so a shorter completion time is better.</p>
+          <p>After practice, every run counts. Each scenario gets up to eight runs of weight per day, so 20 runs count as 0.4 each. We average the latest 40 effective runs after trimming the highest and lowest 5% by weight. A run from 30 days ago normally carries half the weight of a fresh one. After a long break, older runs carry less weight so your estimate responds faster to recent scores. Higher scores are better. For timed gauntlets we compare speed, so a shorter completion time is better.</p>
         </div>
         <div>
           <h3 className="mb-1 font-semibold text-primary">How do families affect the total?</h3>
           <p>We compare each variant with its own prior performance. Variants like BeanTS and BeanTS Larger share one family’s influence in proportion to their confidence. The strongest confidence sets the family’s total weight. Adjust grouping under Settings → Advanced → Aim Rating.</p>
           <p className="mt-2">We average proportional changes on a logarithmic scale. New baselines and unplayed scenarios contribute zero change. After 28 days away, their weight halves every 30 days. Each return run restores ten percentage points for future updates, up to full weight. Time off alone never changes your rating.</p>
+        </div>
+        <div>
+          <h3 className="mb-1 font-semibold text-primary">What happens after a break?</h3>
+          <p>Overall confidence gives more weight to families you practice regularly. Each family uses its most confident variant. Coverage measures how much of that practice profile you’ve trained since returning. Your profile gradually adapts as your routine changes.</p>
+          <p className="mt-2">Below {progressPercent(RECALIBRATION_THRESHOLD)} overall confidence, your rating enters recalibration. To finish, restore that confidence and train across at least {progressPercent(MIN_RETURN_COVERAGE)} of your weighted profile over at least {MIN_RETURN_DAYS} rated days. You can finish before you regain your pre-break rating.</p>
+          <p className="mt-2">Recovering from a drop restores the points lost first. Progress beyond your previous level earns new gains.</p>
         </div>
       </div>
     </details>
@@ -181,7 +228,7 @@ function Contributions({ result, progress }: { result: Comparison; progress: Rat
     <section className={panel + ' p-5'}>
       <h2 className="text-lg font-semibold">Family contributions</h2>
       {!families.length ? <p className="mt-2 text-secondary">No qualified families updated in this period. A new baseline starts contributing on its next training day.</p> : <>
-        <p className="mt-1 text-xs text-secondary">Family performance weights each variant by its daily confidence. Rating points also reflect the family’s share of your rating. Expand a family to see estimated scores or gauntlet times.</p>
+        <p className="mt-1 text-xs text-secondary">Daily confidence sets each variant’s share of family performance. Rating points also reflect the family’s share of your rating. Recovery restores the original points lost. Expand a family to see estimated scores or gauntlet times.</p>
         <div key={result.first.date} className="mt-3 max-h-[27rem] overflow-auto" role="region" aria-label="Family contributions" tabIndex={0}>
           <table className="w-full border-separate border-spacing-0 whitespace-nowrap text-right text-sm">
             <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-secondary">

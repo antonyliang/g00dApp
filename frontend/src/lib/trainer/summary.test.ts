@@ -39,6 +39,8 @@ describe('recentPlot', () => {
     const runs = Array.from({ length: 24 }, (_, ts) => ({ ts, score: ts, cm360: null })).reverse()
     const { points, ticks } = recentPlot(runs, [])
     expect(points).toHaveLength(20)
+    expect(points[0].playNumber).toBe(5)
+    expect(points.at(-1)?.playNumber).toBe(24)
     expect(points[0].run.ts).toBe(4)
     expect(points.at(-1)?.run.ts).toBe(23)
     expect(points[0].x).toBeLessThan(points[19].x)
@@ -56,6 +58,7 @@ describe('recentPlot', () => {
   })
   it('keeps a lone result centered, including when equal to the target, and accepts an empty history', () => {
     const { points, goalLines, ticks } = recentPlot([{ ts: 1, score: 42, cm360: null }], [42])
+    expect(points[0].playNumber).toBe(1)
     expect(points[0].x).toBe(330)
     expect(points[0].y).toBe(75)
     expect(points[0].y).toBe(goalLines[0].y)

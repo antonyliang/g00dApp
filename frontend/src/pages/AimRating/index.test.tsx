@@ -88,6 +88,8 @@ it('shows provisional progress alongside the strict qualification breakdown', ()
   vi.mocked(useRatingRuns).mockReturnValue({ runs, error: null })
   openRating()
   expect(screen.getByText('Provisional')).toBeTruthy()
+  expect(screen.queryByText('Overall confidence')).toBeNull()
+  expect(screen.queryByText('Peak rating')).toBeNull()
   expect(screen.getByText('0 of 10 families qualified')).toBeTruthy()
   expect(screen.getByText('Closest to qualifying')).toBeTruthy()
   expect(screen.queryByText(/Personal baseline of/)).toBeNull()
@@ -137,4 +139,63 @@ it('counts a family once and expands it into updated and idle variants while sin
   expect(within(detail).getByText('150.58')).toBeTruthy()
   fireEvent.click(toggle)
   expect(table.queryByRole('link', { name: 'BeanTS Larger' })).toBeNull()
+})
+
+const established = Array.from({ length: 10 }, (_, i) => Array.from({ length: 80 }, (_, j) => ({
+  name: 'Family ' + i, score: 100,
+  date: '2025-11-' + (j < 40 ? 18 : 19 + Math.floor((j - 40) / 8)) + ' 12:00:00',
+}))).flat()
+
+it('keeps the last rating visible during a long break without claiming a decline', () => {
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: established, error: null })
+  openRating()
+  expect(screen.getByText('Recalibrating')).toBeTruthy()
+  expect(screen.getByText('Overall confidence').textContent).toContain('50%')
+  expect(screen.getByText('Peak rating').textContent).toContain('1,000')
+  const summary = within(screen.getByRole('region', { name: 'Return to training' }))
+  expect(summary.getByText('Pre-break rating').textContent).toContain('1,000')
+  expect(summary.getByText('Rated days 0 (target 3)')).toBeTruthy()
+  expect(summary.queryByText(/regained|pts vs/)).toBeNull()
+})
+
+it('explains why high confidence alone does not finish recalibration', () => {
+  const returned = Array.from({ length: 10 }, (_, i) => Array.from({ length: 8 }, () => ({
+    name: 'Family ' + i, score: 100, date: '2026-01-20 10:00:00',
+  }))).flat()
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: [...established, ...returned], error: null })
+  openRating()
+  expect(screen.getByText('Recalibrating')).toBeTruthy()
+  expect(screen.getByText('Overall confidence').textContent).toContain('100%')
+  expect(screen.getByText('Rated days 1 (target 3)')).toBeTruthy()
+  expect(screen.getByText('Profile coverage 100% (target 60%)')).toBeTruthy()
+  expect(screen.queryByText(/of lost points regained/)).toBeNull()
+})
+
+function openReturnHistory(finalScore: number) {
+  const returned = Array.from({ length: 10 }, (_, i) => Array.from({ length: 80 }, (_, j) => ({
+    name: 'Family ' + i, score: j < 40 ? 80 : finalScore,
+    date: '2026-01-' + (11 + Math.floor(j / 8)) + ' 12:00:00',
+  }))).flat()
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: [...established, ...returned], error: null })
+  openRating()
+}
+
+it('keeps recovery from the post-break low separate from the comparison period after recalibration', () => {
+  openReturnHistory(90)
+  expect(screen.getByText('Calibrated')).toBeTruthy()
+  const summary = within(screen.getByRole('region', { name: 'Return to training' }))
+  expect(summary.getByText('Returned Jan 11, 2026')).toBeTruthy()
+  expect(summary.getByText('−152 pts vs. pre-break')).toBeTruthy()
+  expect(summary.getByText(/pts since the low/)).toBeTruthy()
+  expect(summary.getByText('52.7% of lost points regained')).toBeTruthy()
+  fireEvent.click(screen.getByText('7 days'))
+  expect(summary.getByText('52.7% of lost points regained')).toBeTruthy()
+  expect(summary.queryByText('Recalibration targets')).toBeNull()
+})
+
+it('keeps the recovery milestone after passing the pre-break rating', () => {
+  openReturnHistory(110)
+  const summary = within(screen.getByRole('region', { name: 'Return to training' }))
+  expect(summary.getByText(/Pre-break rating regained Jan/)).toBeTruthy()
+  expect(summary.queryByText(/of lost points regained|pts vs. pre-break/)).toBeNull()
 })

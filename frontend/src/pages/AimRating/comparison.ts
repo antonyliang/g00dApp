@@ -12,6 +12,12 @@ export function signed(value: number, decimals = 2): string {
   return sign + (magnitude === '0' ? '<' + formatNumber(10 ** -decimals, decimals) : magnitude)
 }
 
+// Keep the displayed progress below a target until the user reaches it.
+export function progressPercent(fraction: number): string {
+  const bounded = Math.min(1, Math.max(0, fraction))
+  return formatNumber(Math.floor(bounded * 1000 + 1e-9) / 10, 1) + '%'
+}
+
 export type Period = 7 | 14 | 28 | 90 | 'all'
 
 // The first close is the reference point. Its changes belong to the previous period.

@@ -23,7 +23,7 @@ export function ScoreTrend({ runs, targets, overlay, preview, thresholdRatio, pe
   const inspected = points.find(point => point.run === inspect)
   const delta = latest && preview != null ? latest.score - preview : null
   const path = points.map(p => `${p.x},${p.y}`).join(' ')
-  const hasSens = points.some(p => p.run.cm360 != null)
+  const tickWidth = Math.max(25, String(runs.length).length * 8 + 6)
 
   return (
     <div className="tabular-nums">
@@ -50,7 +50,7 @@ export function ScoreTrend({ runs, targets, overlay, preview, thresholdRatio, pe
         <figure className="relative text-xs text-secondary">
           {/* Start at the latest run when the plot overflows. Keep the points and labels chronological. */}
           <div className="overflow-x-auto" dir="rtl">
-            <div dir="ltr" className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 pr-5" style={{ minWidth: 86 + points.length * (hasSens ? 32 : 25) }}>
+            <div dir="ltr" className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 pr-5" style={{ minWidth: 86 + points.length * tickWidth }}>
               <div className="relative text-right">
                 {ticks.map(({ score, y }) => (
                   <div key={y} className="relative h-0" style={{ top: y / 1.5 + '%' }}>
@@ -72,9 +72,9 @@ export function ScoreTrend({ runs, targets, overlay, preview, thresholdRatio, pe
                   {points.length > 1 && <polyline points={path} fill="none" stroke={ink} strokeWidth={1.75}
                     vectorEffect="non-scaling-stroke" strokeLinejoin="round" />}
                 </svg>
-                {points.map(({ run, x, y }, i) => (
-                  <span key={i} tabIndex={0} role="img"
-                    aria-label={`Run ${i + 1}, score ${formatNumber(run.score)}${run.cm360 != null ? ', ' + formatNumber(run.cm360) + ' cm/360' : ''}`}
+                {points.map(({ run, x, y, playNumber }) => (
+                  <span key={playNumber} tabIndex={0} role="img"
+                    aria-label={`Run ${playNumber}, score ${formatNumber(run.score)}${run.cm360 != null ? ', ' + formatNumber(run.cm360) + ' cm/360' : ''}`}
                     className="absolute inset-y-0 w-6 -translate-x-1/2 cursor-crosshair hover:bg-surface-3/40"
                     style={{ left: x / 6.6 + '%' }}
                     onMouseEnter={() => setInspect(run)} onFocus={() => setInspect(run)} onBlur={() => setInspect(null)}>
@@ -83,13 +83,11 @@ export function ScoreTrend({ runs, targets, overlay, preview, thresholdRatio, pe
                   </span>
                 ))}
               </div>
-              {hasSens && <>
-                <span className="text-right">cm/360</span>
-                <div className="relative">
-                  {points.map(({ run, x }, i) => <span key={i} className="absolute -translate-x-1/2"
-                    style={{ left: x / 6.6 + '%' }}>{formatNumber(run.cm360)}</span>)}
-                </div>
-              </>}
+              <span className="text-right">Play #</span>
+              <div className="relative">
+                {points.map(({ playNumber, x }) => <span key={playNumber} className="absolute -translate-x-1/2"
+                  style={{ left: x / 6.6 + '%' }}>{playNumber}</span>)}
+              </div>
             </div>
           </div>
           {bands.length > 0 && <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2">
@@ -100,7 +98,7 @@ export function ScoreTrend({ runs, targets, overlay, preview, thresholdRatio, pe
           </div>}
           {inspected && (
             <figcaption className={`pointer-events-none absolute inset-x-0 mx-auto w-fit rounded bg-surface-3 px-2 py-1 text-primary shadow ${inspected.y < 75 ? 'bottom-0' : 'top-0'}`}>
-              {new Date(inspected.run.ts).toLocaleString()} · {formatNumber(inspected.run.score)}
+              Play #{inspected.playNumber} · {new Date(inspected.run.ts).toLocaleString()} · {formatNumber(inspected.run.score)}
               {inspected.run.cm360 != null && ` · ${formatNumber(inspected.run.cm360)} cm/360`}
             </figcaption>
           )}

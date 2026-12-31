@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compareRating, performancePercent, signed } from './comparison'
+import { compareRating, performancePercent, progressPercent, signed } from './comparison'
 import type { RatingDay } from '../../lib/analysis/aimRating'
 
 it('converts point differences to changes on a multiplicative scale', () => {
@@ -78,4 +78,11 @@ it('compounds daily family changes with their opening shares and ranks by actual
       { name: 'A', points: 25, percent: 0 }, { name: 'B', points: 25, percent: 100 }, { name: 'C', points: 25, percent: 100 },
     ] },
   ])
+})
+
+it('keeps progress below a threshold until reached and caps recovered points at full recovery', () => {
+  expect(progressPercent(0.79999)).toBe('79.9%')
+  expect(progressPercent(0.8)).toBe('80%')
+  expect(progressPercent(0.6)).toBe('60%')
+  expect(progressPercent(1.3)).toBe('100%')
 })

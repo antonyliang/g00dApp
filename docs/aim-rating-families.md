@@ -37,6 +37,18 @@ At the start of each day a family's weight equals its highest variant confidence
 
 After 28 idle days, confidence halves every 30 days. Each return run restores ten percentage points up to full confidence for subsequent days. Time away alone cannot move the rating. The timing of gains matters because family weights and the number of qualified families change over time.
 
+## Returning after inactivity
+
+Overall confidence uses a separate practice profile. At calibration it starts with the age-weighted volume in established variants’ baseline windows. Each rated training day replaces 1/28 of this profile with that day’s mix of rated practice, capped at eight plays per family. Days off leave the profile unchanged. Average the highest variant confidence in each family using these shares. This lets a new routine gradually replace old interests.
+
+Below 80% overall confidence the rating shows **Recalibrating**. Starting at full confidence, 37 complete idle days leave about 81% confidence and 38 leave about 79%. Inactivity alone costs no points. Recalibration ends at 80% or higher after at least three completed rated training days covering at least 60% of the current profile by weight. Only families with a valid estimate update count. A second extended absence restarts the return requirements.
+
+For an established scenario, each gap beyond 28 idle days also discounts earlier samples by the fraction of confidence retained across that gap. This extra discount applies once per gap, on top of normal aging. The 40-run window and trimming rules stay intact. Crossing the status threshold itself has no effect on points.
+
+When an estimate falls while pre-break samples remain in the window, record both the performance decline and its actual point cost. Further declines add to that balance. Reversing half the outstanding decline in log performance restores half the outstanding points, even if family weights have changed. Gains beyond recovery use current opening weights. Calculations replay from the local history, so historical ratings after breaks can change.
+
+Peak rating uses calibrated history. Recovery measures the share of points regained from the lowest rating since returning to the pre-break rating. Regaining performance and restoring confidence can happen on different dates.
+
 ## Family contributions
 
 The table ranks updated families by the absolute number of rating points they contributed during the selected period. A family’s points are the sum of its variants’ actual contributions. Its performance compounds daily changes using each variant’s share of the family before weighting that family against the others. **Families improved** counts families with positive performance.

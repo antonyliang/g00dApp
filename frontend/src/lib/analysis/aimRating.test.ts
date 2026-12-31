@@ -178,7 +178,9 @@ describe('Aim Rating', () => {
     expect(days.at(-4)!.rating).toBe(1000)
     // Six low scores remain. Thirty older ones remain (the last two high ties trim away).
     const oldWeight = 8 * (2 ** (-63 / 30) + 2 ** (-62 / 30) + 2 ** (-61 / 30)) + 6 * 2 ** (-60 / 30)
-    expect(first.after).toBeCloseTo((64 * 6 + 128 * oldWeight) / (6 + oldWeight))
+    // Old samples retain less influence after a long break than ordinary aging alone.
+    expect(first.after).toBeLessThan((64 * 6 + 128 * oldWeight) / (6 + oldWeight))
+    expect(first.after).toBeGreaterThan(64)
     const confidence = 2 ** (-31 / 30)
     expect(first.points).toBeCloseTo(1000 * Math.log2(first.after / 128) * confidence / (9 + confidence))
     expect(second.points).toBeCloseTo(100 * Math.log2(second.after / first.after))
@@ -260,4 +262,61 @@ it('replays both calibration tracks with manual grouping and standalone override
   expect(split.provisionalQualified).toBe(10)
   expect(split.qualified).toBe(10)
   expect(split.days[0].rating).toBe(1000)
+})
+
+describe('returning to training', () => {
+  const names = [...peers, 'Focus']
+  const practice = (date: string, score: number, families = names) =>
+    families.flatMap(name => plays(name, date, score))
+
+  it('crosses 80% after 38 full idle days without deducting points or resetting calibration', () => {
+    expect(aimRating(nine, '2026-03-01').form).toBeUndefined()
+    expect(aimRating(ten, '2026-02-13').form?.status).toBe('calibrated')
+    const history = aimRating(ten, '2026-02-14')
+    expect(history.form).toMatchObject({ status: 'recalibrating', peak: 1000, recovery: { preBreak: 1000, trainingDays: 0 } })
+    expect(history.form?.confidence).toBeCloseTo(0.7937)
+    expect(history.days[0].date).toBe('2026-01-06')
+    expect(history.days.every(d => d.rating === 1000)).toBe(true)
+    expect(aimRating(ten, '2026-03-06').form?.confidence).toBeCloseTo(0.5)
+  })
+
+  it('requires three completed training days even if confidence returns in one session', () => {
+    const first = [...ten, ...practice('2026-03-06', 110)]
+    const second = [...first, ...practice('2026-03-08', 110)]
+    const third = [...second, ...practice('2026-03-09', 110)]
+    expect(aimRating(first, '2026-03-07').form?.confidence).toBeCloseTo(1)
+    expect(aimRating(third, '2026-03-09').form).toMatchObject({
+      status: 'recalibrating', recovery: { trainingDays: 2, returnDate: '2026-03-06' },
+    })
+    const history = aimRating(third, '2026-03-10')
+    expect(history.form).toMatchObject({ status: 'calibrated', recovery: { trainingDays: 3, preBreak: 1000 } })
+    expect(history.form?.recovery?.low).toBeCloseTo(history.days.at(-1)!.rating)
+    expect(history.days.at(-1)!.rating).toBeLessThan(900)
+  })
+
+  it('keeps a partial break local and adapts to a sustained change of routine', () => {
+    const peersActive = [...ten, ...practice('2026-02-01', 128, peers), ...practice('2026-02-28', 128, peers)]
+    expect(aimRating(peersActive, '2026-03-06').form?.status).toBe('calibrated')
+    const narrow = Array.from({ length: 60 }, (_, i) =>
+      plays('Focus', new Date(Date.UTC(2026, 2, 6 + i)).toISOString().slice(0, 10), 128)).flat()
+    const history = [...ten, ...narrow]
+    const early = aimRating(history, '2026-03-10')
+    expect(early.form?.status).toBe('recalibrating')
+    expect(early.form?.recovery?.coverage).toBeLessThan(0.3)
+    expect(aimRating(history, '2026-05-05').form?.status).toBe('calibrated')
+  })
+
+  it('restores only the original loss when confidence and family shares change during recovery', () => {
+    const runs = [...ten, ...practice('2026-03-06', 96, ['Focus']), ...practice('2026-03-07', 96, peers),
+      ...practice('2026-03-08', 96), ...practice('2026-03-09', 96)]
+    const rebound = [10, 11, 12, 13, 14].flatMap(day => practice('2026-03-' + day, 128))
+    const history = aimRating([...runs, ...rebound].reverse(), '2026-03-15')
+    expect(history.form?.recovery?.low).toBeLessThan(900)
+    expect(history.form?.recovery?.recoveredDate).toBe('2026-03-14')
+    expect(history.days.at(-1)!.rating).toBeCloseTo(1000, 8)
+    expect(history.days.flatMap(d => d.changes).reduce((sum, c) => sum + c.points, 0)).toBeCloseTo(0, 8)
+    const later = aimRating([...runs, ...rebound, ...practice('2026-03-15', 135)], '2026-03-16')
+    expect(later.form?.peak).toBeGreaterThan(1000)
+    expect(later.form?.peak).toBe(later.days.at(-1)!.rating)
+  })
 })

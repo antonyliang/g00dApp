@@ -1,5 +1,6 @@
 import { detectScoring } from '../trainer/scoring'
 import { normalizeScenarioKey } from '../utils'
+import { confidenceRetention, HALF_LIFE, returnChange, updateForm, type FormState, type RatingForm, type ReturnLoss } from './ratingForm'
 import { dateOfDayNumber, dayNumber } from './training'
 import { DEFAULT_MODIFIERS, resolvedFamilyKey, type FamilyOverrides } from './scenarioModifiers'
 
@@ -13,8 +14,7 @@ const PROVISIONAL: Criteria = { families: PROVISIONAL_START_FAMILIES, practice: 
 
 const DAILY_CAP = 8
 const TRIM_FRACTION = 0.05
-const HALF_LIFE = 30
-export const RATING_GRACE_DAYS = 28
+export { RATING_GRACE_DAYS } from './ratingForm'
 const RECOVERY_RUNS = 10
 const DAY_MS = 86_400_000
 
@@ -33,6 +33,7 @@ export type RatingChange = {
 }
 export type RatingDay = { date: string; rating: number; changes: RatingChange[] }
 export type RatingHistory = {
+  form?: RatingForm
   days: RatingDay[]
   /** Includes the closing change into calibration day, anchored at 1,000. */
   provisional: RatingDay[]
@@ -51,7 +52,7 @@ export type RatingHistory = {
   }[]
 }
 
-type Sample = { day: number; score: number; weight: number }
+type Sample = { day: number; score: number; weight: number; retention?: number }
 type Scenario = {
   name: string
   family: string
@@ -62,6 +63,7 @@ type Scenario = {
   samples: Sample[]
 }
 type Estimate = {
+  loss?: ReturnLoss
   day: number
   value: number
   mode: RatingChange['mode']
@@ -92,7 +94,15 @@ function sampleDay(previous: Scenario, runs: RatingRun[], day: number, familyPla
   while (first < previous.samples.length && previous.samples[first].weight <= excess + 1e-9) {
     excess -= previous.samples[first++].weight
   }
-  const samples = previous.samples.slice(first)
+  // Keep the effective counts for qualification and trimming, but give
+  // pre-break scores an additional discount once per gap in rated practice.
+  const last = previous.samples.at(-1)
+  const idle = last ? day - last.day - 1 : 0
+  const remainingSamples = previous.samples.slice(first)
+  const retention = confidenceRetention(idle)
+  const samples = criteria === CALIBRATED && previous.effectiveRuns === RATING_WINDOW && retention < 1
+    ? remainingSamples.map(sample => ({ ...sample, retention: (sample.retention ?? 1) * retention }))
+    : remainingSamples
   if (excess > 1e-9) samples[0] = { ...samples[0], weight: samples[0].weight - excess }
   for (const { score } of eligible) samples.push({ day, score, weight: added / eligible.length })
   return {
@@ -119,7 +129,7 @@ function trimmedScore({ samples, effectiveRuns }: Scenario, day: number): number
     const kept = Math.min(position, effectiveRuns - trim) - Math.max(start, trim)
     if (kept <= 1e-9) continue
     if (weights === 0) center = sample.score
-    const weight = kept * 2 ** (-(day - sample.day) / HALF_LIFE)
+    const weight = kept * (sample.retention ?? 1) * 2 ** (-(day - sample.day) / HALF_LIFE)
     total += weight * (sample.score - center)
     weights += weight
   }
@@ -127,8 +137,7 @@ function trimmedScore({ samples, effectiveRuns }: Scenario, day: number): number
 }
 
 function confidenceAtOpen(estimate: Estimate, day: number): number {
-  const idleDays = day - estimate.day - 1
-  return estimate.confidence * 2 ** (-Math.max(0, idleDays - RATING_GRACE_DAYS) / HALF_LIFE)
+  return estimate.confidence * confidenceRetention(day - estimate.day - 1)
 }
 
 function recoveryAt(estimate: Estimate | undefined, day: number): RatingHistory['progress'][number]['recovery'] {
@@ -185,30 +194,37 @@ export function liveRatingProgress(
   return replay(throughToday, day + 1, modifiers, overrides, CALIBRATED, day).progress
 }
 
+function familyWeights(estimates: ReadonlyMap<string, Estimate>, day: number) {
+  const weights = new Map<string, { max: number; sum: number }>()
+  for (const estimate of estimates.values()) {
+    const weight = confidenceAtOpen(estimate, day)
+    const prior = weights.get(estimate.family) ?? { max: 0, sum: 0 }
+    weights.set(estimate.family, { max: Math.max(prior.max, weight), sum: prior.sum + weight })
+  }
+  return weights
+}
+
 function replay(
   byDay: ReadonlyMap<number, Map<string, RatingRun[]>>, end: number, modifiers: readonly string[],
   overrides: FamilyOverrides, criteria: Criteria, recoveryDay = end,
-): Pick<RatingHistory, 'days' | 'qualified' | 'progress'> {
+): Pick<RatingHistory, 'days' | 'qualified' | 'progress' | 'form'> {
   const scenarios = new Map<string, Scenario>()
   const estimates = new Map<string, Estimate>()
   const familyPlays = new Map<string, number>()
   const qualified = new Set<string>()
   const days: RatingDay[] = []
   let rating = 1000
+  let formState: FormState | undefined
+  const trackForm = criteria === CALIBRATED && recoveryDay === end
   const first = byDay.keys().next().value ?? end
   for (let day = first; day < end; day++) {
     const groups = byDay.get(day)
     const changes: RatingChange[] = []
     // Take the day's opening weights before any variant updates. Share each
     // family's strongest confidence across all its established variants.
-    const weights = new Map<string, { max: number; sum: number }>()
-    if (groups) {
-      for (const estimate of estimates.values()) {
-        const weight = confidenceAtOpen(estimate, day)
-        const prior = weights.get(estimate.family) ?? { max: 0, sum: 0 }
-        weights.set(estimate.family, { max: Math.max(prior.max, weight), sum: prior.sum + weight })
-      }
-    }
+    const weights = groups ? familyWeights(estimates, day) : new Map<string, { max: number; sum: number }>()
+    if (formState && groups) formState = updateForm(formState, rating, weights, day)
+    const practice = new Map<string, number>()
     const totalWeight = Array.from(weights.values()).reduce((sum, family) => sum + family.max, 0)
     for (const [key, group] of groups ?? []) {
       const prior = scenarios.get(key) ?? {
@@ -225,23 +241,29 @@ function replay(
       const old = estimates.get(key)
       const votes = Math.min(state.attempts, RATING_WINDOW)
       const mode = old?.mode ?? (state.gauntletVotes > votes / 2 ? 'decay' : 'raw')
+      const weight = old ? confidenceAtOpen(old, day) : 1
       const score = trimmedScore(state, day)
       const after = mode === 'decay' ? 1000 - score : score
       // A non-positive average can't define a relative change. Keep the last
       // valid estimate until the window contains a usable score again.
       if (!(after > 0 && Number.isFinite(after))) continue
-      const weight = old ? confidenceAtOpen(old, day) : 1
+      let loss = old?.loss
       const family = weights.get(state.family)
       if (old && days.length && family && family.sum > 0 && totalWeight > 0) {
         const before = old.value
         const ratio = mode === 'decay' ? before / after : after / before
-        const familyPoints = 1000 * Math.log2(ratio) * (weight / family.sum)
-        const points = familyPoints * (family.max / totalWeight)
+        const { familyPoints, points, loss: remaining } = returnChange(
+          1000 * Math.log2(ratio), weight / family.sum, family.max / totalWeight, loss,
+        )
+        // Start tracking declines only while pre-break scores remain in
+        // the window. Finish paying them back even if confidence is full.
+        if (loss || state.samples.some(sample => sample.retention !== undefined)) loss = remaining
         changes.push({ name: state.name, family: state.family, mode, before, after, familyPoints, points })
         rating += points
       }
       const confidence = Math.min(state.effectiveRuns / RATING_WINDOW, weight + group.length / RECOVERY_RUNS)
-      estimates.set(key, { family: state.family, day, value: after, mode, confidence })
+      estimates.set(key, { family: state.family, day, value: after, mode, confidence, loss })
+      practice.set(state.family, Math.min(DAILY_CAP, (practice.get(state.family) ?? 0) + group.length))
       qualified.add(state.family)
     }
     // Today's plays only help related variants from tomorrow onwards.
@@ -250,7 +272,20 @@ function replay(
       familyPlays.set(family, (familyPlays.get(family) ?? 0) + group.length)
     }
     if (qualified.size >= criteria.families) {
-      days.push({ date: new Date(day * DAY_MS).toISOString().slice(0, 10), rating, changes })
+      const date = dateOfDayNumber(day)
+      days.push({ date, rating, changes })
+      if (trackForm && practice.size) {
+        if (!formState) {
+          // Seed from established practice at calibration, including families
+          // that qualified earlier. Don't give abandoned baselines equal say.
+          practice.clear()
+          for (const [key, estimate] of estimates) {
+            const volume = scenarios.get(key)!.samples.reduce((sum, s) => sum + s.weight * 2 ** ((s.day - day) / HALF_LIFE), 0)
+            practice.set(estimate.family, (practice.get(estimate.family) ?? 0) + volume)
+          }
+        }
+        formState = updateForm(formState, rating, familyWeights(estimates, day + 1), day, practice)
+      }
     }
   }
   const progress = Array.from(scenarios, ([key, scenario]) => ({
@@ -262,5 +297,6 @@ function replay(
     familiarizationTarget: familiarizationTarget(scenario, familyPlays.get(scenario.family) ?? 0, criteria),
     samples: scenario.effectiveRuns,
   })).sort((a, b) => b.samples - a.samples || b.familiarization - a.familiarization)
-  return { days, qualified: qualified.size, progress }
+  const form = formState && updateForm(formState, rating, familyWeights(estimates, end), end).form
+  return { days, qualified: qualified.size, progress, form }
 }

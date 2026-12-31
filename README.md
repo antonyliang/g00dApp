@@ -21,7 +21,7 @@ Use **Train** to turn a list of scenarios into a session with a clear stopping p
 
 1. **Build a routine.** Choose **Add scenarios** to build on the current list, or **New menu** to start a separate routine. Pick a few scenarios and set a percentage of your personal best (PB) and a required play count. Leave sensitivity at **Any** to start. Drag the grips on the left to change the order.
 2. **Select a scenario on the left.** The right side shows its last 20 runs and goals. The dotted lines mark saved targets. **Target preview** shows what the current percentage of your latest PB would be. In the example the preview is 1,358.5, but the first saved target is still 1,350.
-3. **Choose Play** to open the challenge through Steam. Watch **Qualifying runs** as you train. BeanTS has four plays, but only 1,365 and 1,390 cleared the first target. That leaves one more run at 1,350 or better and a separate run at 1,400 or better at 40 cm/360. Each play counts once.
+3. **Choose Play** to open the challenge through Steam. Watch **Qualifying runs** as you train. BeanTS has four plays, but only 1,365 and 1,390 cleared the first target. That leaves one more run at 1,350 or better and a separate run at 1,400 or better at 40 cm/360. Each play counts once. The chart labels the latest scores by play number across the scenario’s recorded history. Hover over a point or focus it with the keyboard to see its cm/360 when available.
 4. **Move to the next scenario** when its goals turn green. Use **History** to investigate a sticking point, or **Add goal** to practice at another sensitivity. Change sensitivity inside KovaaK’s.
 
 ### Save a routine and resume it
@@ -41,6 +41,12 @@ Open **Review → Aim Rating** to answer “Am I improving across the scenarios 
 - **Find the baseline.** The dashed line starts once three families meet the provisional requirements. When ten families fully qualify, the marker anchors that day at 1,000. Earlier estimates shift together, preserving the gains and losses between them.
 - **Check the date range.** The example ends at 1,026.3, up **26.3 points since calibration**. With **All time** and **Include provisional history** selected, the comparison starts at 981. That explains the larger **+45.3 points**, equivalent to a 3.19% improvement in measured performance.
 - **Look beyond the last dip.** The line fell from its December peak, yet nine of ten updated families improved across the full period. Switch to **14 days** or **28 days** to see which skills changed recently. Today’s runs enter the rating after local midnight.
+
+### Returning after a break
+
+Time away leaves your last measured rating and original baseline intact. **Overall confidence** reflects the families you regularly train. After 28 full idle days, confidence begins to fade. If all families started at full confidence, **Recalibrating** appears after 38 full idle days. You keep your peak rating and can compare your return with your pre-break rating.
+
+Your new scores have more influence on your performance estimate after a break. Recalibration ends once overall confidence reaches 80% and you have trained on at least three completed rated days covering at least 60% of your weighted practice profile. Your routine can gradually change. You can finish recalibrating before you’ve regained all the points you lost.
 
 ### Decide what to practice next
 
