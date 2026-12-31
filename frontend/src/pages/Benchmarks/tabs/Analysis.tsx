@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { BenchmarkStrengths } from '../../../components/benchmarks/BenchmarkStrengths'
 import { RankDistributionDonut } from '../../../components/benchmarks/RankDistributionDonut'
 import { Loading } from '../../../components/shared/Loading'
@@ -9,6 +10,7 @@ import { formatNumber } from '../../../lib/utils'
 import type { Benchmark, BenchmarkProgress } from '../../../types/ipc'
 
 type BenchmarksAnalysisTabProps = {
+  difficultyControl?: ReactNode
   bench?: Benchmark
   difficultyIndex: number
   loading: boolean
@@ -17,14 +19,14 @@ type BenchmarksAnalysisTabProps = {
   standing: BenchmarkStanding | null
 }
 
-export function AnalysisTab({ bench, difficultyIndex, loading, error, progress, standing }: BenchmarksAnalysisTabProps) {
-  if (loading) return <Loading />
-  if (error) return <div className="text-sm text-red-400">{error}</div>
-  if (!bench || !progress || !standing) return <div className="text-sm text-secondary">No data.</div>
+export function AnalysisTab({ difficultyControl, bench, difficultyIndex, loading, error, progress, standing }: BenchmarksAnalysisTabProps) {
+  if (loading) return <>{difficultyControl}<Loading /></>
+  if (error) return <>{difficultyControl}<div className="text-sm text-red-400">{error}</div></>
+  if (!bench || !progress || !standing) return <>{difficultyControl}<div className="text-sm text-secondary">No data.</div></>
 
   const next = nextMilestone(progress, bench.rankCalculation, standing)
   const scenarios = scenariosIn(progress)
-  if (!scenarios.length || !progress.ranks?.length) return <div className="text-sm text-secondary">No ranked scenarios available.</div>
+  if (!scenarios.length || !progress.ranks?.length) return <>{difficultyControl}<div className="text-sm text-secondary">No ranked scenarios available.</div></>
 
   return (
     <div className="space-y-3 text-sm">
@@ -47,6 +49,7 @@ export function AnalysisTab({ bench, difficultyIndex, loading, error, progress, 
               className="block w-full h-2" style={{ accentColor: next.rank.color }} />
           </div>
         ) : <span className="text-secondary">Highest rank reached</span>}
+        <div className="ml-auto">{difficultyControl}</div>
       </section>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <RankDistributionDonut bench={bench} difficultyIndex={difficultyIndex} progress={progress} />
@@ -60,7 +63,7 @@ export function AnalysisTab({ bench, difficultyIndex, loading, error, progress, 
               <th className="px-3 py-2">Scenario</th>
               <th className="px-3">Current rank</th>
               <th className="px-3">Next rank</th>
-              <th className="px-3 text-right">Score / target</th>
+              <th className="px-3 text-right">Score / next rank</th>
               <th className="px-3 text-right">Points needed</th>
             </tr>
           </thead>
@@ -69,7 +72,7 @@ export function AnalysisTab({ bench, difficultyIndex, loading, error, progress, 
               const step = scenarioStep(scenario, progress.ranks)
               return (
                 <tr key={i} className="border-t border-primary">
-                  <th className="font-normal px-3 py-2">{scenario.name}</th>
+                  <th scope="row" className="font-normal px-3 py-2">{scenario.name}</th>
                   <td className="px-3" style={{ color: rankTextColor(step.current?.color) }}>{step.current?.name ?? 'Unranked'}</td>
                   <td className="px-3">
                     {step.next?.name ?? 'Highest rank'}

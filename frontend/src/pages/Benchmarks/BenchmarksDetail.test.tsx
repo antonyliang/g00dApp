@@ -48,16 +48,33 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('BenchmarksDetail', () => {
-  it('shows numeric targets with the scoring formula chosen for each scenario', async () => {
-    const scores = progress('Gauntlet')
-    const rows = scores.categories[0].groups[0].scenarios
-    rows[0].score = 940
-    rows.push({ ...rows[0], name: 'Timed' })
-    api.getBenchmarkProgress.mockResolvedValue(scores)
-    api.getSettings.mockResolvedValue({ scenarioNotes: { Gauntlet: { formula: 'decay' } } })
+  it('keeps training targets out of the table and column settings', async () => {
     await renderDetail('targets')
-    expect(screen.getByTitle(/Gauntlet .*95%/).textContent).toBe('937')
-    expect(screen.getByTitle(/Raw .*95%/).textContent).toBe('893')
+    expect(screen.getByText('150')).toBeTruthy()
+    expect(screen.queryByText(/^(Target|Threshold)$/i)).toBeNull()
+    expect(screen.queryByTitle(/95%/)).toBeNull()
+    fireEvent.click(screen.getByTitle('Rank column settings'))
+    expect(screen.getByText('History')).toBeTruthy()
+    expect(screen.queryByText('Target')).toBeNull()
+  })
+
+  it('leaves the initial goal ratio to Train when adding a scenario', async () => {
+    api.getBenchmarkProgress.mockResolvedValue(progress('New scenario'))
+    await renderDetail('track')
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'New scenario' }))
+    fireEvent.click(screen.getByText('Add to trainer'))
+    const [entry] = JSON.parse(localStorage.getItem('trainer:thresholdTracker')!)
+    expect(entry.name).toBe('New scenario')
+    expect(entry.goals[0]).not.toHaveProperty('seedRatio')
+  })
+
+  it('shares difficulty between Analysis and Overview', async () => {
+    await renderDetail('views')
+    fireEvent.click(screen.getByRole('tab', { name: 'Analysis' }))
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'Advanced' })) })
+    expect(screen.getByRole('rowheader', { name: 'Hard Trance' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }))
+    expect(screen.getByRole('button', { name: 'Hard Trance' })).toBeTruthy()
   })
 
   it('shows the rank and energy by the benchmark’s own rules', async () => {
@@ -94,6 +111,9 @@ describe('BenchmarksDetail', () => {
     fireEvent.contextMenu(name)
     expect(['Add to trainer', 'Notes & Sensitivity', 'View History'].map(label => screen.getByText(label))).toHaveLength(3)
     expect(screen.queryByText(/play in kovaak/i)).toBeNull()
+    fireEvent.click(screen.getByText('Notes & Sensitivity'))
+    expect(screen.getByLabelText('Training Sensitivity')).toBeTruthy()
+    expect(screen.queryByLabelText('Target Formula')).toBeNull()
   })
 
   it('opens the selected scenario in Review’s Scenarios tab without launching it', async () => {
@@ -101,6 +121,15 @@ describe('BenchmarksDetail', () => {
     expect(screen.queryByRole('button', { name: /^Play / })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'ADAD Trance' }))
     expect(screen.getByLabelText('Location').textContent).toBe('/scenarios?scenario=ADAD%20Trance')
+  })
+
+  it('leaves horizontal overflow to the table without redirecting the mouse wheel', async () => {
+    await renderDetail('scroll')
+    expect(screen.queryByText('Horizontal scroll')).toBeNull()
+    const table = screen.getByText('Plays').closest<HTMLElement>('.overflow-x-auto')!
+    Object.defineProperties(table, { scrollWidth: { value: 1500 }, clientWidth: { value: 900 } })
+    fireEvent.wheel(table, { clientX: 850, deltaY: 100 })
+    expect(table.scrollLeft).toBe(0)
   })
 
   it('keeps one header cell per row cell', async () => {

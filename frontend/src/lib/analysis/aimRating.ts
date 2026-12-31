@@ -13,7 +13,7 @@ const PROVISIONAL: Criteria = { families: PROVISIONAL_START_FAMILIES, practice: 
 const DAILY_CAP = 8
 const TRIM_FRACTION = 0.05
 const HALF_LIFE = 30
-const GRACE_DAYS = 28
+export const RATING_GRACE_DAYS = 28
 const RECOVERY_RUNS = 20
 const DAY_MS = 86_400_000
 
@@ -42,6 +42,8 @@ export type RatingHistory = {
     name: string
     family: string
     qualified: boolean
+    /** Established variant confidence at today's open and total plays to restore it. */
+    recovery: { confidence: number; runs: number; idleDays: number } | null
     familiarization: number
     familiarizationTarget: number
     samples: number
@@ -125,7 +127,15 @@ function trimmedScore({ samples, effectiveRuns }: Scenario, day: number): number
 
 function confidenceAtOpen(estimate: Estimate, day: number): number {
   const idleDays = day - estimate.day - 1
-  return estimate.confidence * 2 ** (-Math.max(0, idleDays - GRACE_DAYS) / HALF_LIFE)
+  return estimate.confidence * 2 ** (-Math.max(0, idleDays - RATING_GRACE_DAYS) / HALF_LIFE)
+}
+
+function recoveryAtOpen(estimate: Estimate | undefined, day: number): RatingHistory['progress'][number]['recovery'] {
+  if (!estimate) return null
+  const confidence = confidenceAtOpen(estimate, day)
+  // Repeated additions of 1/20 can leave a tiny residual at whole-run boundaries.
+  const runs = Math.ceil(Math.max(0, (1 - confidence) * RECOVERY_RUNS - 1e-9))
+  return { confidence, runs, idleDays: day - estimate.day - 1 }
 }
 
 function completedDays(runs: readonly RatingRun[], today: string): Map<number, Map<string, RatingRun[]>> {
@@ -237,6 +247,7 @@ function replay(
     name: scenario.name,
     family: scenario.family,
     qualified: estimates.has(key),
+    recovery: recoveryAtOpen(estimates.get(key), end),
     familiarization: scenario.familiarization,
     familiarizationTarget: familiarizationTarget(scenario, familyPlays.get(scenario.family) ?? 0, criteria),
     samples: scenario.effectiveRuns,

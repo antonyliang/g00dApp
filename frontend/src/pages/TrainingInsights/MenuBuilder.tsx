@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '../../components/shared/Button'
 import { Modal } from '../../components/shared/Modal'
-import { trainingMenu, type TrainingFocus, type TrainingInsight } from '../../lib/analysis/trainingInsights'
+import { trainingMenu, trainingMenuOptions, type TrainingFocus, type TrainingInsight } from '../../lib/analysis/trainingInsights'
 import { normalizeScenarioKey } from '../../lib/utils'
 import { categories, field } from './categories'
 
@@ -25,7 +25,7 @@ export function MenuBuilder({ insights, unavailable, today, onClose, onAdd, dest
     const key = normalizeScenarioKey(name)
     return !unavailable.has(key) && !(excludeToday && today.has(key))
   })
-  const options = trainingMenu(eligible, focus, eligible.length, false)
+  const options = trainingMenuOptions(eligible, focus)
   const limit = Number(count)
   const valid = Number.isInteger(limit) && limit > 0 && limit <= 50
   const outdated = preview?.some(item => !options.some(option => option.id === item.id && option.name === item.name))
@@ -52,7 +52,9 @@ export function MenuBuilder({ insights, unavailable, today, onClose, onAdd, dest
       <p className="text-secondary">Adding to <strong className="text-primary">{destination}</strong>. Scenarios already in this menu are skipped.</p>
       <Button disabled={!valid} onClick={() => setPreview(trainingMenu(eligible, focus, limit, unique))}>Preview menu</Button>
       {preview && <>
-        {preview.length < limit && <p role="status">Showing {preview.length} of {limit} requested. Try a broader focus or fewer filters for more suggestions.</p>}
+        {preview.length < limit && <p role="status">Showing {preview.length} of {limit} requested. {focus === 'balanced'
+          ? 'Balanced limits recalibration. Choose Recalibrate neglected skills for more revisits.'
+          : 'Try a broader focus or fewer filters for more suggestions.'}</p>}
         {preview.map((item, index) => <div key={item.id} className="flex items-center gap-3 border-t border-primary pt-3">
           <span className="w-40 text-xs font-semibold text-secondary">{categories[item.category].label}</span>
           <select aria-label={'Scenario ' + (index + 1)} className={field + ' flex-1'} value={item.id}

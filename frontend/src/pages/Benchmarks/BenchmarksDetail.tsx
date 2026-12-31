@@ -1,9 +1,8 @@
-import { Camera, ChevronLeft, Star } from 'lucide-react';
+import { Camera, LayoutGrid, Star } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PinBenchmark } from '../../components/benchmarks/PinBenchmark'
 import { ShareBenchmarkProgress } from '../../components/benchmarks/ShareBenchmarkProgress';
 import { SegmentedControl } from '../../components/shared/SegmentedControl';
-import { Tabs } from '../../components/shared/Tabs';
 import { useOpenedBenchmarkProgress } from '../../hooks/useOpenedBenchmarkProgress';
 import { useUIState } from '../../hooks/useUIState';
 import { resolveDifficulty } from '../../lib/benchmarks/selection';
@@ -74,12 +73,24 @@ export function BenchmarksDetail({ navigation, id, bench, favorites, pinned = fa
     [bench, difficulty, progress],
   )
 
+  const ActiveTab = tab === 'analysis' ? AnalysisTab : OverviewTab
+  const difficultyControl = bench?.difficulties?.length ? (
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-secondary">Difficulty</span>
+      <SegmentedControl
+        value={String(difficultyIndex)}
+        onChange={v => setDifficultyIndex(Number(v))}
+        options={bench.difficulties.map((d, i) => ({ label: d.difficultyName, value: String(i) }))}
+      />
+    </div>
+  ) : <span className="text-sm text-secondary">No difficulties info.</span>
+
   return (
     <div className="space-y-2 px-4 pb-4 h-full overflow-auto">
       <header className="sticky top-0 z-20 flex min-w-0 items-center gap-3 bg-surface pt-3 pb-1">
         {navigation || <>
           <button type="button" onClick={onBack} className="rounded p-1 hover:bg-surface-3" aria-label="Back" title="Explore benchmarks">
-            <ChevronLeft size={18} />
+            <LayoutGrid size={18} />
           </button>
           <h1 className="truncate text-xl font-semibold">{bench?.benchmarkName ?? id}</h1>
         </>}
@@ -109,28 +120,15 @@ export function BenchmarksDetail({ navigation, id, bench, favorites, pinned = fa
             <PinBenchmark name={bench.benchmarkName} pinned={pinned} onToggle={() => onTogglePin(id)} />
           )}
         </div>
+        <SegmentedControl<'overview' | 'analysis'>
+          className="shrink-0"
+          value={tab}
+          onChange={setTab}
+          options={[{ value: 'overview', label: 'Overview' }, { value: 'analysis', label: 'Analysis' }]}
+        />
       </header>
-      <Tabs
-        tabs={[
-          { id: 'overview', label: 'Overview', content: <OverviewTab bench={bench} difficultyIndex={difficultyIndex} loading={loading} error={error} progress={progress} standing={standing} /> },
-          { id: 'analysis', label: 'Analysis', content: <AnalysisTab bench={bench} difficultyIndex={difficultyIndex} loading={loading} error={error} progress={progress} standing={standing} /> },
-        ]}
-        active={tab}
-        onChange={setTab}
-        rightSlot={bench?.difficulties?.length ? (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-secondary">Difficulty</span>
-            <SegmentedControl
-              size="md"
-              value={String(difficultyIndex)}
-              onChange={(v) => setDifficultyIndex(Number(v))}
-              options={bench.difficulties.map((d, i) => ({ label: d.difficultyName, value: String(i) }))}
-            />
-          </div>
-        ) : (
-          <span className="text-sm text-secondary">No difficulties info.</span>
-        )}
-      />
+      <ActiveTab bench={bench} difficultyIndex={difficultyIndex} loading={loading} error={error}
+        progress={progress} standing={standing} difficultyControl={difficultyControl} />
 
       {bench && progress && standing && renderShare && (
         <div style={{ position: 'fixed', left: -99999, top: -99999, pointerEvents: 'none' }} aria-hidden>

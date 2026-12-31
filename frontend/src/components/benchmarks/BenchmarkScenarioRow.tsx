@@ -13,11 +13,10 @@ type BenchmarkScenarioRowProps = {
   s: ProgressScenario
   g: ProgressGroup
   si: number
-  showTargetCol: boolean
   showHistoryCol: boolean
   /** Threshold fraction (e.g. 0.95) applied to the high score. */
-  threshold: number
-  settings: Settings | null
+  threshold?: number
+  settings?: Settings | null
   ranks: RankDef[]
   visibleRankIndices: number[]
   /** The benchmark's energies, or null to leave out the energy column. */
@@ -32,7 +31,7 @@ type BenchmarkScenarioRowProps = {
 
 export function BenchmarkScenarioRow({
   s, g, si,
-  showTargetCol, showHistoryCol,
+  showHistoryCol,
   threshold,
   settings,
   ranks, visibleRankIndices,
@@ -42,8 +41,8 @@ export function BenchmarkScenarioRow({
 }: BenchmarkScenarioRowProps) {
   const sName = s.name
   const score = s.score
-  const mode = parseTargetMode(settings?.scenarioNotes?.[sName]?.formula)
-  const targetValue = score != null ? computeTarget(mode, score, threshold) : null
+  const mode = threshold == null ? null : parseTargetMode(settings?.scenarioNotes?.[sName]?.formula)
+  const targetValue = score != null && mode && threshold != null ? computeTarget(mode, score, threshold) : null
   const rankColor = computeFillColor(score, s.thresholds, ranks)
 
   return (
@@ -64,7 +63,7 @@ export function BenchmarkScenarioRow({
         </button>
       </div>
       <div />
-      {showTargetCol && (
+      {threshold != null && (
         <div
           className={`text-[12px] ${mode === 'decay' ? 'text-accent' : 'text-primary'} flex items-center justify-center`}
           title={`${mode === 'decay' ? 'Gauntlet (decay)' : 'Raw'} · ${formatNumber(threshold * 100)}% · PB ${formatNumber(score)}`}

@@ -88,9 +88,8 @@ function BenchmarkGroup({
             s={row.scenario}
             g={row.group}
             si={0}
-            showTargetCol={columns.showTargetCol}
             showHistoryCol={columns.showHistoryCol}
-            threshold={threshold}
+            threshold={columns.showTargetCol ? threshold : undefined}
             settings={settings}
             ranks={row.ranks}
             visibleRankIndices={visibility.visibleRankIndices}

@@ -17,14 +17,11 @@ type RankVisibilityControlsProps = {
 }
 
 type BenchmarkControlsProps = RankVisibilityControlsProps & {
-  showTargetCol: boolean
-  setShowTargetCol: (v: boolean) => void
   showHistoryCol: boolean
   setShowHistoryCol: (v: boolean) => void
 }
 
 export function BenchmarkControls({
-  showTargetCol, setShowTargetCol,
   showHistoryCol, setShowHistoryCol,
   ...visibility
 }: BenchmarkControlsProps) {
@@ -33,7 +30,6 @@ export function BenchmarkControls({
       <div className="space-y-3">
         <h3 className="text-sm font-medium text-primary">Feature Columns</h3>
         <div className="flex flex-wrap gap-4">
-          <Toggle size="sm" label="Target" checked={showTargetCol} onChange={setShowTargetCol} />
           <Toggle size="sm" label="History" checked={showHistoryCol} onChange={setShowHistoryCol} />
         </div>
       </div>

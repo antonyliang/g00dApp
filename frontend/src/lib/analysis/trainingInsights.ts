@@ -1,6 +1,6 @@
 import { detectScoring } from '../trainer/scoring'
 import { normalizeScenarioKey } from '../utils'
-import { aimRating, RATING_WINDOW, type RatingHistory, type RatingRun } from './aimRating'
+import { aimRating, RATING_GRACE_DAYS, RATING_WINDOW, type RatingHistory, type RatingRun } from './aimRating'
 import { DEFAULT_MODIFIERS, type FamilyOverrides } from './scenarioModifiers'
 import { median, percentile } from './scenario-stats'
 import { dayNumber } from './training'
@@ -21,8 +21,8 @@ export type TrainingInsight = {
 
 // Rank training needs and evidence quality independently of Aim Rating impact.
 const priority: Record<InsightCategory, number> = {
-  regression: 80, recalibrate: 70, consistency: 60, imbalance: 55,
-  transfer: 50, plateau: 45, momentum: 40, baseline: 30,
+  regression: 80, consistency: 60, imbalance: 55,
+  transfer: 50, plateau: 45, momentum: 40, baseline: 30, recalibrate: 20,
 }
 
 type Variant = RatingHistory['progress'][number]
@@ -109,9 +109,15 @@ export function trainingInsights(
         }
       }
       const sessions = days.filter(s => s.day >= end - 28 && s.runs >= 3)
-      const trend = (sessions.at(-1)?.day ?? -Infinity) >= end - 7 ? trendFor(sessions) : null
+      // Weekly practice can produce six comparable days without fitting in four weeks.
+      // Only extend the comparison when the recent half still spans three active weeks or less.
+      const comparison = sessions.length < 6 && (sessions.at(-3)?.day ?? -Infinity) >= end - 21
+        ? days.filter(s => s.day >= end - 42 && s.runs >= 3).slice(-6)
+        : sessions
+      const active = (sessions.at(-1)?.day ?? -Infinity) >= end - 7
+      const trend = active ? trendFor(comparison) : null
       const familiar = days.filter(s => s.runs >= 3).length >= 3
-      return [{ ...variant, last: last.day, sessions, trend, familiar }]
+      return [{ ...variant, last: last.day, sessions, active, trend, familiar }]
     }).sort((a, b) => b.last - a.last || b.samples - a.samples || a.name.localeCompare(b.name))
     recentTotal += recent
     priorTotal += prior
@@ -142,16 +148,31 @@ export function trainingInsights(
         `Share of practice fell from ${Math.round(100 * prior / priorTotal)}% over four weeks to ${Math.round(100 * recent / recentTotal)}% in the last two weeks.`)
     }
     const established = profiles.filter(p => p.qualified)
-    if (established.length && established[0].last < end - 29) {
-      const idle = end - established[0].last - 1
-      suggest('recalibrate', established[0].name, true,
+    // The strongest established variant determines this family's opening weight.
+    // A recent return can leave it below full confidence even within the grace period.
+    const strongest = established.sort((a, b) => (b.recovery?.confidence ?? 0) - (a.recovery?.confidence ?? 0))[0]
+    if (strongest?.recovery?.runs) {
+      const { confidence, runs, idleDays } = strongest.recovery
+      const percent = Math.min(99, Math.round(100 * confidence))
+      const context = idleDays > RATING_GRACE_DAYS
+        ? `${idleDays} idle days · ${percent}% confidence.`
+        : `${percent}% confidence after returning.`
+      suggest('recalibrate', strongest.name, true,
         'Check your current level after a break. Earlier results carry less weight.',
-        `${idle} full days since the last established variant was played. Confidence decays after 28 idle days.`, 4 * (1 - 2 ** (-(idle - 28) / 30)))
+        `${context} Aim for ${runs} ${runs === 1 ? 'play' : 'plays'} total today on ${strongest.name} to restore full confidence tomorrow.`,
+        4 * (1 - confidence))
     }
-    for (const { name, samples, sessions, last, trend } of profiles) {
+    for (const { name, samples, sessions, last, active, trend } of profiles) {
       if (!established.length && samples >= RATING_WINDOW - 8 && samples < RATING_WINDOW && last >= end - 14) {
         suggest('baseline', name, true, 'Finish collecting a reliable baseline for this family.',
           `${samples} of ${RATING_WINDOW} effective runs recorded after familiarization.`)
+      }
+      if (!active) continue
+      // Within-day consistency does not require two blocks of training days.
+      const gaps = sessions.filter(s => s.runs >= 6).map(s => s.gap)
+      if (gaps.length >= 4 && gaps.filter(gap => gap >= Math.log(1.1)).length >= Math.ceil(gaps.length * 0.75)) {
+        suggest('consistency', name, gaps.length >= 8, 'Work toward repeating your stronger runs more consistently.',
+          `The daily 85th percentile beat the median by a typical ${(100 * Math.expm1(median(gaps))).toFixed(1)}% across ${gaps.length} days.`)
       }
       if (!trend) continue
       const { n, change, noise, sustained, start } = trend
@@ -183,11 +204,6 @@ export function trainingInsights(
         suggest('plateau', name, n === 5, 'Try a different practice cue after a stretch of steady results.',
           `${sessions.length} training days in four weeks. ${evidence}`)
       }
-      const gaps = sessions.filter(s => s.runs >= 6).map(s => s.gap)
-      if (gaps.length >= 4 && gaps.filter(gap => gap >= Math.log(1.1)).length >= Math.ceil(gaps.length * 0.75)) {
-        suggest('consistency', name, gaps.length >= 8, 'Work toward repeating your stronger runs more consistently.',
-          `The daily 85th percentile beat the median by a typical ${(100 * Math.expm1(median(gaps))).toFixed(1)}% across ${gaps.length} days.`)
-      }
     }
   }
   return [...results.values()].sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id))
@@ -199,26 +215,43 @@ const focusCategories: Record<Exclude<TrainingFocus, 'balanced'>, InsightCategor
   momentum: ['momentum'],
 }
 
-/** The caller excludes hidden insights and today's completed scenarios. */
+/** Manual swaps retain all eligible scenarios, including the full recalibration list. */
+export function trainingMenuOptions(eligible: readonly TrainingInsight[], focus: TrainingFocus): TrainingInsight[] {
+  const candidates = eligible.filter(item => focus === 'balanced' || focusCategories[focus].includes(item.category))
+    .sort((a, b) => b.priority - a.priority)
+  const names = new Set<string>()
+  return candidates.filter(item => {
+    const key = normalizeScenarioKey(item.name)
+    if (names.has(key)) return false
+    names.add(key)
+    return true
+  })
+}
+
 export function trainingMenu(
   eligible: readonly TrainingInsight[], focus: TrainingFocus, limit: number, uniqueFamilies: boolean,
 ): TrainingInsight[] {
-  const candidates = eligible.filter(item => focus === 'balanced' || focusCategories[focus].includes(item.category))
-    .sort((a, b) => b.priority - a.priority)
+  const candidates = trainingMenuOptions(eligible, focus)
   const chosen: TrainingInsight[] = []
-  const names = new Set<string>()
   const families = new Set<string>()
   const categories = new Set<InsightCategory>()
+  const selected = new Set<TrainingInsight>()
+  let recalibrations = 0
   // One pass for distinct needs, then fill remaining slots by priority.
   for (const diversify of focus === 'balanced' ? [true, false] : [false]) {
     for (const item of candidates) {
       if (chosen.length >= limit) return chosen
       if (diversify && categories.has(item.category)) continue
       if (uniqueFamilies && families.has(item.family)) continue
-      const key = normalizeScenarioKey(item.name)
-      if (names.has(key)) continue
+      if (selected.has(item)) continue
+      if (focus === 'balanced' && item.category === 'recalibrate') {
+        // Allow one revisit even with no other evidence, then one per pair of other needs.
+        const other = chosen.length - recalibrations
+        if (recalibrations >= Math.max(1, Math.ceil(other / 2))) continue
+        recalibrations++
+      }
+      selected.add(item)
       chosen.push(item)
-      names.add(key)
       families.add(item.family)
       categories.add(item.category)
     }

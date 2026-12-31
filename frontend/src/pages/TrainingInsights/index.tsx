@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, ListPlus, Play, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/shared/Button'
@@ -27,7 +27,7 @@ export function TrainingInsightsPage() {
   const menu = useMenuDestination()
   const { play, launching, launchError } = useScenarioLaunch()
   const [hidden, setHidden] = useUIState<Record<string, number | null>>('insights:hidden', {})
-  const [filter, setFilter] = useState<Filter>('top')
+  const [selectedFilter, setFilter] = useState<Filter>('top')
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [selected, setSelected] = useState<string[]>([])
   const [building, setBuilding] = useState(false)
@@ -37,6 +37,8 @@ export function TrainingInsightsPage() {
 
   const visible = insights.filter(item => hidden[item.id] !== null && (hidden[item.id] ?? 0) <= now)
   const muted = insights.filter(item => hidden[item.id] === null || (hidden[item.id] ?? 0) > now)
+  // A snooze can expire while the Hidden view is open.
+  const filter = selectedFilter === 'hidden' && !muted.length ? 'top' : selectedFilter
   const recommended = trainingMenu(visible, 'balanced', 6, true)
   const rows = filter === 'top' ? recommended
     : filter === 'hidden' ? muted : filter === 'all' ? visible : visible.filter(item => item.category === filter)
@@ -48,11 +50,19 @@ export function TrainingInsightsPage() {
     const count = visible.filter(item => item.category === key).length
     if (count || key === filter) filters.push([key, categories[key].label, count])
   }
-  filters.push(['hidden', 'Hidden', muted.length])
+  if (muted.length) filters.push(['hidden', 'Hidden', muted.length])
 
   function hide(id: string, until: number | null) {
+    if (selectedFilter !== filter) setFilter(filter)
     setHidden({ ...hidden, [id]: until })
     setSelected(selected.filter(key => key !== id))
+  }
+
+  function restore(id: string) {
+    const next = { ...hidden }
+    delete next[id]
+    setHidden(next)
+    if (muted.length === 1) setFilter('top')
   }
 
   function add(names: string[]) {
@@ -109,35 +119,30 @@ export function TrainingInsightsPage() {
       </div>
       {!rows.length && <div className="rounded-xl border border-primary p-6">
         <h3 className="font-semibold">{insights.length ? 'No insights in this view' : 'Building your training history'}</h3>
-        <p className="mt-2 text-secondary">{insights.length ? 'Check All or Hidden to see other recommendations.'
+        <p className="mt-2 text-secondary">{insights.length ? (muted.length ? 'Check All or Hidden to see other recommendations.' : 'Check All to see other recommendations.')
           : 'No clear signals yet. For a trend, practice the same scenario at least three times on each of six days within four weeks. A single bad session won’t trigger a regression warning.'}</p>
         {!runs.length && <Link className="text-accent-light" to="/settings">Check your stats directory in Settings</Link>}
       </div>}
       <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         {rows.map(item => {
           const { id, variants } = item
-          const { icon: Icon, label, color } = categories[item.category]
           const name = variants.includes(choices[id]) ? choices[id] : item.name
           const present = menu.present.has(normalizeScenarioKey(name))
           const checked = selected.includes(id)
           return <article key={id} className={'flex flex-col gap-3 rounded-xl border bg-surface-2 p-4 ' + (checked ? 'border-[var(--shell-accent)]' : 'border-primary')}>
             <div className="flex items-center justify-between gap-2">
-              <span className={'flex items-center gap-2 text-xs font-semibold ' + color}><Icon size={16} />{label}</span>
+              <InsightLabel category={item.category} reason={item.reason} />
               {filter !== 'hidden' && <input type="checkbox" className="size-4" aria-label={'Select ' + name}
                 disabled={present} checked={checked && !present}
                 onChange={e => setSelected(e.target.checked ? [...selected, id] : selected.filter(key => key !== id))} />}
             </div>
             <div className="flex-1">
               <h3 className="break-words text-lg font-semibold">{item.name}</h3>
-              <p className="mt-1 text-secondary">{item.reason}</p>
-              <details className="mt-2 text-xs text-secondary">
-                <summary className="w-fit cursor-pointer hover:text-primary">Why this recommendation?</summary>
-                <p className="mt-2 leading-relaxed">{item.evidence}</p>
-              </details>
+              <p className="mt-1 leading-relaxed text-secondary">{item.evidence}</p>
             </div>
             {filter === 'hidden' ? <div className="flex items-center justify-between">
               <span className="text-xs text-secondary">{hidden[id] === null ? 'Dismissed' : 'Snoozed until ' + new Date(hidden[id]!).toLocaleDateString()}</span>
-              <Button onClick={() => hide(id, 0)}>Restore</Button>
+              <Button onClick={() => restore(id)}>Restore</Button>
             </div> : <>
               {variants.length > 1 && <label className="flex items-center gap-2 text-xs text-secondary">Practice
                 <select className={field + ' flex-1'} value={name} onChange={e => {
@@ -156,7 +161,7 @@ export function TrainingInsightsPage() {
                 <details className="ml-auto text-xs text-secondary">
                   <summary className="cursor-pointer">More</summary>
                   <div className="mt-2 flex flex-col gap-2">
-                    <button onClick={() => hide(id, Date.now() + 7 * 86400000)}>Snooze 7 days</button>
+                    <button onClick={() => hide(id, now + 7 * 86400000)}>Snooze 7 days</button>
                     <button onClick={() => hide(id, null)}>Dismiss</button>
                   </div>
                 </details>
@@ -168,10 +173,28 @@ export function TrainingInsightsPage() {
       <details className="px-1 text-xs leading-relaxed text-secondary">
         <summary className="w-fit cursor-pointer">How recommendations work</summary>
         <p className="mt-2">Recommended mixes up to six families across different training needs. Trends compare daily medians in two groups of three to five training days and account for normal variation. Shorter gauntlet times count as improvement. These suggestions don’t predict rating gains.</p>
+        <p>Recalibrate shows a total for today, including plays you’ve already made on the suggested scenario. Each play restores five percentage points of confidence after midnight, even past the eight-run cap on score weighting.</p>
         <p>Use All to compare signals for the same family. Inspect opens the selected scenario’s history. Snooze or dismiss a suggestion to hide it for that family. Restore it under Hidden while the signal is still present.</p>
       </details>
     </div>
     {building && <MenuBuilder insights={visible} today={played} unavailable={menu.present}
       destination={menu.label} onClose={() => setBuilding(false)} onAdd={add} />}
   </div>
+}
+
+function InsightLabel({ category, reason }: { category: InsightCategory; reason: string }) {
+  const { icon: Icon, label, color } = categories[category]
+  const tooltipId = useId()
+  const [open, setOpen] = useState(false)
+  return <span className="relative" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+    <span tabIndex={0} aria-describedby={open ? tooltipId : undefined}
+      className={'flex cursor-help items-center gap-2 text-xs font-semibold ' + color}
+      onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+      onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}>
+      <Icon aria-hidden size={16} />{label}
+    </span>
+    {open && <span id={tooltipId} role="tooltip" className="absolute left-0 top-full z-10 w-64 max-w-[75vw] pt-1">
+      <span className="block rounded-lg border border-secondary bg-surface-3 px-3 py-2 text-xs leading-relaxed text-primary shadow-lg">{reason}</span>
+    </span>}
+  </span>
 }

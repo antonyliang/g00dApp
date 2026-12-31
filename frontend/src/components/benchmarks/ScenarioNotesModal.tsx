@@ -9,12 +9,13 @@ type ScenarioNotesModalProps = {
   scenarioName: string
   initialNotes: string
   initialSens: string
+  showFormula: boolean
   initialFormula: string
   onSave: (notes: string, sens: string, formula: string) => Promise<void>
 }
 
 /** Mount it only while open: the fields start from the initial values once. */
-export function ScenarioNotesModal({ onClose, scenarioName, initialNotes, initialSens, initialFormula, onSave }: ScenarioNotesModalProps) {
+export function ScenarioNotesModal({ onClose, scenarioName, initialNotes, initialSens, showFormula, initialFormula, onSave }: ScenarioNotesModalProps) {
   const [notes, setNotes] = useState(initialNotes)
   const [sens, setSens] = useState(initialSens)
   const [mode, setMode] = useState(initialFormula)
@@ -67,27 +68,29 @@ export function ScenarioNotesModal({ onClose, scenarioName, initialNotes, initia
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label htmlFor="target-formula" className="block text-xs font-semibold text-secondary uppercase tracking-wide">
-              Target Formula
-            </label>
-            <select
-              id="target-formula"
-              value={mode}
-              onChange={e => setMode(e.target.value)}
-              className="w-full bg-primary border border-primary rounded px-3 py-2.5 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition-all"
-            >
-              <option value="">Automatic in Trainer</option>
-              {TARGET_MODES.map(m => (
-                <option key={m} value={m}>
-                  {TARGET_MODE_LABELS[m]}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-tertiary">
-              Use Raw for points earned during a timed run. For gauntlets that start at 1,000 and lose one point per second, choose Decay.
-            </p>
-          </div>
+          {showFormula && (
+            <div className="space-y-2">
+              <label htmlFor="target-formula" className="block text-xs font-semibold text-secondary uppercase tracking-wide">
+                Target Formula
+              </label>
+              <select
+                id="target-formula"
+                value={mode}
+                onChange={e => setMode(e.target.value)}
+                className="w-full bg-primary border border-primary rounded px-3 py-2.5 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition-all"
+              >
+                <option value="">Automatic in Trainer</option>
+                {TARGET_MODES.map(m => (
+                  <option key={m} value={m}>
+                    {TARGET_MODE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-tertiary">
+                Use Raw for points earned during a timed run. For gauntlets that start at 1,000 and lose one point per second, choose Decay.
+              </p>
+            </div>
+          )}
 
           <div className="space-y-2 flex flex-col">
             <label htmlFor="notes" className="block text-xs font-semibold text-secondary uppercase tracking-wide">

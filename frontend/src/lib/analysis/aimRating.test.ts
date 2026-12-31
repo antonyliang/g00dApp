@@ -28,7 +28,7 @@ describe('Aim Rating', () => {
     expect(history.qualified).toBe(9)
     expect(history.progress).toHaveLength(10)
     expect(history.progress.at(-1)).toEqual({
-      name: 'Focus', family: 'focus', qualified: false, familiarization: 40, familiarizationTarget: 40, samples: 11,
+      name: 'Focus', family: 'focus', qualified: false, recovery: null, familiarization: 40, familiarizationTarget: 40, samples: 11,
     })
     expect(aimRating(ten, '2026-01-06').qualified).toBe(0)
   })
@@ -99,6 +99,14 @@ describe('Aim Rating', () => {
     expect(active.familyPoints).toBeCloseTo(2000 * Math.log2(active.after / active.before) / 3)
     expect(returning.points).toBeCloseTo(100 * Math.log2(returning.after / returning.before) / 3)
     expect(active.points).toBeCloseTo(200 * Math.log2(active.after / active.before) / 3)
+  })
+
+  it('reports tomorrow’s recovery after each completed day without counting live runs', () => {
+    const half = [...baseline('Focus'), ...plays('Focus', '2026-03-06', 128, 4)]
+    expect(aimRating(half, '2026-03-06').progress[0].recovery).toEqual({ confidence: 0.5, runs: 10, idleDays: 58 })
+    expect(aimRating(half, '2026-03-07').progress[0].recovery).toEqual({ confidence: 0.7, runs: 6, idleDays: 0 })
+    const complete = [...half, ...plays('Focus', '2026-03-07', 128, 6)]
+    expect(aimRating(complete, '2026-03-08').progress[0].recovery).toEqual({ confidence: 1, runs: 0, idleDays: 0 })
   })
 
   it('ignores familiarization scores and trims two effective runs per tail', () => {

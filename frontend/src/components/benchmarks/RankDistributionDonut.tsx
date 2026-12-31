@@ -40,22 +40,26 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex }: Rank
     return cat.groups?.[groupIndex]?.scenarios ?? []
   }, [progress, level, cat, groupIndex])
 
-  const counts = useMemo(() => rankCounts(scopeScenarios, rankDefs.length), [scopeScenarios, rankDefs.length])
-  const labels = useMemo(() => ['Unranked', ...rankDefs.map(r => r.name)], [rankDefs])
-  const bgColors = useMemo(() => [theme.neutral, ...rankDefs.map(r => r.color)], [rankDefs, theme.neutral])
+  const ranks = useMemo(() => {
+    const counts = rankCounts(scopeScenarios, rankDefs.length)
+    return [{ name: 'Unranked', color: theme.neutral }, ...rankDefs]
+      .map((rank, index) => ({ ...rank, count: counts[index] }))
+      .filter(rank => rank.count > 0)
+  }, [scopeScenarios, rankDefs, theme.neutral])
 
-  const data = useMemo(() => ({
-    labels,
-    datasets: [
-      {
+  const data = useMemo(() => {
+    const colors = ranks.map(rank => rank.color)
+    return {
+      labels: ranks.map(rank => rank.name),
+      datasets: [{
         label: 'Scenarios by achieved rank',
-        data: counts,
-        backgroundColor: bgColors,
-        borderColor: bgColors,
+        data: ranks.map(rank => rank.count),
+        backgroundColor: colors,
+        borderColor: colors,
         borderWidth: 1,
-      }
-    ]
-  }), [labels, counts, bgColors])
+      }],
+    }
+  }, [ranks])
 
   const options = useMemo<ChartOptions<'doughnut'>>(() => ({
     responsive: true,
@@ -132,7 +136,7 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex }: Rank
           )}
         </div>
         <div className="flex-1 min-h-0">
-          {!scopeScenarios.length || !rankDefs.length ? (
+          {!ranks.length || !rankDefs.length ? (
             <div className="h-full flex items-center justify-center text-sm text-secondary">No data.</div>
           ) : (
             <div className="h-full grid grid-cols-2 grid-rows-1 items-center gap-4">
@@ -140,13 +144,13 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex }: Rank
                 <Doughnut data={data} options={options} />
               </div>
               <dl aria-label="Scenarios by achieved rank" className="max-h-full overflow-y-auto text-sm pr-2">
-                {labels.map((label, index) => (
+                {ranks.map(({ name, color, count }, index) => (
                   <div key={index} className="flex items-center gap-2 py-1">
                     <dt className="flex gap-2 items-center min-w-0">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: bgColors[index] }} />
-                      <span className="truncate" title={label}>{label}</span>
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                      <span className="truncate" title={name}>{name}</span>
                     </dt>
-                    <dd className="ml-auto tabular-nums font-medium">{counts[index]}</dd>
+                    <dd className="ml-auto tabular-nums font-medium">{count}</dd>
                   </div>
                 ))}
               </dl>

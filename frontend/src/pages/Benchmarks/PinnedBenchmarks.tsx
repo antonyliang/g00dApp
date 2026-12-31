@@ -27,10 +27,10 @@ export function PinnedBenchmarks({ ids, byId, selected, onOpen, onExplore, onMov
   }
 
   const movable = ids.length > 1
-  const item = 'flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 font-semibold text-secondary hover:bg-hover hover:text-primary aria-[current=page]:bg-surface-3 aria-[current=page]:text-accent-light'
-  return <nav aria-label="Pinned benchmarks" className="flex min-w-[min(100%,20rem)] flex-1 items-center gap-2 text-sm">
-    <button type="button" aria-current={!selected ? 'page' : undefined} className={item} onClick={onExplore}>
-      <LayoutGrid size={16} /> Explore
+  const item = 'flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 font-semibold text-secondary hover:bg-hover hover:text-primary aria-[current=page]:bg-surface-3 aria-[current=page]:text-accent-light'
+  return <nav aria-label="Pinned benchmarks" className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+    <button type="button" aria-label="Explore" title="Explore benchmarks" aria-current={!selected ? 'page' : undefined} className={item} onClick={onExplore}>
+      <LayoutGrid size={16} />
     </button>
     <span aria-hidden className="h-5 w-px shrink-0 bg-[var(--border-secondary)]" />
     {selected && !ids.includes(selected) && <h1 className="max-w-[45%] shrink-0 truncate px-2 text-base font-semibold" title={byId[selected]?.benchmarkName}>

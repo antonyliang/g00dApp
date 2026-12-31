@@ -5,9 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { nextMilestone, rankCounts, scenarioStep } from '../../../lib/benchmarks/rankAnalysis'
 import { benchmarkStanding } from '../../../lib/benchmarks/standing'
 import type { Benchmark, BenchmarkProgress } from '../../../types/ipc'
+import { RankDistributionDonut } from '../../../components/benchmarks/RankDistributionDonut'
+import { Doughnut } from 'react-chartjs-2'
 import { AnalysisTab } from './Analysis'
 
-vi.mock('react-chartjs-2', () => ({ Bar: () => null, Radar: () => null, Doughnut: () => null }))
+vi.mock('react-chartjs-2', () => ({ Bar: () => null, Radar: () => null, Doughnut: vi.fn(() => null) }))
 afterEach(cleanup)
 
 const ranks = ['Viridian', 'Cerulean', 'Lavender'].map(name => ({ name, color: '#00ffff' }))
@@ -29,6 +31,8 @@ it('shows counts without hover, plus group and per-scenario progress to the next
       standing={benchmarkStanding(progress, bench, 'All')} />
   </MemoryRouter>)
   const distribution = within(screen.getByLabelText('Scenarios by achieved rank'))
+  expect(distribution.queryByText('Unranked')).toBeNull()
+  expect(distribution.queryByText('Lavender')).toBeNull()
   expect(distribution.getByText('Viridian').parentElement?.nextElementSibling?.textContent).toBe('2')
   expect(distribution.getByText('Cerulean').parentElement?.nextElementSibling?.textContent).toBe('4')
   expect(screen.getByText('1 / 2 groups at this rank or higher')).toBeTruthy()
@@ -53,4 +57,28 @@ it('distinguishes energy requirements from scenario coverage, including the last
   expect(milestone('complete')).toMatchObject({ unit: 'scenarios', value: 4, target: 6 })
   expect(milestone('unknown')).toMatchObject({ unit: 'scenarios', value: 4, target: 6 })
   expect(milestone('basic', { ...progress, categories: [{ name: 'Test', groups: [{ scenarios: [scenario(300)] }] }] })).toBeNull()
+})
+
+it('keeps nonempty ranks and their original colors together when an intermediate rank is empty', () => {
+  const data = {
+    ...progress, ranks: ranks.map((rank, i) => ({ ...rank, color: ['red', 'green', 'blue'][i] })),
+    categories: [{ name: 'Tracking', groups: [{ scenarios: [50, 300, 310].map(scenario) }] }],
+  }
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <RankDistributionDonut bench={bench} difficultyIndex={0} progress={data} />
+  </MemoryRouter>)
+  const distribution = within(screen.getByLabelText('Scenarios by achieved rank'))
+  expect(distribution.getAllByRole('term').map(term => term.textContent)).toEqual(['Unranked', 'Lavender'])
+  expect(vi.mocked(Doughnut).mock.lastCall?.[0].data).toMatchObject({
+    labels: ['Unranked', 'Lavender'],
+    datasets: [{ data: [1, 2], backgroundColor: [expect.any(String), 'blue'] }],
+  })
+})
+
+it('shows the empty state when no scenarios contribute to the distribution', () => {
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <RankDistributionDonut bench={bench} difficultyIndex={0} progress={{ ...progress, categories: [] }} />
+  </MemoryRouter>)
+  expect(screen.getByText('No data.')).toBeTruthy()
+  expect(screen.queryByLabelText('Scenarios by achieved rank')).toBeNull()
 })

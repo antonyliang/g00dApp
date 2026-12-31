@@ -143,6 +143,7 @@ export function useBenchmarkRowActions(seedRatio?: number): {
           scenarioName={notesState.scenario}
           initialNotes={notesState.notes}
           initialSens={notesState.sens}
+          showFormula={seedRatio != null}
           initialFormula={notesState.formula}
           onClose={() => setNotesState(s => ({ ...s, open: false }))}
           onSave={(notes, sens, formula) => saveNote(notesState.scenario, notes, sens, formula)}

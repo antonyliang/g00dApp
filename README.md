@@ -50,16 +50,16 @@ Scroll to **Family contributions** and expand a family. Each variant compares ag
 
 Pasu fell 2.45% in the same period. Select its name to inspect recent runs. If the decline persists across sessions, add it to your next menu and try one technique change. Use the rating to spot patterns, then choose practice based on what you want to improve.
 
-Under **Settings → Advanced → Aim Rating**, use **Build dictionary** to review additional words to ignore when matching names. **Show scenario families** lets you move scenarios to an existing or new family, separate them, or restore automatic grouping. Changes recalculate history without editing your CSVs. See [how families and ratings are calculated](docs/aim-rating-families.md).
+Under **Settings → Advanced → Aim Rating**, use **Build dictionary** to review additional words to ignore when matching names. **Show scenario families** lets you move selected scenarios, separate them, or restore automatic grouping. To combine groups, choose **Merge family** on the source, pick the family to keep, then confirm and choose **Save families**. Changes recalculate history without editing your CSVs. See [how families and ratings are calculated](docs/aim-rating-families.md).
 
 ## Choose what to practice
 
-Open **Review → Training Insights**. The recommended view mixes up to six families. **All** shows every current suggestion. Open **Why this recommendation?** to see the evidence, or **Inspect** to check your history before acting. Suggestions prioritize practice needs and evidence, with no reward for projected rating gains.
+Open **Review → Training Insights**. **Recommended** mixes up to six families. Balanced menus prioritize recent training signals and include at most one recalibration per two other suggestions, rounded up. If only recalibrations qualify, you’ll see one. **All** shows every current suggestion. Choose **Recalibrate neglected skills** in the menu builder for a longer review session. Each card shows the evidence. Hover over its category icon or focus the category label to see the practice advice. Choose **Inspect** to check your history before acting. Suggestions prioritize practice needs and evidence, with no reward for projected rating gains.
 
 | Insight | What to try |
 | --- | --- |
 | Recent regression | Review technique after several training days below your usual range. |
-| Recalibrate | Revisit a previously established family after more than 28 idle days. |
+| Recalibrate | Use the suggested play count to restore confidence after a break. The target includes plays already made today. |
 | Plateau | Try a different technique cue when frequent practice has produced little change. |
 | Momentum | Repeat a recent improvement to see whether it holds. |
 | Consistency | Work on reproducing your stronger runs more often. |
@@ -67,7 +67,9 @@ Open **Review → Training Insights**. The recommended view mixes up to six fami
 | Training imbalance | Check whether a smaller share of practice was intentional. |
 | Transfer validation | Test a related variant to see whether a gain carries over. |
 
-A trend needs at least six completed training days in the last four weeks with three or more usable runs per day and recent practice in the last week. Other insights have their own criteria. A suggestion is a reason to investigate. It cannot tell you why your performance changed.
+**Recalibration example.** At 50% confidence, the suggested scenario needs 10 plays to return to full confidence. Each play restores five percentage points, even past the eight-run daily cap on score weighting. If you play four times today, the next day’s recommendation drops to six.
+
+A trend needs six completed training days with at least three usable runs each, including a day in the last week. If four weeks of history are too sparse, the comparison can reach back six weeks when three days fall within the last three weeks. Consistency can appear after four days with at least six runs each. Other insights have their own criteria. A suggestion is a reason to investigate. It cannot tell you why your performance changed.
 
 - **Pick scenarios yourself.** Choose a variant on a card and select **Add to menu**, or check several cards across filters and add them together. **More** lets you snooze a suggestion for seven days or dismiss it. Use **Hidden** to restore it while the signal is present.
 - **Build a menu.** Choose the destination under **Add to**, then select **Build recommended menu**. Choose a focus and size, preview the selection, swap or remove scenarios, and confirm. The default skips scenarios trained today and limits each family to one slot. If too few suggestions qualify, the preview shows the smaller set.

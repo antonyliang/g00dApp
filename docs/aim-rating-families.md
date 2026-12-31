@@ -16,9 +16,13 @@ Group names by exact equality after normalization and removal of recognized diff
 
 Settings → Advanced → Aim Rating scans local history on demand. An extra term is suggested when removing that word would join two existing groups. Review the examples and the family preview before applying. Approved terms apply across the device, including future scenarios. Changes replay the full history. The scan never edits the stats files.
 
-Choose **Show scenario families** to search local history and select one or more scenarios. Enter an existing or new family name and choose **Move to family**. **Make independent** separates each selected scenario, even if the dictionary matches it. **Independent** collects singletons for display only. Each counts separately toward calibration and rating.
+Choose **Settings → Advanced → Aim Rating → Show scenario families** to review the current groups.
 
-Review the new groups and choose **Save families**. Manual assignments remain in effect across dictionary changes on this device. To remove them, select the scenarios, choose **Restore automatic** and save again.
+- **Move selected scenarios.** Check one or more scenarios, then choose **Move to family**. Search by family or member name and select a destination, or choose **+ New family**. Check the resulting size and confirm the move.
+- **Merge two families.** Choose **Merge family** on the group you want to move. Select the family you want to keep and choose **Merge families**. This moves every current member of the source, including members hidden by your search. New scenarios still follow the dictionary.
+- **Separate variants.** Choose **Make independent** to keep each selected scenario separate, even if the dictionary matches it. **Independent** collects singletons for display only. Each counts separately toward calibration and rating.
+
+Use **Undo** to reverse the last edit or **Cancel** to discard all pending changes. Choose **Save families** to apply your edits. Manual assignments take priority over the dictionary on this device. To remove them, select the scenarios, choose **Restore automatic** and save again.
 
 ## Baselines and performance
 

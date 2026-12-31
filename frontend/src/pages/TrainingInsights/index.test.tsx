@@ -50,7 +50,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks() })
 it('lets the user inspect evidence, pick a sibling and add to the active session without touching its plan', () => {
   const result = setup()
   const card = within(screen.getByText('Focus', { selector: 'h3' }).closest('article')!)
-  fireEvent.click(card.getByText('Why this recommendation?'))
+  expect(card.queryByText('Why this recommendation?')).toBeNull()
   expect(card.getByText(/-20.0%/)).toBeTruthy()
   fireEvent.change(card.getByRole('combobox'), { target: { value: 'Focus Easy' } })
   fireEvent.click(card.getByText('Play'))
@@ -104,4 +104,58 @@ it('keeps dismissed and snoozed items out of recommendations until restored', ()
   fireEvent.click(screen.getAllByText('Restore')[0])
   fireEvent.click(screen.getByText('All · 2'))
   expect(screen.getByLabelText('Select Focus')).toBeTruthy()
+})
+
+it('shows evidence immediately and explains the category on hover and keyboard focus', () => {
+  setup()
+  const card = within(screen.getByText('Focus', { selector: 'h3' }).closest('article')!)
+  const label = card.getByText('Recent regression')
+  expect(card.getByText(/-20.0%/).closest('details')).toBeNull()
+  expect(card.queryByText(/Review your technique/)).toBeNull()
+  fireEvent.mouseEnter(label.querySelector('svg')!)
+  expect(card.getByRole('tooltip').textContent).toContain('Review your technique')
+  fireEvent.mouseLeave(label)
+  expect(card.queryByRole('tooltip')).toBeNull()
+  fireEvent.focus(label)
+  expect(label.getAttribute('aria-describedby')).toBe(card.getByRole('tooltip').id)
+  fireEvent.keyDown(label, { key: 'Escape' })
+  expect(card.queryByRole('tooltip')).toBeNull()
+})
+
+it('removes Hidden and returns to recommendations when the last hidden card is restored', () => {
+  const result = setup()
+  expect(screen.queryByRole('button', { name: /^Hidden/ })).toBeNull()
+  fireEvent.click(screen.getAllByText('Dismiss')[0])
+  fireEvent.click(screen.getAllByText('Snooze 7 days')[0])
+  fireEvent.click(screen.getByText('Hidden · 2'))
+  fireEvent.click(screen.getAllByText('Restore')[0])
+  expect(screen.getByText('Hidden · 1').getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(screen.getByText('Restore'))
+  expect(screen.queryByRole('button', { name: /^Hidden/ })).toBeNull()
+  expect(screen.getByText('Recommended · 3').getAttribute('aria-pressed')).toBe('true')
+  expect(result.current.hidden[0]).toEqual({})
+})
+
+it('leaves Hidden when its last snooze expires and stays on recommendations after another dismissal', () => {
+  const result = setup()
+  fireEvent.click(screen.getAllByText('Snooze 7 days')[0])
+  fireEvent.click(screen.getByText('Hidden · 1'))
+  const id = Object.keys(result.current.hidden[0])[0]
+  act(() => result.current.hidden[1]({ [id]: 1 }))
+  expect(screen.queryByRole('button', { name: /^Hidden/ })).toBeNull()
+  fireEvent.click(screen.getAllByText('Dismiss')[0])
+  expect(screen.getByText('Recommended · 2').getAttribute('aria-pressed')).toBe('true')
+})
+
+it('shows the suggested daily play count on the recalibration card without expanding anything', () => {
+  // The last play on November 23 leaves 58 full idle days before January 21.
+  const history = Array.from({ length: 80 }, (_, i) => ({
+    name: 'Tracking', date: '2025-11-' + (14 + Math.floor(i / 8)) + ' 12:00:00', score: 100,
+  }))
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: history, error: null })
+  setup()
+  const card = within(screen.getByText('Tracking', { selector: 'h3' }).closest('article')!)
+  expect(card.getByText(/10 plays total today/).closest('details')).toBeNull()
+  fireEvent.mouseEnter(card.getByText('Recalibrate'))
+  expect(card.getByRole('tooltip').textContent).toContain('Check your current level after a break')
 })

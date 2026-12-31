@@ -2,20 +2,18 @@ import { useBenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
 import { useNavigate } from 'react-router-dom'
 import { scenariosScenarioPath } from '../../lib/routes'
 import { Settings2 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBenchmarkVisibility } from '../../hooks/useBenchmarkVisibility'
 import { usePageState } from '../../hooks/usePageState'
 import { useResizableScenarioColumn } from '../../hooks/useResizableScenarioColumn'
 import { useScenarioPlayCounts } from '../../hooks/useScenarioPlayCounts'
 import { useScrollInteraction } from '../../hooks/useScrollInteraction'
-import { benchmarkColumnsTemplate, benchmarkExcludeLeftWidth, type BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
+import { benchmarkColumnsTemplate, type BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
 import type { BenchmarkStanding } from '../../lib/benchmarks/standing'
 import { MISSING_STR } from '../../lib/constants'
 import { normalizePlayCounts, playCountFor } from '../../lib/utils'
 import type { BenchmarkProgress as ProgressModel } from '../../types/ipc'
 import { Modal } from '../shared/Modal'
-import { ThresholdDropdown } from '../shared/ThresholdDropdown'
-import { Toggle } from '../shared/Toggle'
 import { BenchmarkControls } from './BenchmarkControls'
 import { BenchmarkProgressHeader } from './BenchmarkProgressHeader'
 import { BenchmarkScenarioRow } from './BenchmarkScenarioRow'
@@ -23,6 +21,7 @@ import { BenchmarkStandingSummary } from './BenchmarkStandingSummary'
 import { VerticalLabel } from './VerticalLabel'
 
 type BenchmarkProgressProps = {
+  difficultyControl?: ReactNode
   progress: ProgressModel
   /** The rank and energies that go with `progress`. */
   standing: BenchmarkStanding
@@ -35,6 +34,7 @@ type BenchmarkProgressProps = {
 }
 
 export function BenchmarkProgress({
+  difficultyControl,
   progress,
   standing,
   benchmarkId,
@@ -44,8 +44,7 @@ export function BenchmarkProgress({
 
   const containerRef = useRef<HTMLDivElement | null>(null)
 
-  const [threshold, setThreshold] = usePageState<number>('bench:progress:threshold', 0.95)
-  const { settings, actions, overlays } = useBenchmarkRowActions(threshold)
+  const { actions, overlays } = useBenchmarkRowActions()
   const navigate = useNavigate()
   const openHistory = (scenario: string, thresholds: number[]) => actions.openHistory(scenario, thresholds, rankDefs)
   const handleContextMenu = (event: React.MouseEvent, scenario: string, thresholds: number[]) => actions.handleContextMenu(event, scenario, thresholds, rankDefs)
@@ -54,10 +53,8 @@ export function BenchmarkProgress({
     containerRef, categories, `benchmark:${benchmarkId ?? 'default'}:scenarioWidth`,
   )
 
-  const [hScrollEnabled, setHScrollEnabled] = usePageState<boolean>('bench:progress:horizontalScroll', false)
   const [showSettings, setShowSettings] = useState(false)
 
-  const [showTargetCol, setShowTargetCol] = usePageState<boolean>('bench:progress:showTargetCol', true)
   const [showHistoryCol, setShowHistoryCol] = usePageState<boolean>('bench:progress:showHistoryCol', true)
 
   const playCounts = useScenarioPlayCounts()
@@ -77,9 +74,9 @@ export function BenchmarkProgress({
   // One flags object for the geometry, the header cells and the rows, so the
   // positional grid cannot drift out of step with its track list.
   const columnFlags = useMemo<BenchmarkColumnFlags>(() => ({
-    showTargetCol,
+    showTargetCol: false,
     showHistoryCol,
-  }), [showTargetCol, showHistoryCol])
+  }), [showHistoryCol])
 
   const columnArgs = {
     ...columnFlags,
@@ -88,23 +85,15 @@ export function BenchmarkProgress({
     hasEnergy,
   }
   const dynamicColumns = benchmarkColumnsTemplate(columnArgs)
-  const excludeLeftWidth = benchmarkExcludeLeftWidth(columnArgs)
 
-  useScrollInteraction(containerRef, {
-    drag: true,
-    wheelToHorizontal: hScrollEnabled,
-    excludeLeftWidth,
-  })
+  useScrollInteraction(containerRef, { drag: true })
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3 items-center justify-between text-sm text-primary">
         <BenchmarkStandingSummary standing={standing} benchmarkProgress={progress.benchmarkProgress} />
         <div className="flex flex-wrap items-center gap-3">
-          <Toggle size="sm" label="Horizontal scroll" checked={hScrollEnabled} onChange={setHScrollEnabled} />
-          {showTargetCol && (
-            <ThresholdDropdown value={threshold} onChange={setThreshold} />
-          )}
+          {difficultyControl}
           <button
             className="p-1 rounded hover:bg-surface-3 text-primary"
             onClick={() => setShowSettings(true)}
@@ -148,10 +137,7 @@ export function BenchmarkProgress({
                               s={s}
                               g={g}
                               si={si}
-                              showTargetCol={showTargetCol}
                               showHistoryCol={showHistoryCol}
-                              threshold={threshold}
-                              settings={settings}
                               ranks={rankDefs}
                               visibleRankIndices={visibleRankIndices}
                               energy={standing.energy}
@@ -185,8 +171,6 @@ export function BenchmarkProgress({
             toggleManualRank={toggleManualRank}
             resetManual={resetManual}
             autoHidden={autoHidden}
-            showTargetCol={showTargetCol}
-            setShowTargetCol={setShowTargetCol}
             showHistoryCol={showHistoryCol}
             setShowHistoryCol={setShowHistoryCol}
           />

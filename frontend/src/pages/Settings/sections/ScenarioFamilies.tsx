@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Button } from '../../../components/shared/Button'
 import { resolvedFamilyKey, STANDALONE_PREFIX, type FamilyOverrides } from '../../../lib/analysis/scenarioModifiers'
-import { normalizeScenarioKey } from '../../../lib/utils'
+import { normalizeScenarioKey, pluralize } from '../../../lib/utils'
+import { FamilyDestination, type FamilyMove } from './FamilyDestination'
 
 type Props = {
   names: string[]
@@ -16,9 +17,9 @@ export function ScenarioFamilies({ names, modifiers, overrides, disabled, onSave
   const [draft, setDraft] = useState(overrides)
   const [selected, setSelected] = useState<string[]>([])
   const [search, setSearch] = useState('')
-  const [target, setTarget] = useState('')
+  const [move, setMove] = useState<FamilyMove | null>(null)
+  const [lastEdit, setLastEdit] = useState<{ previous: FamilyOverrides; message: string } | null>(null)
   const [error, setError] = useState('')
-  const destination = normalizeScenarioKey(target)
   const query = search.trim().toLowerCase()
   const { groups, choices } = useMemo(() => {
     const families = new Map<string, string[]>()
@@ -32,19 +33,23 @@ export function ScenarioFamilies({ names, modifiers, overrides, disabled, onSave
     const groups = sorted.filter(([, members]) => members.length > 1)
     const singles = sorted.flatMap(([, members]) => members.length === 1 ? members : [])
     if (singles.length) groups.push(['', singles.sort((a, b) => a.localeCompare(b))])
-    const choices = sorted.map(([key]) => key).filter(key => !key.startsWith(STANDALONE_PREFIX))
+    const choices = sorted.filter(([key]) => !key.startsWith(STANDALONE_PREFIX))
+      .sort(([, a], [, b]) => Number(a.length === 1) - Number(b.length === 1))
     return { groups, choices }
   }, [names, modifiers, draft])
 
-  const move = (family: string | null | undefined) => {
+  const apply = (members: string[], family: string | null | undefined) => {
     const next = { ...draft }
-    for (const key of selected) {
+    for (const name of members) {
+      const key = normalizeScenarioKey(name)
       if (family === undefined) delete next[key]
       else next[key] = family
     }
+    const action = family === undefined ? 'Restored automatic grouping for ' : family === null ? 'Separated ' : 'Moved '
+    setLastEdit({ previous: draft, message: action + pluralize(members.length, 'scenario') + (family ? ' into ' + family : '') + '.' })
+    setMove(null)
     setDraft(next)
     setSelected([])
-    setTarget('')
     setSearch('')
     setError('')
   }
@@ -60,25 +65,36 @@ export function ScenarioFamilies({ names, modifiers, overrides, disabled, onSave
   const input = 'min-w-0 rounded border border-primary bg-surface px-2 py-1.5'
   return <div className="space-y-3 border-t border-primary pt-3">
     <h4 className="font-semibold">Scenario families</h4>
-    <p className="text-xs text-secondary">Select scenarios to move them together. Independent scenarios each count as a separate family. Manual assignments take priority over the dictionary.</p>
+    <p className="text-xs text-secondary">Select scenarios to move them, or choose Merge family to move every member together. Independent scenarios count separately.</p>
     <div className="flex flex-wrap items-center gap-2">
       <input type="search" className={input + ' flex-1'} aria-label="Search families and scenarios"
         placeholder="Search families and scenarios" value={search} onChange={event => setSearch(event.target.value)} />
-      <span aria-live="polite">{selected.length} selected</span>
-      <Button variant="ghost" disabled={!selected.length} onClick={() => setSelected([])}>Clear selection</Button>
+      <Button variant="accent" disabled={!selected.length} onClick={() => setMove({ source: null, names: selected })}>
+        Move to family{selected.length > 0 && ' (' + selected.length + ')'}
+      </Button>
     </div>
+    {selected.length > 0 && <div className="flex flex-wrap items-center gap-2">
+      <span className="mr-auto text-xs text-secondary" aria-live="polite">{selected.length} selected</span>
+      <Button onClick={() => apply(selected, null)}>Make independent</Button>
+      <Button onClick={() => apply(selected, undefined)}>Restore automatic</Button>
+      <Button variant="ghost" onClick={() => setSelected([])}>Clear selection</Button>
+    </div>}
     <div className="max-h-80 overflow-y-auto rounded border border-primary bg-surface">
       {groups.map(([key, members]) => {
         const label = key || 'Independent'
         const visible = label.toLowerCase().includes(query) ? members : members.filter(name => name.toLowerCase().includes(query))
         if (!visible.length) return null
         return <div key={key} role="group" aria-label={label}>
-          <h5 className="sticky top-0 bg-surface-3 px-3 py-1.5 font-semibold">{label} · {members.length}</h5>
+          <div className="sticky top-0 flex items-center justify-between gap-2 bg-surface-3 px-3 py-1.5">
+            <h5 className="font-semibold">{label} · {members.length}</h5>
+            {key && choices.length > 1 && <button type="button" className="shrink-0 text-xs font-semibold text-accent-light hover:underline"
+              onClick={() => setMove({ source: key, names: members })}>Merge family</button>}
+          </div>
           {visible.map(name => {
             const id = normalizeScenarioKey(name)
             return <label key={id} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-hover">
-              <input type="checkbox" aria-label={name} checked={selected.includes(id)}
-                onChange={event => setSelected(event.target.checked ? [...selected, id] : selected.filter(item => item !== id))} />
+              <input type="checkbox" aria-label={name} checked={selected.includes(name)}
+                onChange={event => setSelected(event.target.checked ? [...selected, name] : selected.filter(item => item !== name))} />
               {name}
               {Object.hasOwn(draft, id) && <span className="ml-auto text-xs text-secondary">
                 {draft[id] === null ? 'Manually independent' : 'Manual · ' + draft[id]}
@@ -89,14 +105,15 @@ export function ScenarioFamilies({ names, modifiers, overrides, disabled, onSave
       })}
       <p className="hidden p-3 text-secondary only:block">No matching scenarios.</p>
     </div>
-    <div className="flex flex-wrap items-center gap-2">
-      <input className={input + ' flex-1'} list="rating-families" aria-label="Destination family"
-        placeholder="Existing or new family" value={target} onChange={event => setTarget(event.target.value)} />
-      <datalist id="rating-families">{choices.map(key => <option key={key} value={key} />)}</datalist>
-      <Button disabled={!selected.length || !destination} onClick={() => move(destination)}>Move to family</Button>
-      <Button disabled={!selected.length} onClick={() => move(null)}>Make independent</Button>
-      <Button disabled={!selected.length} onClick={() => move(undefined)}>Restore automatic</Button>
-    </div>
+    {move && <FamilyDestination move={move} families={choices} onApply={apply} onClose={() => setMove(null)} />}
+    {lastEdit && <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-3 px-3 py-2">
+      <span aria-live="polite">{lastEdit.message} Unsaved changes.</span>
+      <Button variant="ghost" onClick={() => {
+        setDraft(lastEdit.previous)
+        setLastEdit(null)
+        setError('')
+      }}>Undo</Button>
+    </div>}
     <p className="text-xs text-secondary">Saving recalculates your full Aim Rating history on this device. Your scores stay unchanged.</p>
     {error && <p role="alert" className="text-danger">{error}</p>}
     <div className="flex gap-2">
