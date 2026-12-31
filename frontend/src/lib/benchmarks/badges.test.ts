@@ -22,14 +22,14 @@ it('keeps one earned rank per favorite using cleared thresholds and difficulty o
     3: progress(['Grandmaster'], 99), 4: progress(['Lavender'], 150),
   })
   expect(results.get('air')).toMatchObject([
-    { label: 'Voltaic S5', title: 'Voltaic S5 · Intermediate', rank: { name: 'Jade', color: '#abc' } },
-    { label: 'Viscose S2', rank: { name: 'Lavender' } },
+    { title: 'Voltaic S5 · Intermediate', rank: { name: 'Jade', color: '#abc' } },
+    { title: 'Viscose Benchmarks S2 · Medium', rank: { name: 'Lavender' } },
   ])
   expect(results.has('air easy')).toBe(false)
 })
 
 it('shows membership below the first rank and tolerates unavailable difficulties', () => {
   const results = benchmarkBadges([voltaic], { 1: progress(['Silver'], 90) })
-  expect(results.get('air')).toMatchObject([{ label: 'Voltaic S5', rank: undefined }])
+  expect(results.get('air')).toMatchObject([{ title: 'Voltaic S5 · Novice', rank: undefined }])
   expect(benchmarkBadges([], { 1: progress(['Silver'], 150) }).size).toBe(0)
 })

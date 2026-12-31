@@ -29,9 +29,12 @@ const priority: Record<InsightCategory, number> = {
 type Variant = RatingHistory['progress'][number]
 type Session = { day: number; runs: number; typical: number; gap: number }
 
+const RECALIBRATION_CUTOFF = 0.8
+
 function recoveryEvidence(recovery: NonNullable<Variant['recovery']>): string {
   const { confidence, runs, idleDays } = recovery
-  const percent = Math.min(99, Math.round(100 * confidence))
+  // Avoid rounding a still-eligible variant up to the cutoff on its card.
+  const percent = Math.min(RECALIBRATION_CUTOFF * 100 - 1, Math.round(100 * confidence))
   const context = idleDays > RATING_GRACE_DAYS
     ? `${idleDays} idle days · ${percent}% confidence`
     : `${percent}% confidence after returning`
@@ -163,7 +166,8 @@ export function trainingInsights(
     // The strongest established variant determines this family's opening weight.
     // A recent return can leave it below full confidence even within the grace period.
     const strongest = established.sort((a, b) => (b.recovery?.confidence ?? 0) - (a.recovery?.confidence ?? 0))[0]
-    if (strongest?.recovery?.runs) {
+    // Allow for roundoff when several days of recovery add up to exactly 80%.
+    if (strongest?.recovery && strongest.recovery.confidence < RECALIBRATION_CUTOFF - 1e-9) {
       const evidence = new Map(established.flatMap(v => v.recovery ? [[v.name, recoveryEvidence(v.recovery)] as const] : []))
       suggest('recalibrate', strongest.name, true,
         'Check your current level after a break. Spread the plays across days if you like. Each variant builds confidence separately.',

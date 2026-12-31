@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RatingRun } from './aimRating'
+import { aimRating, type RatingRun } from './aimRating'
 import { dateOfDayNumber, dayNumber } from './training'
 import { trainingInsights, trainingMenu, trainingMenuOptions } from './trainingInsights'
 
@@ -74,12 +74,12 @@ describe('training evidence', () => {
     expect(trainingInsights([...close, ...qualified], today).some(row => row.category === 'baseline')).toBe(false)
   })
 
-  it('requires a qualified family and waits through the confidence grace period', () => {
-    const stale = block('Tracking', Array(10).fill(100), 29)
+  it('suggests established families only below 80% confidence', () => {
+    const stale = block('Tracking', Array(10).fill(100), 38)
     expect(trainingInsights(stale, today)).toMatchObject([{
-      category: 'recalibrate', name: 'Tracking', evidence: expect.stringContaining('Aim for 1 play to restore full confidence'),
+      category: 'recalibrate', name: 'Tracking', evidence: expect.stringContaining('38 idle days · 79% confidence'),
     }])
-    expect(trainingInsights(block('Tracking', Array(10).fill(100), 28), today)).toEqual([])
+    expect(trainingInsights(block('Tracking', Array(10).fill(100), 37), today)).toEqual([])
     expect(trainingInsights(block('Tracking', Array(8).fill(100), 40), today)).toEqual([])
   })
 
@@ -88,15 +88,15 @@ describe('training evidence', () => {
     expect(row.evidence).toBe('266 idle days · 0% confidence\nAim for 10 plays to restore full confidence')
   })
 
-  it('counts plays across days, including those past the daily cap', () => {
-    const stale = block('Tracking', Array(10).fill(100), 58)
-    const live = block('Tracking', [100], -1, 4)
+  it('clears the entire family at exactly 80% while still showing the full recovery target below it', () => {
+    const stale = [...block('Tracking', Array(10).fill(100), 58), ...block('Tracking Hard', Array(10).fill(100), 90)]
+    const live = block('Tracking', [100], -1, 2)
     const [row] = trainingInsights([...stale, ...live], today)
     expect(row.evidence).toBe('58 idle days · 50% confidence\nAim for 5 plays to restore full confidence')
     const [next] = trainingInsights([...stale, ...live], dateOfDayNumber(end + 1))
-    expect(next.evidence).toContain('90% confidence after returning\nAim for 1 play to restore full confidence')
-    const restored = block('Tracking', [100], -1, 10)
-    expect(trainingInsights([...stale, ...restored], dateOfDayNumber(end + 1))).toEqual([])
+    expect(next.evidence).toBe('70% confidence after returning\nAim for 3 plays to restore full confidence')
+    const recovered = [...stale, ...live, ...block('Tracking', [100], -2, 1)]
+    expect(trainingInsights(recovered, dateOfDayNumber(end + 2))).toEqual([])
   })
 
   it('excludes a four-play sibling from recalibration even after 104 family plays', () => {
@@ -109,9 +109,10 @@ describe('training evidence', () => {
   it('restores full confidence with ten plays even after a long break', () => {
     const stale = block('Tracking', Array(10).fill(100), 266)
     const tomorrow = dateOfDayNumber(end + 1)
-    expect(trainingInsights([...stale, ...block('Tracking', [100], -1, 9)], tomorrow)[0].evidence)
-      .toContain('Aim for 1 play to restore full confidence')
-    expect(trainingInsights([...stale, ...block('Tracking', [100], -1, 10)], tomorrow)).toEqual([])
+    const almost = [...stale, ...block('Tracking', [100], -1, 9)]
+    expect(trainingInsights(almost, tomorrow)).toEqual([])
+    expect(aimRating(almost, tomorrow).progress[0].recovery?.runs).toBe(1)
+    expect(aimRating([...stale, ...block('Tracking', [100], -1, 10)], tomorrow).progress[0].recovery?.confidence).toBe(1)
   })
 
   it('bases family recovery on its strongest established variant and rounds up a fractional target', () => {
@@ -197,7 +198,7 @@ describe('training menus', () => {
 it('prioritizes larger sustained drops and longer absences over alphabetical order', () => {
   const rows = trainingInsights([
     ...block('A', [100, 100, 100, 96, 96, 96]), ...dip,
-    ...block('B', Array(10).fill(100), 30), ...block('Z', Array(10).fill(100), 90),
+    ...block('B', Array(10).fill(100), 40), ...block('Z', Array(10).fill(100), 90),
   ], today)
   expect(rows.filter(row => row.category === 'regression').map(row => row.name)).toEqual(['Focus', 'A'])
   expect(rows.filter(row => row.category === 'recalibrate').map(row => row.name)).toEqual(['Z', 'B'])

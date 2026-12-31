@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import { ArrowUpRight, Check, ListPlus, Play, Plus } from 'lucide-react'
+import { ArrowUpRight, Check, Clock, ListPlus, Play, Plus, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/shared/Button'
 import { useFavoriteBenchmarkBadges } from '../../hooks/useFavoriteBenchmarkBadges'
@@ -142,13 +142,16 @@ export function TrainingInsightsPage() {
                 onChange={e => setSelected(e.target.checked ? [...selected, id] : selected.filter(key => key !== id))} />}
             </div>
             <div className="flex-1">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <h3 className="min-w-0 break-words text-lg font-semibold">{name}</h3>
-                {ranks && <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-1.5">
-                  {ranks.map(({ id, label, title, rank }) => (
-                    <span key={id} title={title} className="max-w-full break-words rounded-md border border-primary bg-surface-3 px-2 py-0.5 text-xs text-secondary">
-                      {label} <strong className="font-semibold" style={{ color: rankTextColor(rank?.color) }}>{rank?.name ?? 'Unranked'}</strong>
-                    </span>
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="min-w-0 flex-1 break-words text-lg font-semibold">
+                  <Link to={scenariosScenarioPath(name)} className="hover:text-accent-light hover:underline focus-visible:underline">{name}</Link>
+                </h3>
+                {ranks && <div className="flex min-w-0 max-w-[50%] flex-wrap justify-end gap-1.5 pt-0.5">
+                  {ranks.map(({ id, title, rank }) => (
+                    <strong key={id} title={title} style={{ color: rankTextColor(rank?.color) }}
+                      className="max-w-full break-words rounded-md border border-primary bg-surface-3 px-2 py-0.5 text-xs font-semibold text-secondary">
+                      {rank?.name ?? 'Unranked'}
+                    </strong>
                   ))}
                 </div>}
               </div>
@@ -174,14 +177,16 @@ export function TrainingInsightsPage() {
                   {present ? <><Check size={14} /> In menu</> : <><Plus size={14} /> Add to menu</>}
                 </Button>
                 <Button disabled={!!launching} onClick={() => play(name)}><Play size={13} />Play</Button>
-                <Link to={scenariosScenarioPath(name)} className="text-xs font-semibold text-accent-light">Inspect ↗</Link>
-                <details className="ml-auto text-xs text-secondary">
-                  <summary className="cursor-pointer">More</summary>
-                  <div className="mt-2 flex flex-col gap-2">
-                    <button onClick={() => hide(id, now + 7 * 86400000)}>Snooze 7 days</button>
-                    <button onClick={() => hide(id, null)}>Dismiss</button>
-                  </div>
-                </details>
+                <div className="ml-auto flex items-center gap-1 text-secondary">
+                  <button type="button" title="snooze for 7 days" aria-label="Snooze for 7 days"
+                    className="rounded-lg p-2 hover:bg-surface-3 hover:text-primary" onClick={() => hide(id, now + 7 * 86400000)}>
+                    <Clock aria-hidden size={16} />
+                  </button>
+                  <button type="button" title="Dismiss" aria-label="Dismiss"
+                    className="rounded-lg p-2 hover:bg-surface-3 hover:text-danger" onClick={() => hide(id, null)}>
+                    <Trash2 aria-hidden size={16} />
+                  </button>
+                </div>
               </div>
             </>}
           </article>
@@ -190,8 +195,8 @@ export function TrainingInsightsPage() {
       <details className="px-1 text-xs leading-relaxed text-secondary">
         <summary className="w-fit cursor-pointer">How recommendations work</summary>
         <p className="mt-2">Recommended mixes up to six families across different training needs. Trends compare daily medians in two groups of three to five training days and account for normal variation. Shorter gauntlet times count as improvement. These suggestions don’t predict rating gains.</p>
-        <p>Recalibration can span multiple days. Each play restores ten percentage points of confidence after midnight. Today’s plays count toward the estimate. Confidence starts fading again after 28 idle days. Each variant recovers separately, and the family uses the highest confidence among its established variants.</p>
-        <p>Use All to compare signals for the same family. Inspect opens the selected scenario’s history. Snooze or dismiss a suggestion to hide it for that family. Restore it under Hidden while the signal is still present.</p>
+        <p>Recalibrate appears below 80% family confidence. The play count estimates how many plays would restore full confidence across one or more days. Each play restores ten percentage points of confidence after midnight. Today’s plays count toward the estimate. Confidence starts fading again after 28 idle days. Each variant recovers separately, and the family uses the highest confidence among its established variants.</p>
+        <p>Use All to compare signals for the same family. Select the scenario name to open its history. Use the clock to snooze a suggestion for seven days or the trash icon to dismiss it for that family. Restore it under Hidden while the signal is still present.</p>
       </details>
     </div>
     {building && <MenuBuilder insights={visible} today={played} unavailable={menu.present}
