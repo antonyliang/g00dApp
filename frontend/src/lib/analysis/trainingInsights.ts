@@ -1,11 +1,14 @@
+import type { BenchmarkWeakness } from '../benchmarks/weaknesses'
+import { performanceSignals, type PerformanceSignal } from './performanceSignals'
 import { detectScoring } from '../trainer/scoring'
 import { normalizeScenarioKey } from '../utils'
-import { aimRating, RATING_GRACE_DAYS, RATING_WINDOW, type RatingHistory, type RatingRun } from './aimRating'
+import { liveRatingProgress, RATING_GRACE_DAYS, RATING_WINDOW, type RatingHistory, type RatingRun } from './aimRating'
 import { DEFAULT_MODIFIERS, type FamilyOverrides } from './scenarioModifiers'
 import { median, percentile } from './scenario-stats'
 import { dayNumber } from './training'
 
-export type InsightCategory = 'regression' | 'recalibrate' | 'plateau' | 'momentum' | 'consistency' | 'baseline' | 'imbalance' | 'transfer'
+export type InsightCategory = PerformanceSignal['category'] | 'relative' | 'neglected'
+  | 'regression' | 'recalibrate' | 'plateau' | 'momentum' | 'consistency' | 'baseline' | 'imbalance' | 'transfer'
 export type TrainingFocus = 'balanced' | 'weaknesses' | 'recalibrate' | 'momentum'
 export type TrainingInsight = {
   id: string
@@ -20,14 +23,18 @@ export type TrainingInsight = {
   priority: number
 }
 
-// Rank training needs and evidence quality independently of Aim Rating impact.
-const priority: Record<InsightCategory, number> = {
-  regression: 80, consistency: 60, imbalance: 55,
-  transfer: 50, plateau: 45, momentum: 40, baseline: 30, recalibrate: 20,
+// Repeated practice across days and weeks matters more than a single burst.
+// Interest halves every two months away, even when confidence keeps falling.
+export function practiceRelevance(days: readonly number[], today: number): number {
+  if (!days.length) return 0
+  const last = days[days.length - 1]
+  const weeks = new Set(days.map(day => Math.floor((last - day) / 7)))
+  const regularity = 0.5 + 0.25 * Math.min(1, days.length / 12) + 0.25 * Math.min(1, weeks.size / 6)
+  return regularity * 2 ** (-(today - last) / 60)
 }
 
 type Variant = RatingHistory['progress'][number]
-type Session = { day: number; runs: number; typical: number; gap: number }
+type Session = { day: number; scores: number[]; runs: number; typical: number; gap: number }
 
 const RECALIBRATION_CUTOFF = 0.8
 
@@ -57,7 +64,7 @@ function sessionsFor(runs: RatingRun[]): Session[] {
   }
   return Array.from(days, ([day, scores]) => {
     const typical = median(scores)
-    return { day, runs: scores.length, typical, gap: percentile(scores, 0.85) - typical }
+    return { day, scores, runs: scores.length, typical, gap: percentile(scores, 0.85) - typical }
   })
 }
 
@@ -82,13 +89,15 @@ function trendFor(sessions: Session[]) {
 
 export function trainingInsights(
   runs: readonly RatingRun[], today: string, modifiers: readonly string[] = DEFAULT_MODIFIERS,
-  overrides: FamilyOverrides = {},
+  overrides: FamilyOverrides = {}, weaknesses: ReadonlyMap<string, BenchmarkWeakness> = new Map(),
 ): TrainingInsight[] {
-  const { progress } = aimRating(runs, today, modifiers, overrides)
-  const end = dayNumber(today)
+  const progress = liveRatingProgress(runs, today, modifiers, overrides)
+  const currentDay = dayNumber(today)
+  const end = currentDay + 1
   const byName = new Map<string, RatingRun[]>()
   for (const run of runs) {
-    if (run.date >= today || !Number.isFinite(run.score) || !Number.isInteger(dayNumber(run.date.slice(0, 10)))) continue
+    const day = dayNumber(run.date.slice(0, 10))
+    if (day >= end || !Number.isFinite(run.score) || !Number.isInteger(day)) continue
     const key = normalizeScenarioKey(run.name)
     const group = byName.get(key) ?? []
     group.push(run)
@@ -130,7 +139,8 @@ export function trainingInsights(
       const active = (sessions.at(-1)?.day ?? -Infinity) >= end - 7
       const trend = active ? trendFor(comparison) : null
       const familiar = days.filter(s => s.runs >= 3).length >= 3
-      return [{ ...variant, last: last.day, sessions, active, trend, familiar }]
+      const relevance = practiceRelevance(days.map(s => s.day), currentDay)
+      return [{ ...variant, last: last.day, sessions, active, trend, familiar, days, relevance }]
     }).sort((a, b) => b.last - a.last || b.samples - a.samples || a.name.localeCompare(b.name))
     recentTotal += recent
     priorTotal += prior
@@ -143,76 +153,106 @@ export function trainingInsights(
     const variants = members.map(v => v.name)
     // Keep one actionable suggestion per family and category, preferring
     // stronger evidence and then the more recently practiced variant.
-    const suggest = (category: InsightCategory, name: string, high: boolean, reason: string, evidence: string, strength = 0, variantEvidence?: TrainingInsight['variantEvidence']) => {
+    const suggest = (
+      category: InsightCategory, profile: typeof profiles[number], opportunity: number, evidenceQuality: number,
+      reason: string, evidence: string, variantEvidence?: TrainingInsight['variantEvidence'],
+    ) => {
+      const { name, relevance } = profile
       const id = JSON.stringify([family, category])
       const existing = results.get(id)
-      // Within an evidence tier, surface the clearer signal first.
-      const score = priority[category] + (high ? 5 : 0) + Math.min(4, strength)
+      const score = opportunity * evidenceQuality * relevance
       if (existing && existing.priority >= score) return
       results.set(id, {
         id, family, category, name, reason, evidence, variantEvidence,
         // A sibling without its own baseline cannot recover confidence.
         variants: variantEvidence ? [...variantEvidence.keys()] : variants,
-        priority: score, confidence: high ? 'high' : 'medium',
+        priority: score, confidence: evidenceQuality >= 0.8 ? 'high' : 'medium',
       })
     }
     if (recentTotal >= 30 && priorTotal >= 60 && priorDays.size >= 4 &&
       prior / priorTotal >= 0.1 && recent / recentTotal < 0.5 * prior / priorTotal) {
-      suggest('imbalance', profiles[0].name, priorDays.size >= 7,
+      const lostShare = 1 - (recent / recentTotal) / (prior / priorTotal)
+      suggest('imbalance', profiles[0], lostShare, Math.min(1, priorDays.size / 7),
         'Revisit a family that has dropped out of your usual rotation.',
         `Share of practice fell from ${Math.round(100 * prior / priorTotal)}% over four weeks to ${Math.round(100 * recent / recentTotal)}% in the last two weeks.`)
     }
     const established = profiles.filter(p => p.qualified)
-    // The strongest established variant determines this family's opening weight.
+    // The strongest established variant determines this family's current confidence.
     // A recent return can leave it below full confidence even within the grace period.
     const strongest = established.sort((a, b) => (b.recovery?.confidence ?? 0) - (a.recovery?.confidence ?? 0))[0]
     // Allow for roundoff when several days of recovery add up to exactly 80%.
     if (strongest?.recovery && strongest.recovery.confidence < RECALIBRATION_CUTOFF - 1e-9) {
       const evidence = new Map(established.flatMap(v => v.recovery ? [[v.name, recoveryEvidence(v.recovery)] as const] : []))
-      suggest('recalibrate', strongest.name, true,
+      // A stale estimate is a reason to check in. Losing more confidence
+      // doesn't increase the expected training benefit.
+      suggest('recalibrate', strongest, 0.45, 1,
         'Check your current level after a break. Spread the plays across days if you like. Each variant builds confidence separately.',
-        evidence.get(strongest.name)!, 4 * (1 - strongest.recovery.confidence), evidence)
+        evidence.get(strongest.name)!, evidence)
     }
-    for (const { name, samples, sessions, last, active, trend } of profiles) {
+    for (const profile of profiles) {
+      const { name, samples, sessions, last, active, trend, days } = profile
+      const weakness = weaknesses.get(normalizeScenarioKey(name))
+      if (weakness) {
+        suggest('relative', profile, weakness.opportunity, weakness.evidenceQuality, weakness.reason, weakness.evidence)
+      }
+      // Require both historical difficulty and continued practice elsewhere.
+      // A break from training alone is not evidence of a neglected weakness.
+      if (last < end - 14 && recentTotal >= 30) {
+        const previous = trendFor(days.filter(s => s.day > last - 42 && s.runs >= 3))
+        if (previous?.sustained && previous.change < 0) {
+          suggest('neglected', profile, Math.min(1, -previous.change / 0.12), 0.5 + previous.n / 10,
+            'Revisit a past difficulty and check whether it still needs work.',
+            `Typical performance fell ${(-100 * Math.expm1(previous.change)).toFixed(1)}% before a ${currentDay - last}-day break. You’ve continued practicing other scenarios.`)
+        }
+      }
       if (!established.length && samples >= RATING_WINDOW - 8 && samples < RATING_WINDOW && last >= end - 14) {
-        suggest('baseline', name, true, 'Finish collecting a reliable baseline for this family.',
+        suggest('baseline', profile, 0.5, samples / RATING_WINDOW, 'Finish collecting a reliable baseline for this family.',
           `${samples} of ${RATING_WINDOW} effective runs recorded after familiarization.`)
       }
-      if (!active) continue
-      // Within-day consistency does not require two blocks of training days.
       const gaps = sessions.filter(s => s.runs >= 6).map(s => s.gap)
-      if (gaps.length >= 4 && gaps.filter(gap => gap >= Math.log(1.1)).length >= Math.ceil(gaps.length * 0.75)) {
-        suggest('consistency', name, gaps.length >= 8, 'Work toward repeating your stronger runs more consistently.',
+      const consistency = active && gaps.length >= 4 && gaps.filter(gap => gap >= Math.log(1.1)).length >= Math.ceil(gaps.length * 0.75)
+      const volume = sessions.reduce((sum, s) => sum + Math.min(8, s.runs), 0)
+      const plateau = trend && volume >= 48 && sessions.length >= 8 && Math.abs(trend.change) < Math.log(1.02) && trend.noise <= Math.log(1.04)
+      for (const signal of performanceSignals(days, currentDay)) {
+        // Prefer the sustained version when both windows tell the same story.
+        if ((signal.category === 'underperforming' && trend?.sustained && trend.change < 0) ||
+          (signal.category === 'consolidate' && trend?.sustained && trend.change > 0) ||
+          (signal.category === 'inconsistent' && consistency) ||
+          (signal.category === 'stalled' && (plateau || consistency))) continue
+        suggest(signal.category, profile, signal.opportunity, signal.evidenceQuality, signal.reason, signal.evidence)
+      }
+      if (consistency) {
+        suggest('consistency', profile, Math.min(1, median(gaps) / 0.2), Math.min(1, 0.4 + gaps.length / 12),
+          'Work toward repeating your stronger runs more consistently.',
           `The daily 85th percentile beat the median by a typical ${(100 * Math.expm1(median(gaps))).toFixed(1)}% across ${gaps.length} days.`)
       }
       if (!trend) continue
       const { n, change, noise, sustained, start } = trend
       const evidence = `Typical performance ${change >= 0 ? '+' : ''}${(100 * Math.expm1(change)).toFixed(1)}% across two blocks of ${n} training days.`
-      const high = n === 5 && Math.abs(change) > 3 * noise
-      const strength = Math.abs(change) / Math.max(Math.log(1.03), 2 * noise)
+      const quality = 0.5 + n / 10
+      const strength = 1 - Math.exp(-Math.abs(change) / Math.max(0.08, 3 * noise))
       if (sustained && change < 0) {
-        suggest('regression', name, high, 'Review your technique after a sustained dip beyond your usual variation.', evidence, strength)
+        suggest('regression', profile, strength, quality, 'Review your technique after a sustained dip beyond your usual variation.', evidence)
       }
       if (sustained && change > 0) {
-        suggest('momentum', name, high, 'Repeat a recent gain to see whether it holds.', evidence, strength)
+        suggest('momentum', profile, strength, quality, 'Repeat a recent gain to see whether it holds.', evidence)
         const sibling = profiles.find(p => p.name !== name && p.trend && p.last >= start &&
           p.trend.start <= sessions[sessions.length - n].day && p.trend.change < change - Math.max(Math.log(1.05), 2 * p.trend.noise))
         if (sibling?.trend) {
-          suggest('transfer', sibling.name, high && sibling.trend.n === 5,
+          suggest('transfer', sibling, Math.min(1, (change - sibling.trend.change) / 0.15), Math.min(quality, 0.5 + sibling.trend.n / 10),
             'Check whether progress carries over to another variant.',
             `${name} improved ${(100 * Math.expm1(change)).toFixed(1)}%. ${sibling.name} changed ${(100 * Math.expm1(sibling.trend.change)).toFixed(1)}% over its own recent training days.`)
         } else {
           const stale = profiles.find(p => p.name !== name && p.familiar && p.last < start && p.last < end - 14)
           if (stale) {
-            suggest('transfer', stale.name, false,
+            suggest('transfer', stale, strength, 0.6,
               'Test whether recent gains carry over to a variant you have not revisited.',
-              `${name} improved ${(100 * Math.expm1(change)).toFixed(1)}%. ${stale.name} was last played ${end - stale.last} days ago, before that gain.`)
+              `${name} improved ${(100 * Math.expm1(change)).toFixed(1)}%. ${stale.name} was last played ${currentDay - stale.last} days ago, before that gain.`)
           }
         }
       }
-      const volume = sessions.reduce((sum, s) => sum + Math.min(8, s.runs), 0)
-      if (volume >= 48 && sessions.length >= 8 && Math.abs(change) < Math.log(1.02) && noise <= Math.log(1.04)) {
-        suggest('plateau', name, n === 5, 'Try a different practice cue after a stretch of steady results.',
+      if (plateau) {
+        suggest('plateau', profile, Math.min(1, volume / 100), quality, 'Try a different practice cue after a stretch of steady results.',
           `${sessions.length} training days in four weeks. ${evidence}`)
       }
     }
@@ -221,9 +261,10 @@ export function trainingInsights(
 }
 
 const focusCategories: Record<Exclude<TrainingFocus, 'balanced'>, InsightCategory[]> = {
-  weaknesses: ['regression', 'consistency', 'plateau', 'imbalance', 'transfer'],
+  weaknesses: ['regression', 'consistency', 'plateau', 'imbalance', 'transfer',
+    'underperforming', 'inconsistent', 'stalled', 'relative', 'neglected'],
   recalibrate: ['recalibrate', 'baseline'],
-  momentum: ['momentum'],
+  momentum: ['momentum', 'consolidate', 'potential', 'breakthrough'],
 }
 
 /** Manual swaps retain all eligible scenarios, including the full recalibration list. */
@@ -245,27 +286,11 @@ export function trainingMenu(
   const candidates = trainingMenuOptions(eligible, focus)
   const chosen: TrainingInsight[] = []
   const families = new Set<string>()
-  const categories = new Set<InsightCategory>()
-  const selected = new Set<TrainingInsight>()
-  let recalibrations = 0
-  // One pass for distinct needs, then fill remaining slots by priority.
-  for (const diversify of focus === 'balanced' ? [true, false] : [false]) {
-    for (const item of candidates) {
-      if (chosen.length >= limit) return chosen
-      if (diversify && categories.has(item.category)) continue
-      if (uniqueFamilies && families.has(item.family)) continue
-      if (selected.has(item)) continue
-      if (focus === 'balanced' && item.category === 'recalibrate') {
-        // Allow one revisit even with no other evidence, then one per pair of other needs.
-        const other = chosen.length - recalibrations
-        if (recalibrations >= Math.max(1, Math.ceil(other / 2))) continue
-        recalibrations++
-      }
-      selected.add(item)
-      chosen.push(item)
-      families.add(item.family)
-      categories.add(item.category)
-    }
+  for (const item of candidates) {
+    if (chosen.length >= limit) break
+    if (uniqueFamilies && families.has(item.family)) continue
+    chosen.push(item)
+    families.add(item.family)
   }
   return chosen
 }

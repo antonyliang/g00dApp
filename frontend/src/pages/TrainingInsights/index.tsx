@@ -1,8 +1,8 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Clock, ListPlus, Play, Plus, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/shared/Button'
-import { useFavoriteBenchmarkBadges } from '../../hooks/useFavoriteBenchmarkBadges'
+import { useFavoriteBenchmarkInsights } from '../../hooks/useFavoriteBenchmarkBadges'
 import { rankTextColor } from '../../lib/benchmarks/ui'
 import { useNow } from '../../hooks/useNow'
 import { useRatingRuns } from '../../hooks/useRatingRuns'
@@ -10,37 +10,87 @@ import { useScenarioLaunch } from '../../hooks/useScenarioLaunch'
 import { useScenarioModifiers } from '../../hooks/useScenarioModifiers'
 import { useUIState } from '../../hooks/useUIState'
 import { localDateKey } from '../../lib/analysis/training'
-import { trainingInsights, trainingMenu, type InsightCategory } from '../../lib/analysis/trainingInsights'
+import { trainingInsights, trainingMenu, type InsightCategory, type TrainingInsight } from '../../lib/analysis/trainingInsights'
 import { scenariosScenarioPath } from '../../lib/routes'
 import { normalizeScenarioKey } from '../../lib/utils'
 import { categories, field } from './categories'
 import { MenuBuilder } from './MenuBuilder'
 import { useMenuDestination } from './useMenuDestination'
 
+// Snoozes store an expiry by insight ID. Dismissals store the last recorded
+// play by scenario so a different category can't recommend it again.
+type HiddenInsights = Record<string, number | string | null>
+const scenarioPrefix = 'scenario:'
+
 type Filter = 'top' | 'all' | 'hidden' | InsightCategory
 
 export function TrainingInsightsPage() {
   const { runs, error } = useRatingRuns()
-  const badges = useFavoriteBenchmarkBadges(runs)
+  const { badges, weaknesses } = useFavoriteBenchmarkInsights(runs)
   const { modifiers, overrides } = useScenarioModifiers()
   const now = useNow()
   const today = localDateKey(now)
-  const insights = useMemo(() => runs ? trainingInsights(runs, today, modifiers, overrides) : [], [runs, today, modifiers, overrides])
-  const played = useMemo(() => new Set(runs?.filter(run => run.date.startsWith(today)).map(run => normalizeScenarioKey(run.name))), [runs, today])
+  const insights = useMemo(() => runs ? trainingInsights(runs, today, modifiers, overrides, weaknesses) : [], [runs, today, modifiers, overrides, weaknesses])
+  const latest = useMemo(() => {
+    const dates = new Map<string, string>()
+    for (const run of runs ?? []) {
+      if (run.date.slice(0, 10) > today || !Number.isFinite(run.score)) continue
+      const key = normalizeScenarioKey(run.name)
+      if (run.date > (dates.get(key) ?? '')) dates.set(key, run.date)
+    }
+    return dates
+  }, [runs, today])
+  const played = new Set([...latest].filter(([, date]) => date.startsWith(today)).map(([key]) => key))
   const menu = useMenuDestination()
   const { play, launching, launchError } = useScenarioLaunch()
-  const [hidden, setHidden] = useUIState<Record<string, number | null>>('insights:hidden', {})
+  const [hidden, setHidden] = useUIState<HiddenInsights>('insights:hidden', {})
   const [selectedFilter, setFilter] = useState<Filter>('top')
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [selected, setSelected] = useState<string[]>([])
   const [building, setBuilding] = useState(false)
 
+  // Older dismissals stored only a family/category ID and no play history.
+  // Anchor those to the suggested scenario when the signal next appears.
+  useEffect(() => {
+    const next = { ...hidden }
+    for (const item of insights) {
+      if (hidden[item.id] !== null) continue
+      delete next[item.id]
+      const key = normalizeScenarioKey(item.name)
+      next[scenarioPrefix + key] = latest.get(key)!
+    }
+    for (const [id, date] of Object.entries(hidden)) {
+      if (typeof date === 'string' && (latest.get(id.slice(scenarioPrefix.length)) ?? '') > date) delete next[id]
+    }
+    if (Object.keys(hidden).some(id => !(id in next))) setHidden(next)
+  }, [hidden, insights, latest, setHidden])
+
   if (error) return <p role="alert">Couldn’t read your training history. Check your stats directory in Settings. {error}</p>
   if (!runs) return <p role="status">Looking through your training history…</p>
 
-  const visible = insights.filter(item => hidden[item.id] !== null && (hidden[item.id] ?? 0) <= now)
-  const muted = insights.filter(item => hidden[item.id] === null || (hidden[item.id] ?? 0) > now)
-  // A snooze can expire while the Hidden view is open.
+  const visible: TrainingInsight[] = []
+  const snoozes: TrainingInsight[] = []
+  const dismissed = new Map<string, TrainingInsight>()
+  for (const item of insights) {
+    const until = hidden[item.id]
+    const snoozed = typeof until === 'number' && until > now
+    if (snoozed) snoozes.push(item)
+    const variants: string[] = []
+    for (const name of item.variants) {
+      const id = scenarioPrefix + normalizeScenarioKey(name)
+      if (typeof hidden[id] !== 'string') {
+        variants.push(name)
+        continue
+      }
+      // Show one Restore action per scenario, preferring its own evidence.
+      if (!dismissed.has(id) || (item.name === name && dismissed.get(id)?.name !== name)) {
+        dismissed.set(id, { ...item, id, variants: [name] })
+      }
+    }
+    if (!snoozed && variants.includes(item.name)) visible.push({ ...item, variants })
+  }
+  const muted = [...dismissed.values(), ...snoozes]
+  // A play or snooze expiry can empty the Hidden view.
   const filter = selectedFilter === 'hidden' && !muted.length ? 'top' : selectedFilter
   const recommended = trainingMenu(visible, 'balanced', 6, true)
   const rows = filter === 'top' ? recommended
@@ -55,9 +105,9 @@ export function TrainingInsightsPage() {
   }
   if (muted.length) filters.push(['hidden', 'Hidden', muted.length])
 
-  function hide(id: string, until: number | null) {
+  function hide(id: string, key: string, until: number | string) {
     if (selectedFilter !== filter) setFilter(filter)
-    setHidden({ ...hidden, [id]: until })
+    setHidden({ ...hidden, [key]: until })
     setSelected(selected.filter(key => key !== id))
   }
 
@@ -81,7 +131,7 @@ export function TrainingInsightsPage() {
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h2 className="text-xl font-semibold">Training Insights</h2>
-        <p className="text-xs text-secondary">Based on completed training days. Choose what to practice, then open your menu in Train.</p>
+        <p className="text-xs text-secondary">Updates after each play. Choose what to practice, then open your menu in Train.</p>
       </div>
       <Button variant="accent" disabled={!visible.length || !menu.valid} onClick={() => setBuilding(true)}>
         <ListPlus size={16} /> Build recommended menu
@@ -123,18 +173,19 @@ export function TrainingInsightsPage() {
       {!rows.length && <div className="rounded-xl border border-primary p-6">
         <h3 className="font-semibold">{insights.length ? 'No insights in this view' : 'Building your training history'}</h3>
         <p className="mt-2 text-secondary">{insights.length ? (muted.length ? 'Check All or Hidden to see other recommendations.' : 'Check All to see other recommendations.')
-          : 'No clear signals yet. For a trend, practice the same scenario at least three times on each of six days within four weeks. A single bad session won’t trigger a regression warning.'}</p>
+          : 'No clear signals yet. Short-term comparisons can start after 18 plays across two days. Sustained trends need at least six days with three plays each.'}</p>
         {!runs.length && <Link className="text-accent-light" to="/settings">Check your stats directory in Settings</Link>}
       </div>}
       <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         {rows.map(item => {
           const { id, variants } = item
-          const name = variants.includes(choices[id]) ? choices[id] : item.name
+          const name = dismissed.has(id) ? variants[0] : variants.includes(choices[id]) ? choices[id] : item.name
           const ranks = badges.get(normalizeScenarioKey(name))
           const evidence = item.variantEvidence?.get(name) ?? item.evidence
           const present = menu.present.has(normalizeScenarioKey(name))
           const checked = selected.includes(id)
-          return <article key={id} className={'flex flex-col gap-3 rounded-xl border bg-surface-2 p-4 ' + (checked ? 'border-[var(--shell-accent)]' : 'border-primary')}>
+          const style = present ? 'border-primary grayscale opacity-60' : checked ? 'border-[var(--shell-accent)]' : 'border-primary'
+          return <article key={id} className={'flex flex-col gap-3 rounded-xl border bg-surface-2 p-4 ' + style}>
             <div className="flex items-center justify-between gap-2">
               <InsightLabel category={item.category} reason={item.reason} />
               {filter !== 'hidden' && <input type="checkbox" className="size-4" aria-label={'Select ' + name}
@@ -161,7 +212,7 @@ export function TrainingInsightsPage() {
               </p>
             </div>
             {filter === 'hidden' ? <div className="flex items-center justify-between">
-              <span className="text-xs text-secondary">{hidden[id] === null ? 'Dismissed' : 'Snoozed until ' + new Date(hidden[id]!).toLocaleDateString()}</span>
+              <span className="text-xs text-secondary">{dismissed.has(id) ? 'Dismissed until played again' : 'Snoozed until ' + new Date(Number(hidden[id])).toLocaleDateString()}</span>
               <Button onClick={() => restore(id)}>Restore</Button>
             </div> : <>
               {variants.length > 1 && <label className="flex items-center gap-2 text-xs text-secondary">Practice
@@ -179,11 +230,14 @@ export function TrainingInsightsPage() {
                 <Button disabled={!!launching} onClick={() => play(name)}><Play size={13} />Play</Button>
                 <div className="ml-auto flex items-center gap-1 text-secondary">
                   <button type="button" title="snooze for 7 days" aria-label="Snooze for 7 days"
-                    className="rounded-lg p-2 hover:bg-surface-3 hover:text-primary" onClick={() => hide(id, now + 7 * 86400000)}>
+                    className="rounded-lg p-2 hover:bg-surface-3 hover:text-primary" onClick={() => hide(id, id, now + 7 * 86400000)}>
                     <Clock aria-hidden size={16} />
                   </button>
-                  <button type="button" title="Dismiss" aria-label="Dismiss"
-                    className="rounded-lg p-2 hover:bg-surface-3 hover:text-danger" onClick={() => hide(id, null)}>
+                  <button type="button" title="Dismiss until played again" aria-label="Dismiss"
+                    className="rounded-lg p-2 hover:bg-surface-3 hover:text-danger" onClick={() => {
+                      const key = normalizeScenarioKey(name)
+                      hide(id, scenarioPrefix + key, latest.get(key)!)
+                    }}>
                     <Trash2 aria-hidden size={16} />
                   </button>
                 </div>
@@ -194,9 +248,10 @@ export function TrainingInsightsPage() {
       </div>
       <details className="px-1 text-xs leading-relaxed text-secondary">
         <summary className="w-fit cursor-pointer">How recommendations work</summary>
-        <p className="mt-2">Recommended mixes up to six families across different training needs. Trends compare daily medians in two groups of three to five training days and account for normal variation. Shorter gauntlet times count as improvement. These suggestions don’t predict rating gains.</p>
-        <p>Recalibrate appears below 80% family confidence. The play count estimates how many plays would restore full confidence across one or more days. Each play restores ten percentage points of confidence after midnight. Today’s plays count toward the estimate. Confidence starts fading again after 28 idle days. Each variant recovers separately, and the family uses the highest confidence among its established variants.</p>
-        <p>Use All to compare signals for the same family. Select the scenario name to open its history. Use the clock to snooze a suggestion for seven days or the trash icon to dismiss it for that family. Restore it under Hidden while the signal is still present.</p>
+        <p className="mt-2">Recommended shows up to six families ranked by the opportunity to improve, the strength of the evidence and how regularly and recently you trained each scenario. A longer absence lowers priority.</p>
+        <p>Short-term signals compare your latest plays with earlier runs and account for your normal variation. Longer trends compare daily medians across two blocks of three to five training days. Relative weakness compares ranks within the same category and difficulty of a starred benchmark. Shorter gauntlet times count as improvement. These suggestions don’t predict rating gains.</p>
+        <p>Recalibrate appears below 80% family confidence. The play count estimates how many plays would restore full confidence across one or more days. Each play adds ten percentage points to the estimate immediately. Aim Rating updates after midnight. Confidence starts fading again after 28 idle days. Each variant recovers separately, and the family uses the highest confidence among its established variants.</p>
+        <p>Use All to compare signals for the same family. Select the scenario name to open its history. Use the clock to snooze a suggestion for seven days or the trash icon to hide that scenario across recommendations until you play it again. Restore it under Hidden while the signal is still present.</p>
       </details>
     </div>
     {building && <MenuBuilder insights={visible} today={played} unavailable={menu.present}

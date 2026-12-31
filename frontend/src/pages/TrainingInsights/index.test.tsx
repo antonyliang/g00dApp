@@ -63,6 +63,10 @@ it('lets the user inspect evidence, pick a sibling and add to the active session
   expect(card.getByRole('link', { name: 'Focus Easy' }).getAttribute('href')).toBe('/scenarios?scenario=Focus%20Easy')
   fireEvent.click(card.getByText('Add to menu'))
   expect(card.getByRole<HTMLButtonElement>('button', { name: 'In menu' }).disabled).toBe(true)
+  const article = card.getByRole('heading').closest('article')!
+  expect(article.classList.contains('grayscale')).toBe(true)
+  fireEvent.change(card.getByRole('combobox'), { target: { value: 'Focus' } })
+  expect(article.classList.contains('grayscale')).toBe(false)
   expect(result.current.tracker.tracked.map(item => item.name)).toEqual(['Existing', 'Focus Easy'])
   expect(result.current.tracker.clearedAt).toBe(123)
   expect(result.current.tracker.selection).toBe('Existing')
@@ -76,6 +80,10 @@ it('adds across filters to a paused menu without switching or clearing progress'
   fireEvent.click(screen.getByRole('button', { name: /Momentum ·/ }))
   fireEvent.click(screen.getByLabelText('Select Air'))
   fireEvent.click(screen.getByText('Add 2 to menu'))
+  const air = screen.getByLabelText('Select Air').closest('article')!
+  expect(air.classList.contains('grayscale')).toBe(true)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Add to' }), { target: { value: 'current' } })
+  expect(air.classList.contains('grayscale')).toBe(false)
   expect(result.current.menus[0][1].paused).toMatchObject({
     cutoff: 70, selection: 'Existing', items: [original[0], { name: 'Focus' }, { name: 'Air' }],
   })
@@ -200,4 +208,74 @@ it('shows only starred benchmark badges for the selected scenario and tolerates 
   expect(card.getByTitle('Voltaic S5 · Intermediate').textContent).toBe('Unranked')
   expect(card.getByRole('heading').textContent).toBe('Focus Easy')
   expect(screen.getByRole('heading', { name: 'Air' }).parentElement?.textContent).toBe('Air')
+})
+
+it('keeps a dismissed scenario hidden across visits and sibling plays until its next recorded play', () => {
+  setup()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0])
+  cleanup()
+  const history = [...runs, { name: 'Focus Easy', date: '2026-01-21 10:00:00', score: 100 }]
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: history, error: null })
+  const page = <MemoryRouter><TrainingInsightsPage /></MemoryRouter>
+  const view = render(page)
+  expect(screen.queryByLabelText('Select Focus')).toBeNull()
+  fireEvent.click(screen.getByText('Build recommended menu'))
+  fireEvent.click(screen.getByText('Preview menu'))
+  expect(screen.queryByRole('option', { name: 'Focus' })).toBeNull()
+  fireEvent.click(screen.getByText('Cancel'))
+  fireEvent.click(screen.getByText('Hidden · 1'))
+  expect(screen.getByText('Dismissed until played again')).toBeTruthy()
+  vi.mocked(useRatingRuns).mockReturnValue({
+    runs: [{ name: 'FOCUS', date: '2026-01-21 11:00:00', score: 85 }, ...history], error: null,
+  })
+  view.rerender(<MemoryRouter><TrainingInsightsPage /></MemoryRouter>)
+  expect(screen.getByLabelText('Select Focus')).toBeTruthy()
+  expect(screen.queryByText('Hidden · 1')).toBeNull()
+})
+
+it('hides every signal for the dismissed scenario and restores them together', () => {
+  const steady = Array.from({ length: 64 }, (_, i) => ({
+    name: 'Steady', date: '2026-01-' + (13 + Math.floor(i / 8)) + ' 12:00:00', score: i % 8 < 5 ? 100 : 125,
+  }))
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: steady, error: null })
+  setup()
+  fireEvent.click(screen.getByText('All · 2'))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0])
+  expect(screen.queryByLabelText('Select Steady')).toBeNull()
+  fireEvent.click(screen.getByText('Hidden · 1'))
+  fireEvent.click(screen.getByText('Restore'))
+  fireEvent.click(screen.getByText('All · 2'))
+  expect(screen.getAllByLabelText('Select Steady')).toHaveLength(2)
+})
+
+it('carries old family dismissals forward', () => {
+  const result = setup()
+  act(() => result.current.hidden[1]({ '["focus","regression"]': null }))
+  expect(screen.queryByLabelText('Select Focus')).toBeNull()
+  expect(screen.getByText('Hidden · 1')).toBeTruthy()
+})
+
+it('dismisses the chosen variant and updates recovery when that variant returns', () => {
+  const history = ['Tracking', 'Tracking Hard'].flatMap(name =>
+    Array.from({ length: 80 }, (_, i) => ({
+      name, date: '2025-11-' + (14 + Math.floor(i / 8)) + ' 12:00:00', score: 100,
+    })))
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: history, error: null })
+  setup()
+  fireEvent.change(screen.getByLabelText(/Practice/), { target: { value: 'Tracking Hard' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+  expect(screen.getByLabelText('Select Tracking')).toBeTruthy()
+  expect(screen.queryByRole('option', { name: /Tracking Hard/ })).toBeNull()
+  fireEvent.click(screen.getByText('Hidden · 1'))
+  expect(screen.getByRole('heading', { name: 'Tracking Hard' })).toBeTruthy()
+  cleanup()
+  const plays = [1, 2, 3].map(i => ({ name: 'Tracking Hard', date: '2026-01-21 10:00:0' + i, score: 100 }))
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: [...history, plays[0]], error: null })
+  const view = render(<MemoryRouter><TrainingInsightsPage /></MemoryRouter>)
+  expect(screen.getByLabelText('Select Tracking Hard')).toBeTruthy()
+  expect(screen.getByText(/60% confidence/).textContent).toContain('Aim for 4 plays')
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: [...history, ...plays], error: null })
+  view.rerender(<MemoryRouter><TrainingInsightsPage /></MemoryRouter>)
+  expect(screen.getByText('Recommended · 0')).toBeTruthy()
+  expect(screen.queryByText(/Aim for/)).toBeNull()
 })

@@ -54,10 +54,18 @@ Under **Settings → Advanced → Aim Rating**, use **Build dictionary** to revi
 
 ## Choose what to practice
 
-Open **Review → Training Insights**. **Recommended** mixes up to six families. Balanced menus prioritize recent training signals and include at most one recalibration per two other suggestions, rounded up. If only recalibrations qualify, you’ll see one. **All** shows every current suggestion. Choose **Recalibrate neglected skills** in the menu builder for a longer review session. Each card shows the evidence. Badges beside the scenario show your highest earned scenario rank in each starred benchmark. Hover over a badge to see the full benchmark name and difficulty. Changing the practice variant updates its badges. Hover over its category icon or focus the category label to see the practice advice. Select the scenario name to open its history. Use the clock to snooze a suggestion for seven days or the trash icon to dismiss it. Suggestions prioritize practice needs and evidence, with no reward for projected rating gains.
+Open **Review → Training Insights**. **Recommended** shows up to six families. Both **Recommended** and **Balanced** menus rank each suggestion by the opportunity to improve, the strength of the evidence and your practice history. Training across more days and weeks increases relevance. Relevance halves every 60 days away. No category has a quota or cap. If only recalibrations qualify, they can fill the list. **All** shows every current suggestion. Choose **Recalibrate neglected skills** in the menu builder for a longer review session. Each card shows the evidence. Badges beside the scenario show your highest earned scenario rank in each starred benchmark. Hover over a badge to see the full benchmark name and difficulty. Changing the practice variant updates its badges. Hover over its category icon or focus the category label to see the practice advice. Select the scenario name to open its history. Use the clock to snooze a suggestion for seven days or the trash icon to hide that scenario across recommendations until you play it again. Suggestions prioritize practice needs and evidence, with no reward for projected rating gains.
 
 | Insight | What to try |
 | --- | --- |
+| Underperforming | Check whether a recent drop in typical scores persists after warming up. |
+| Unrealized potential | Work on repeating stronger runs when your best performances improve faster than your median. |
+| Widening score spread | Practice a steady pace when recent results vary more than usual. |
+| Approaching a breakthrough | Build on repeated runs within 2% of your personal best. |
+| Consolidate improvement | Check whether a recent gain holds across more sessions. |
+| Stalled progress | Try changing one practice cue after a stretch of flat typical and strong scores. |
+| Relative weakness | Work on a lower rank compared with other scenarios in the same starred benchmark category and difficulty. |
+| Neglected weakness | Revisit a sustained decline after at least two weeks of practicing other scenarios. |
 | Recent regression | Review technique after several training days below your usual range. |
 | Recalibrate | Spread the suggested plays across sessions. Today’s plays count toward the estimate. |
 | Plateau | Try a different technique cue when frequent practice has produced little change. |
@@ -67,11 +75,13 @@ Open **Review → Training Insights**. **Recommended** mixes up to six families.
 | Training imbalance | Check whether a smaller share of practice was intentional. |
 | Transfer validation | Test a related variant to see whether a gain carries over. |
 
-**Recalibration example.** At 50% confidence, the suggested scenario needs 5 plays to return to full confidence. Each play restores ten percentage points, even past the eight-run daily cap on score weighting. After three plays, confidence reaches 80% the next day and the suggestion clears. The play count shown on the card aims for 100%. You can spread those plays over multiple days. Confidence starts fading again after 28 idle days. The family uses the highest confidence among established variants. Plays on different variants do not add together. Recalibrate only offers variants that have established their own baseline.
+**Recalibration example.** At 50% confidence, the suggested scenario needs 5 plays to return to full confidence. Each play restores ten percentage points, even past the eight-run daily cap on score weighting. After three plays, the estimate reaches 80% and the suggestion clears immediately. Aim Rating updates after midnight. The play count shown on the card aims for 100%. You can spread those plays over multiple days. Confidence starts fading again after 28 idle days. The family uses the highest confidence among established variants. Plays on different variants do not add together. Recalibrate only offers variants that have established their own baseline.
 
-A trend needs six completed training days with at least three usable runs each, including a day in the last week. If four weeks of history are too sparse, the comparison can reach back six weeks when three days fall within the last three weeks. Consistency can appear after four days with at least six runs each. Other insights have their own criteria. A suggestion is a reason to investigate. It cannot tell you why your performance changed.
+Short-term comparisons use the latest 6–10 plays against the preceding 12–30 plays across at least two days. The comparison accounts for normal score variation and skips breaks longer than two weeks. Stalled progress compares two blocks drawn from the latest 32–60 plays across at least three days. Relative weakness requires at least two ranked peers and a higher rank in a majority of them.
 
-- **Pick scenarios yourself.** Choose a variant on a card and select **Add to menu**, or check several cards across filters and add them together. **More** lets you snooze a suggestion for seven days or dismiss it. Use **Hidden** to restore it while the signal is present.
+A sustained trend needs six training days (including today if eligible) with at least three usable runs each, including a day in the last week. If four weeks of history are too sparse, the comparison can reach back six weeks when three days fall within the last three weeks. Consistency can appear after four days with at least six runs each. Other insights have their own criteria. A suggestion is a reason to investigate. It cannot tell you why your performance changed.
+
+- **Pick scenarios yourself.** Choose a variant on a card and select **Add to menu**, or check several cards across filters and add them together. Cards turn gray for scenarios already in the selected menu. Use **Hidden** to restore it while the signal is present.
 - **Build a menu.** Choose the destination under **Add to**, then select **Build recommended menu**. Choose a focus and size, preview the selection, swap or remove scenarios, and confirm. The default skips scenarios trained today and limits each family to one slot. If too few suggestions qualify, the preview shows the smaller set.
 - **Keep your progress.** The default destination is your active training list. Adding to another saved menu changes its paused working list. Select it in **Train → My menus** to resume. Use **Update** to make those edits part of the saved plan. Creating a new menu saves it separately and leaves the current session open.
 
@@ -96,7 +106,7 @@ In Train, use the gear next to a benchmark to hide earlier ranks automatically o
 | --- | --- |
 | Only Settings is available | Enter all 17 digits of your Steam ID and choose **Save**. |
 | Runs are missing | Check the stats folder for a new CSV after a challenge. Verify its full path in Settings. Under **Advanced**, set **Stats files to read at startup** to 0 to load all existing files at startup. |
-| Today’s practice is missing from Aim Rating or Training Insights | Both use completed local days. Look in Sessions for current runs. |
+| Today’s practice is missing from Aim Rating or Training Insights | Aim Rating uses completed local days. Training Insights updates with each recorded play. Check Sessions to confirm the run was recorded. |
 | An expected benchmark is missing | Try **Settings → Advanced → Benchmarks → Sync now**. If sync fails, the last saved or built-in catalog stays available. |
 | Old summaries look incorrect | **Settings → Local data → Clear Cache** removes cached summaries. Opening history again can take longer while the app reads older files. |
 

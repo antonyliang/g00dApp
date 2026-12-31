@@ -1,5 +1,6 @@
 import { detectScoring } from '../trainer/scoring'
 import { normalizeScenarioKey } from '../utils'
+import { dateOfDayNumber, dayNumber } from './training'
 import { DEFAULT_MODIFIERS, resolvedFamilyKey, type FamilyOverrides } from './scenarioModifiers'
 
 export const RATING_START_FAMILIES = 10
@@ -42,7 +43,7 @@ export type RatingHistory = {
     name: string
     family: string
     qualified: boolean
-    /** Established variant confidence at today's open and total plays to restore it. */
+    /** Established variant confidence and total plays to restore it. */
     recovery: { confidence: number; runs: number; idleDays: number } | null
     familiarization: number
     familiarizationTarget: number
@@ -130,12 +131,12 @@ function confidenceAtOpen(estimate: Estimate, day: number): number {
   return estimate.confidence * 2 ** (-Math.max(0, idleDays - RATING_GRACE_DAYS) / HALF_LIFE)
 }
 
-function recoveryAtOpen(estimate: Estimate | undefined, day: number): RatingHistory['progress'][number]['recovery'] {
+function recoveryAt(estimate: Estimate | undefined, day: number): RatingHistory['progress'][number]['recovery'] {
   if (!estimate) return null
   const confidence = confidenceAtOpen(estimate, day)
   // Repeated additions of 1/10 can leave a tiny residual at whole-run boundaries.
   const runs = Math.ceil(Math.max(0, (1 - confidence) * RECOVERY_RUNS - 1e-9))
-  return { confidence, runs, idleDays: day - estimate.day - 1 }
+  return { confidence, runs, idleDays: Math.max(0, day - estimate.day - 1) }
 }
 
 function completedDays(runs: readonly RatingRun[], today: string): Map<number, Map<string, RatingRun[]>> {
@@ -175,9 +176,18 @@ export function aimRating(
   return { ...calibrated, provisional, provisionalQualified: early.qualified }
 }
 
+/** Include today's plays without charging unplayed scenarios another idle day. */
+export function liveRatingProgress(
+  runs: readonly RatingRun[], today: string, modifiers: readonly string[], overrides: FamilyOverrides,
+): RatingHistory['progress'] {
+  const day = dayNumber(today)
+  const throughToday = completedDays(runs, dateOfDayNumber(day + 1))
+  return replay(throughToday, day + 1, modifiers, overrides, CALIBRATED, day).progress
+}
+
 function replay(
   byDay: ReadonlyMap<number, Map<string, RatingRun[]>>, end: number, modifiers: readonly string[],
-  overrides: FamilyOverrides, criteria: Criteria,
+  overrides: FamilyOverrides, criteria: Criteria, recoveryDay = end,
 ): Pick<RatingHistory, 'days' | 'qualified' | 'progress'> {
   const scenarios = new Map<string, Scenario>()
   const estimates = new Map<string, Estimate>()
@@ -247,7 +257,7 @@ function replay(
     name: scenario.name,
     family: scenario.family,
     qualified: estimates.has(key),
-    recovery: recoveryAtOpen(estimates.get(key), end),
+    recovery: recoveryAt(estimates.get(key), recoveryDay),
     familiarization: scenario.familiarization,
     familiarizationTarget: familiarizationTarget(scenario, familyPlays.get(scenario.family) ?? 0, criteria),
     samples: scenario.effectiveRuns,

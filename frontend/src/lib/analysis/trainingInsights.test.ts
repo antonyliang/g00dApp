@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { aimRating, type RatingRun } from './aimRating'
+import { aimRating, liveRatingProgress, type RatingRun } from './aimRating'
 import { dateOfDayNumber, dayNumber } from './training'
-import { trainingInsights, trainingMenu, trainingMenuOptions } from './trainingInsights'
+import { practiceRelevance, trainingInsights, trainingMenu, trainingMenuOptions } from './trainingInsights'
 
 const today = '2026-03-01'
 const end = dayNumber(today)
@@ -17,8 +17,8 @@ describe('training evidence', () => {
   it('compares sustained changes within each exact scenario regardless of input order', () => {
     const rows = trainingInsights([...gain, ...dip].reverse(), today)
     expect(rows).toMatchObject([
-      { name: 'Focus', family: 'focus', category: 'regression', evidence: expect.stringContaining('-15.0%') },
       { name: 'Air', family: 'air', category: 'momentum', evidence: expect.stringContaining('+20.0%') },
+      { name: 'Focus', family: 'focus', category: 'regression', evidence: expect.stringContaining('-15.0%') },
     ])
     expect(rows.every(row => row.reason && row.evidence && row.priority > 0)).toBe(true)
   })
@@ -44,16 +44,22 @@ describe('training evidence', () => {
     })
   })
 
-  it('rejects a single rough day, noisy comparisons, sparse sessions and unfinished runs', () => {
+  it('rejects a single rough day, noisy comparisons, sparse sessions and future runs', () => {
     const runs = [
       ...block('One', [100, 100, 100, 100, 100, 50]),
       ...block('Noisy', [50, 100, 150, 95, 95, 95]),
       ...block('Sparse', [100, 100, 100, 150, 150, 150], 0, 1),
-      ...block('Today', [100, 100, 100, 150, 150, 150], -1),
+      ...block('Future', [100, 100, 100, 100, 100, 150], -2, 10),
       ...block('Burst', [100], 0, 300),
       ...block('Invalid', [100, 100, 100, NaN, 0, -1]),
     ]
     expect(trainingInsights(runs, today)).toEqual([])
+  })
+
+  it('updates a trend as soon as today has enough plays', () => {
+    const runs = block('Today', [100, 100, 100, 150, 150, 150], -1, 3)
+    expect(trainingInsights(runs.slice(0, -1), today)).toEqual([])
+    expect(trainingInsights(runs, today)).toMatchObject([{ category: 'momentum' }])
   })
 
   it('identifies high-volume plateaus and repeated within-day gaps separately', () => {
@@ -74,6 +80,12 @@ describe('training evidence', () => {
     expect(trainingInsights([...close, ...qualified], today).some(row => row.category === 'baseline')).toBe(false)
   })
 
+  it('counts effective runs toward a baseline immediately and clears it on qualification', () => {
+    const runs = block('Tracking', Array(10).fill(100), -1)
+    expect(trainingInsights(runs.slice(0, -1), today).find(row => row.category === 'baseline')?.evidence).toContain('39 of 40')
+    expect(trainingInsights(runs, today).some(row => row.category === 'baseline')).toBe(false)
+  })
+
   it('suggests established families only below 80% confidence', () => {
     const stale = block('Tracking', Array(10).fill(100), 38)
     expect(trainingInsights(stale, today)).toMatchObject([{
@@ -91,12 +103,17 @@ describe('training evidence', () => {
   it('clears the entire family at exactly 80% while still showing the full recovery target below it', () => {
     const stale = [...block('Tracking', Array(10).fill(100), 58), ...block('Tracking Hard', Array(10).fill(100), 90)]
     const live = block('Tracking', [100], -1, 2)
+    expect(trainingInsights(stale, today)[0].evidence).toBe('58 idle days · 50% confidence\nAim for 5 plays to restore full confidence')
     const [row] = trainingInsights([...stale, ...live], today)
-    expect(row.evidence).toBe('58 idle days · 50% confidence\nAim for 5 plays to restore full confidence')
-    const [next] = trainingInsights([...stale, ...live], dateOfDayNumber(end + 1))
-    expect(next.evidence).toBe('70% confidence after returning\nAim for 3 plays to restore full confidence')
-    const recovered = [...stale, ...live, ...block('Tracking', [100], -2, 1)]
-    expect(trainingInsights(recovered, dateOfDayNumber(end + 2))).toEqual([])
+    expect(row.evidence).toBe('70% confidence after returning\nAim for 3 plays to restore full confidence')
+    expect(row.variantEvidence?.get('Tracking Hard')).toContain('90 idle days')
+    expect(trainingInsights([...stale, ...live, ...block('Tracking', [100], -1, 1)], today)).toEqual([])
+  })
+
+  it('keeps live recovery separate from published opening confidence', () => {
+    const runs = [...block('Tracking', Array(10).fill(100), 58), ...block('Tracking', [100], -1, 1)]
+    expect(liveRatingProgress(runs, today, [], {})[0].recovery).toEqual({ confidence: 0.6, idleDays: 0, runs: 4 })
+    expect(aimRating(runs, today).progress[0].recovery).toEqual({ confidence: 0.5, idleDays: 58, runs: 5 })
   })
 
   it('excludes a four-play sibling from recalibration even after 104 family plays', () => {
@@ -157,30 +174,30 @@ describe('training menus', () => {
   const rows = trainingInsights([...dip, ...gain, ...block('Extra', [100, 100, 100, 90, 90, 90]),
     ...block('Air Hard', Array(6).fill(100)), ...block('Stale', Array(10).fill(100), 60)], today)
 
-  it('prioritizes distinct needs in a balanced menu and honors focused categories', () => {
-    expect(trainingMenu(rows, 'balanced', 2, true).map(r => r.category)).toEqual(['regression', 'transfer'])
-    expect(trainingMenu(rows, 'weaknesses', 2, true).map(r => r.category)).toEqual(['regression', 'regression'])
+  it('ranks across categories in a balanced menu and honors focused categories', () => {
+    expect(trainingMenu(rows, 'balanced', 2, true).map(r => r.category)).toEqual(['transfer', 'regression'])
+    expect(trainingMenu(rows, 'weaknesses', 2, true).map(r => r.category)).toEqual(['transfer', 'regression'])
     expect(trainingMenu(rows, 'momentum', 5, true).map(r => r.name)).toEqual(['Air'])
     expect(trainingMenu(rows, 'recalibrate', 5, true).map(r => r.name)).toEqual(['Stale'])
   })
 
-  it('keeps a backlog of 25 stale families from filling balanced slots or burying current evidence', () => {
+  it('ranks current evidence ahead of a stale backlog without restricting category counts', () => {
     const stale = Array.from({ length: 25 }, (_, i) => block('Stale ' + i, Array(10).fill(100), 60 + i)).flat()
     const pool = trainingInsights([...stale, ...block('Steady', Array(8).fill(100)),
       ...block('Missing', Array(10).fill(100), 15)], today)
     expect(pool).toHaveLength(27)
     expect(trainingMenu(pool, 'balanced', 6, true).map(row => row.category))
-      .toEqual(['imbalance', 'plateau', 'recalibrate'])
+      .toEqual(['imbalance', 'plateau', 'recalibrate', 'recalibrate', 'recalibrate', 'recalibrate'])
     expect(trainingMenu(pool, 'recalibrate', 6, true)).toHaveLength(6)
     expect(trainingMenuOptions(pool, 'balanced')).toHaveLength(27)
     expect(trainingMenuOptions(pool, 'weaknesses')).toHaveLength(2)
     const idle = pool.filter(row => row.category === 'recalibrate')
-    expect(trainingMenu(idle, 'balanced', 6, true)).toEqual([idle[0]])
+    expect(trainingMenu(idle, 'balanced', 6, true)).toEqual(idle.slice(0, 6))
     expect(trainingMenu([...pool, ...trainingInsights([...gain, ...dip], today)], 'balanced', 6, true)
       .filter(row => row.category === 'recalibrate')).toHaveLength(2)
   })
 
-  it('returns all eligible alternatives after the first diversity pass', () => {
+  it('returns all unique families when they have the same need', () => {
     const many = Array.from({ length: 2000 }, (_, index) => ({
       ...rows[0], name: 'Variant ' + index, family: 'Family ' + index,
     }))
@@ -195,11 +212,49 @@ describe('training menus', () => {
   })
 })
 
-it('prioritizes larger sustained drops and longer absences over alphabetical order', () => {
+it('prioritizes larger sustained drops and more recent practice over alphabetical order', () => {
   const rows = trainingInsights([
     ...block('A', [100, 100, 100, 96, 96, 96]), ...dip,
     ...block('B', Array(10).fill(100), 40), ...block('Z', Array(10).fill(100), 90),
   ], today)
   expect(rows.filter(row => row.category === 'regression').map(row => row.name)).toEqual(['Focus', 'A'])
-  expect(rows.filter(row => row.category === 'recalibrate').map(row => row.name)).toEqual(['Z', 'B'])
+  expect(rows.filter(row => row.category === 'recalibrate').map(row => row.name)).toEqual(['B', 'Z'])
+})
+
+
+it('values regular practice across weeks and reduces relevance as a scenario ages', () => {
+  const regular = [1, 8, 15, 22, 29, 36]
+  expect(practiceRelevance(regular, 37)).toBeGreaterThan(practiceRelevance([31, 32, 33, 34, 35, 36], 37))
+  expect(practiceRelevance(regular, 37)).toBeGreaterThan(practiceRelevance(regular, 100))
+  expect(practiceRelevance([], 37)).toBe(0)
+})
+
+it('recognizes a neglected dip only when other training continues and clears it on return', () => {
+  const neglected = block('Past', [100, 100, 100, 85, 85, 85], 25)
+  const active = [...neglected, ...gain]
+  expect(trainingInsights(neglected, today)).toEqual([])
+  expect(trainingInsights(active, today)).toContainEqual(expect.objectContaining({
+    name: 'Past', category: 'neglected', evidence: expect.stringContaining('15.0%'),
+  }))
+  expect(trainingInsights([...active, ...block('Past', [90], -1, 1)], today).some(row => row.category === 'neglected')).toBe(false)
+})
+
+it('lets rolling evidence and benchmarks compete against older recalibrations without waiting six days', () => {
+  const history = [
+    ...block('Tracking', [100, 100, 100, 94], 0, 10),
+    ...block('Switch', [100, 100, 100, 110], 0, 10),
+    ...block('Air', [100, 100, 100]),
+    ...block('Old', Array(10).fill(100), 180),
+  ]
+  const weaknesses = new Map([['air', { opportunity: 0.8, evidenceQuality: 0.75, evidence: 'Gold', reason: 'Lower rank' }]])
+  const rows = trainingInsights(history.reverse(), today, [], {}, weaknesses)
+  expect(trainingMenu(rows, 'balanced', 3, true).map(row => row.category).sort()).toEqual(['consolidate', 'relative', 'underperforming'])
+  expect(trainingMenu(rows, 'momentum', 3, true).map(row => row.name)).toEqual(['Switch'])
+  expect(trainingMenu(rows, 'weaknesses', 3, true).map(row => row.name)).toEqual(['Tracking', 'Air'])
+})
+
+it('allows multiple strong signals of the same kind to outrank a different category', () => {
+  const rows = trainingInsights([...dip, ...block('Extra', [100, 100, 100, 90, 90, 90]),
+    ...block('Stale', Array(10).fill(100), 50)], today)
+  expect(trainingMenu(rows, 'balanced', 2, true).map(row => row.category)).toEqual(['regression', 'regression'])
 })
