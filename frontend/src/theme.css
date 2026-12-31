@@ -7,10 +7,8 @@
   --shell-border: var(--border-secondary);
   --shell-accent: var(--accent-light);
   --shell-on-accent: #101a1c;
-  --success-wash: color-mix(in srgb, var(--success) 12%, var(--bg-secondary));
   --text-on-danger: #170e0b;
   --text-tertiary: var(--text-muted);
-  --input-muted-bg: var(--muted-bg);
   color-scheme: dark;
 
   /* Font Stacks */
@@ -20,13 +18,16 @@
 
   --font-body: var(--font-stack-montserrat);
   --font-mono: var(--font-stack-jetbrains-mono);
-  /* Default sizes for range controls */
-  --range-track-height: 10px;
-  --range-thumb-width: 28px;
-  --range-thumb-height: 14px;
-  --range-thumb-border: 2px;
-  --range-track-bg: var(--bg-tertiary);
-  --range-thumb-bg: var(--text-primary);
+
+  /* Shared defaults; the themes below override what differs */
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
+  --scrollbar-accent: color-mix(in oklab, var(--accent-primary) 85%, white);
+  --text-on-accent: #0b1220;
+  --focus-ring: var(--accent-primary);
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-tooltip-border: rgba(255, 255, 255, 0.08);
+  --chart-contrast: #ffffff;
 }
 
 .theme-dark {
@@ -37,23 +38,9 @@
   --shell-accent: #60a5fa;
   --score-line: #3b82f6;
   --shell-on-accent: #081325;
-  --bg-card: var(--bg-secondary);
-  --shadow-primary: #18191c0a;
   --shadow-secondary: #18191c14;
-  --gradient-bg: linear-gradient(var(--bg-primary), var(--bg-primary));
-  --gradient-card: linear-gradient(var(--bg-secondary), var(--bg-secondary));
-  --gradient-accent: linear-gradient(130deg, var(--accent-primary), var(--accent-light));
-  --scrollbar-size: 10px;
-  --scrollbar-track: transparent;
   --scrollbar-thumb: color-mix(in srgb, var(--text-primary) 26%, transparent);
-  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-primary) 40%, transparent);
-  --scrollbar-thumb-active: color-mix(in srgb, var(--text-primary) 60%, transparent);
   --scrollbar-accent: var(--accent-primary);
-  --input-bg: var(--bg-secondary);
-  --input-border: var(--border-primary);
-  --muted-bg: var(--bg-tertiary);
-  --muted-border: var(--border-secondary);
-  --focus-ring: var(--accent-primary);
   --chart-tooltip-bg: var(--bg-secondary);
   --chart-tooltip-border: var(--border-secondary);
   --chart-contrast: var(--text-primary);
@@ -65,23 +52,16 @@
   --text-secondary: #b0b0b0;
   --text-muted: #9fa7b3;
   --accent-primary: #60a5fa;
-  --accent-hover: #83baff;
   --accent-light: #93c5fd;
   --text-on-accent: #081325;
   --border-primary: #333333;
   --border-secondary: #484c54;
   --success: #4adea3;
-  --success-wash: #14352a;
   --warning: #ffca7d;
   --error: #ff948b;
   --streak: #ff995e;
-  --preview-bg: #413524;
-  --preview-text: #ffd595;
-  --preview-border: #785830;
-  --overlay: rgba(8, 12, 18, 0.65);
   --chart-grid: #333333;
   --chart-neutral: #9fa7b3;
-  --chart-neutral-strong: #cbd5e1;
 }
 
 /* Dracula theme */
@@ -89,54 +69,24 @@
   --bg-primary: #282a36;
   --bg-secondary: #2b2d3a;
   --bg-tertiary: #343746;
-  --bg-card: #2f3140;
   --bg-hover: #3a3d4e;
   --text-primary: #f8f8f2;
   --text-secondary: #a6accd;
   --text-muted: #8a8fb0;
   --accent-primary: #bd93f9;
-  --accent-hover: #a87df0;
   --accent-light: #d8b6ff;
   --border-primary: #44475a;
   --border-secondary: #5b5e72;
-  --shadow-primary: #282a3630;
   --shadow-secondary: #2b2d3a30;
   --success: #10b981;
   --warning: #f59e0b;
   --error: #ef4444;
   --streak: #ffb86c;
-  --gradient-bg: linear-gradient(135deg, #1f2030 0%, #2b2d3a 50%, #242638 100%);
-  --gradient-card: linear-gradient(135deg, #2b2d3a 0%, #343746 100%);
-  --gradient-accent: linear-gradient(135deg, #bd93f9 0%, #8a63d2 100%);
-
-  --scrollbar-size: 10px;
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
-  --scrollbar-thumb-active: rgba(255, 255, 255, 0.28);
-  --scrollbar-accent: color-mix(in oklab, var(--accent-primary) 85%, white);
-
-  /* Preview tag */
-  --preview-bg: rgba(234, 179, 8, 0.18);
-  --preview-text: #facc15;
-  --preview-border: rgba(234, 179, 8, 0.35);
-
-  /* Form + overlays */
-  --text-on-accent: #0b1220;
-  --focus-ring: var(--accent-primary);
-  --overlay: rgba(0, 0, 0, 0.55);
-  --input-bg: var(--bg-tertiary);
-  --input-border: var(--border-primary);
-  --muted-bg: var(--bg-tertiary);
-  --muted-border: var(--border-secondary);
 
   /* Charts */
-  --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-tooltip-bg: rgba(34, 36, 46, 0.92);
   --chart-tooltip-border: rgba(255, 255, 255, 0.1);
   --chart-neutral: #a6accd;
-  --chart-neutral-strong: #d1d5ec;
-  --chart-contrast: #ffffff;
 }
 
 /* Gruvbox (dark) theme */
@@ -144,54 +94,23 @@
   --bg-primary: #282828;
   --bg-secondary: #3c3836;
   --bg-tertiary: #504945;
-  --bg-card: #3c3836;
   --bg-hover: #504945;
   --text-primary: #ebdbb2;
   --text-secondary: #d5c4a1;
   --text-muted: #a89984;
   --accent-primary: #fabd2f;
-  --accent-hover: #d79921;
   --accent-light: #ffd75f;
   --border-primary: #504945;
   --border-secondary: #665c54;
-  --shadow-primary: #28282830;
   --shadow-secondary: #3c383630;
   --success: #b8bb26;
   --warning: #fabd2f;
   --error: #fb4934;
   --streak: #fe8019;
-  --gradient-bg: linear-gradient(135deg, #282828 0%, #3c3836 50%, #282828 100%);
-  --gradient-card: linear-gradient(135deg, #3c3836 0%, #504945 100%);
-  --gradient-accent: linear-gradient(135deg, #fabd2f 0%, #d79921 100%);
-
-  --scrollbar-size: 10px;
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
-  --scrollbar-thumb-active: rgba(255, 255, 255, 0.28);
-  --scrollbar-accent: color-mix(in oklab, var(--accent-primary) 85%, white);
-
-  /* Preview tag */
-  --preview-bg: rgba(234, 179, 8, 0.18);
-  --preview-text: #facc15;
-  --preview-border: rgba(234, 179, 8, 0.35);
-
-  /* Form + overlays */
-  --text-on-accent: #0b1220;
-  --focus-ring: var(--accent-primary);
-  --overlay: rgba(0, 0, 0, 0.55);
-  --input-bg: var(--bg-tertiary);
-  --input-border: var(--border-primary);
-  --muted-bg: var(--bg-tertiary);
-  --muted-border: var(--border-secondary);
 
   /* Charts */
-  --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-tooltip-bg: rgba(40, 40, 40, 0.9);
-  --chart-tooltip-border: rgba(255, 255, 255, 0.08);
   --chart-neutral: #d5c4a1;
-  --chart-neutral-strong: #ebdbb2;
-  --chart-contrast: #ffffff;
 }
 
 /* Nord (dark) theme */
@@ -199,54 +118,23 @@
   --bg-primary: #2e3440;
   --bg-secondary: #3b4252;
   --bg-tertiary: #434c5e;
-  --bg-card: #3b4252;
   --bg-hover: #4c566a;
   --text-primary: #eceff4;
   --text-secondary: #d8dee9;
   --text-muted: #a7b0c0;
   --accent-primary: #88c0d0;
-  --accent-hover: #81a1c1;
   --accent-light: #a3cee0;
   --border-primary: #4c566a;
   --border-secondary: #5e6a7d;
-  --shadow-primary: #2e344030;
   --shadow-secondary: #3b425230;
   --success: #a3be8c;
   --warning: #ebcb8b;
   --error: #bf616a;
   --streak: #d08770;
-  --gradient-bg: linear-gradient(135deg, #2e3440 0%, #3b4252 50%, #2e3440 100%);
-  --gradient-card: linear-gradient(135deg, #3b4252 0%, #434c5e 100%);
-  --gradient-accent: linear-gradient(135deg, #88c0d0 0%, #5e81ac 100%);
-
-  --scrollbar-size: 10px;
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
-  --scrollbar-thumb-active: rgba(255, 255, 255, 0.28);
-  --scrollbar-accent: color-mix(in oklab, var(--accent-primary) 85%, white);
-
-  /* Preview tag */
-  --preview-bg: rgba(234, 179, 8, 0.18);
-  --preview-text: #facc15;
-  --preview-border: rgba(234, 179, 8, 0.35);
-
-  /* Form + overlays */
-  --text-on-accent: #0b1220;
-  --focus-ring: var(--accent-primary);
-  --overlay: rgba(0, 0, 0, 0.55);
-  --input-bg: var(--bg-tertiary);
-  --input-border: var(--border-primary);
-  --muted-bg: var(--bg-tertiary);
-  --muted-border: var(--border-secondary);
 
   /* Charts */
-  --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-tooltip-bg: rgba(46, 52, 64, 0.9);
-  --chart-tooltip-border: rgba(255, 255, 255, 0.08);
   --chart-neutral: #d8dee9;
-  --chart-neutral-strong: #e5e9f0;
-  --chart-contrast: #ffffff;
 }
 
 /* Solarized (dark) theme */
@@ -254,54 +142,23 @@
   --bg-primary: #002b36;
   --bg-secondary: #073642;
   --bg-tertiary: #0a3a46;
-  --bg-card: #073642;
   --bg-hover: #0d4856;
   --text-primary: #eee8d5;
   --text-secondary: #93a1a1;
   --text-muted: #839496;
   --accent-primary: #268bd2;
-  --accent-hover: #1d6fa5;
   --accent-light: #5fb3d7;
   --border-primary: #0a3942;
   --border-secondary: #0e4a57;
-  --shadow-primary: #002b3630;
   --shadow-secondary: #07364230;
   --success: #2aa198;
   --warning: #b58900;
   --error: #dc322f;
   --streak: #cb4b16;
-  --gradient-bg: linear-gradient(135deg, #002b36 0%, #073642 50%, #003845 100%);
-  --gradient-card: linear-gradient(135deg, #073642 0%, #0a3a46 100%);
-  --gradient-accent: linear-gradient(135deg, #268bd2 0%, #2aa198 100%);
-
-  --scrollbar-size: 10px;
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
-  --scrollbar-thumb-active: rgba(255, 255, 255, 0.28);
-  --scrollbar-accent: color-mix(in oklab, var(--accent-primary) 85%, white);
-
-  /* Preview tag */
-  --preview-bg: rgba(234, 179, 8, 0.18);
-  --preview-text: #facc15;
-  --preview-border: rgba(234, 179, 8, 0.35);
-
-  /* Form + overlays */
-  --text-on-accent: #0b1220;
-  --focus-ring: var(--accent-primary);
-  --overlay: rgba(0, 0, 0, 0.55);
-  --input-bg: var(--bg-tertiary);
-  --input-border: var(--border-primary);
-  --muted-bg: var(--bg-tertiary);
-  --muted-border: var(--border-secondary);
 
   /* Charts */
-  --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-tooltip-bg: rgba(0, 43, 54, 0.9);
-  --chart-tooltip-border: rgba(255, 255, 255, 0.08);
   --chart-neutral: #9fb5b5;
-  --chart-neutral-strong: #c7d4d4;
-  --chart-contrast: #ffffff;
 }
 
 /* Midnight (blue-purple) theme */
@@ -309,46 +166,26 @@
   --bg-primary: #0b1021;
   --bg-secondary: #11162a;
   --bg-tertiary: #151c33;
-  --bg-card: #151c33;
   --bg-hover: #1f2742;
   --text-primary: #e5e9ff;
   --text-secondary: #b3b9d8;
   --text-muted: #7b82a6;
   --accent-primary: #7c3aed;
-  --accent-hover: #6d28d9;
   --accent-light: #a78bfa;
   --border-primary: #1f2742;
   --border-secondary: #2a3556;
-  --shadow-primary: #0b102130;
   --shadow-secondary: #11162a30;
   --success: #22c55e;
   --warning: #eab308;
   --error: #f87171;
   --streak: #f97316;
 
-  --scrollbar-size: 10px;
-  --scrollbar-track: transparent;
   --scrollbar-thumb: rgba(255, 255, 255, 0.08);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.14);
-  --scrollbar-thumb-active: rgba(255, 255, 255, 0.22);
   --scrollbar-accent: color-mix(in oklab, var(--accent-primary) 70%, white);
-
-  --preview-bg: rgba(124, 58, 237, 0.14);
-  --preview-text: #c4b5fd;
-  --preview-border: rgba(124, 58, 237, 0.35);
 
   --text-on-accent: #0f1222;
   --focus-ring: #a78bfa;
-  --overlay: rgba(4, 6, 13, 0.55);
-  --input-bg: var(--bg-tertiary);
-  --input-border: var(--border-primary);
-  --muted-bg: var(--bg-tertiary);
-  --muted-border: var(--border-secondary);
 
-  --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-tooltip-bg: rgba(12, 16, 28, 0.95);
-  --chart-tooltip-border: rgba(255, 255, 255, 0.08);
   --chart-neutral: #94a3b8;
-  --chart-neutral-strong: #cbd5e1;
-  --chart-contrast: #ffffff;
 }

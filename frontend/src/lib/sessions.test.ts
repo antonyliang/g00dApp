@@ -3,7 +3,7 @@ import type { ScenarioRecord } from '../types/ipc'
 import { groupSessions, isSessionActive, mergeScenarioSnapshot, orderedScenarios, runWindow, selectedSessionId, sessionPick, upsertScenario } from './sessions'
 import { initialSessionState, sessionReducer } from './sessionStore'
 
-const run = (end: string, start = '11:59:00', filePath = end): ScenarioRecord => ({ filePath, fileName: filePath, stats: { 'Date Played': end, 'Challenge Start': start, Duration: 60 }, events: [] })
+const run = (end: string, start = '11:59:00', filePath = end): ScenarioRecord => ({ filePath, fileName: filePath, stats: { 'Date Played': end, 'Challenge Start': start, Duration: 60 } })
 
 describe('run windows', () => {
   it('rolls a midnight start back in the original offset', () => {
@@ -75,11 +75,8 @@ describe('ordered ingestion and grouping', () => {
     let state = sessionReducer(initialSessionState, { type: 'set', items: [oldest, newest] })
     const previous = state
     state = sessionReducer(state, { type: 'add', item: middle })
-    state = sessionReducer(state, { type: 'update', item: { ...middle, stats: { ...middle.stats, Score: 123 } } })
+    state = sessionReducer(state, { type: 'add', item: { ...middle, stats: { ...middle.stats, Score: 123 } } })
     state = sessionReducer(state, { type: 'merge', items: [oldest] })
-    state = sessionReducer(state, { type: 'incNew' })
-    expect(state.newScenarios).toBe(1)
-    expect(sessionReducer(state, { type: 'resetNew' }).newScenarios).toBe(0)
     expect(sessionReducer(state, { type: 'setGap', minutes: NaN }).sessionGapMinutes).toBe(20)
     expect(sessionReducer(state, { type: 'setGap', minutes: 4.8 }).sessionGapMinutes).toBe(4)
     expect(previous.scenarios).toEqual([newest, oldest])

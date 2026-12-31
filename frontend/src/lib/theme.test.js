@@ -62,7 +62,6 @@ it('keeps goal status, labels and controls legible in dark mode', () => {
     readable('accent-primary', surface)
     readable('success', surface)
   }
-  readable('success', 'success-wash')
   readable('text-on-accent', 'accent-primary')
   readable('text-on-danger', 'error')
 })

@@ -10,9 +10,6 @@ export function useAppInitialization() {
   const generation = useRef(0)
   const mergeScenarios = useStore(s => s.mergeScenarios)
   const addScenario = useStore(s => s.addScenario)
-  const updateScenario = useStore(s => s.updateScenario)
-  const incNew = useStore(s => s.incNew)
-  const resetNew = useStore(s => s.resetNew)
   const setScenarios = useStore(s => s.setScenarios)
   const setSteamIdReady = useStore(s => s.setSteamIdReady)
   const setSessionGap = useStore(s => s.setSessionGap)
@@ -44,15 +41,6 @@ export function useAppInitialization() {
       if (rec) {
         invalidateScenarioHistory(getScenarioName(rec))
         addScenario(rec)
-        incNew()
-      }
-    })
-
-    const offUpd = EventsOn('scenario:updated', (data: any) => {
-      const rec = data && data.filePath && data.stats ? data : null
-      if (rec) {
-        invalidateScenarioHistory(getScenarioName(rec))
-        updateScenario(rec)
       }
     })
 
@@ -61,13 +49,11 @@ export function useAppInitialization() {
       generation.current++
       clearScenarioHistory()
       setScenarios([])
-      resetNew()
     })
 
     return () => {
       try { off() } catch (e) { /* ignore */ }
-      try { offUpd() } catch (e) { /* ignore */ }
       try { offWatcher() } catch (e) { /* ignore */ }
     }
-  }, [addScenario, updateScenario, incNew, setScenarios, resetNew])
+  }, [addScenario, setScenarios])
 }

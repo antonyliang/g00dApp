@@ -5,10 +5,9 @@ import { useUIState } from '../../hooks/useUIState'
 import { ChevronUp, Eraser, Target } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EventsOn } from '../../../wailsjs/runtime'
-import { Dropdown } from '../../components/shared/Dropdown'
+import { ThresholdDropdown } from '../../components/shared/ThresholdDropdown'
 import { InlineBenchmarkRows } from '../../components/trainer/InlineBenchmarkRows'
 import { RankScrollControls } from '../../components/trainer/RankScrollControls'
-import { PinnedRow } from '../../components/trainer/PinnedRow'
 import { ThresholdTracker } from '../../components/trainer/ThresholdTracker'
 import { useBenchmarkCatalogRevision } from '../../hooks/useBenchmarkCatalogRevision'
 import { useBenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
@@ -26,14 +25,8 @@ import {
   type BenchmarkRowRef,
   type PlayStamp,
 } from '../../lib/trainer/benchmarkRefs'
-import { getDatePlayed, getScenarioName, normalizePlayCounts, normalizeScenarioKey } from '../../lib/utils'
+import { getDatePlayed, getScenarioName, normalizePlayCounts, normalizeScenarioKey, pluralize } from '../../lib/utils'
 import type { Benchmark, BenchmarkProgress as ProgressModel } from '../../types/ipc'
-
-const THRESHOLD_OPTIONS = [
-  { label: '95%', value: '0.95' },
-  { label: '90%', value: '0.9' },
-  { label: '85%', value: '0.85' },
-]
 
 const PLAYED_COLUMNS: BenchmarkColumnFlags = {
   showTargetCol: true,
@@ -68,44 +61,42 @@ export function TrainerPage() {
   // Reloads the catalog when it is synced from evxl.app or reverted.
   const catalogRevision = useBenchmarkCatalogRevision()
 
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([getFavoriteBenchmarks(), getBenchmarks(), getAllBenchmarkProgresses()])
-      .then(([favs, list, progs]) => {
-        if (cancelled) return
-        setFavorites(favs)
-        setBenchmarks(list)
-        setProgresses(previous => ({ ...previous, ...progs.progresses }))
-        setProgressWarning(Object.keys(progs.failures).length ? 'Some benchmark progress could not be loaded. Showing available results.' : null)
-      })
-      .catch((e) => { if (!cancelled) setProgressWarning(String(e)) })
-    return () => { cancelled = true }
-  }, [catalogRevision])
+  const applyProgress = useCallback(({ progresses, failures }: Awaited<ReturnType<typeof getAllBenchmarkProgresses>>) => {
+    setProgresses(previous => ({ ...previous, ...progresses }))
+    setProgressWarning(Object.keys(failures).length ? 'Some benchmark progress could not be loaded. Showing available results.' : null)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
-    let t: any = null
+    Promise.all([getFavoriteBenchmarks(), getBenchmarks(), getAllBenchmarkProgresses()])
+      .then(([favs, list, progress]) => {
+        if (cancelled) return
+        setFavorites(favs)
+        setBenchmarks(list)
+        applyProgress(progress)
+      })
+      .catch((e) => { if (!cancelled) setProgressWarning(String(e)) })
+    return () => { cancelled = true }
+  }, [catalogRevision, applyProgress])
+
+  useEffect(() => {
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
     const refresh = () => {
       getAllBenchmarkProgresses()
-        .then(p => { if (!cancelled) {
-          setProgresses(previous => ({ ...previous, ...p.progresses }))
-          setProgressWarning(Object.keys(p.failures).length ? 'Some benchmark progress could not be loaded. Showing available results.' : null)
-        } })
-        .catch(() => { /* ignore */ })
+        .then(progress => { if (!cancelled) applyProgress(progress) })
+        .catch(() => { /* keep showing the last results */ })
     }
-    const trigger = () => {
-      if (t) clearTimeout(t)
-      t = setTimeout(refresh, 700)
-    }
-    const offAdd = EventsOn('scenario:added', trigger)
-    const offUpd = EventsOn('scenario:updated', trigger)
+    const off = EventsOn('scenario:added', () => {
+      clearTimeout(timer)
+      timer = setTimeout(refresh, 700)
+    })
     return () => {
       cancelled = true
-      if (t) clearTimeout(t)
-      try { offAdd() } catch { /* ignore */ }
-      try { offUpd() } catch { /* ignore */ }
+      clearTimeout(timer)
+      off()
     }
-  }, [])
+  }, [applyProgress])
 
   const tracker = useThresholdTracker()
   const { tracked, track, clearedAt } = tracker
@@ -194,8 +185,7 @@ export function TrainerPage() {
           <h1 title={menu} className="flex-auto min-w-0 truncate font-semibold text-2xl lg:text-[28px] tracking-normal leading-tight">
             {menu || 'Training menu'}
           </h1>
-          <Dropdown size="sm" label="Threshold" ariaLabel="Threshold" value={String(threshold)}
-            onChange={v => setThreshold(Number(v))} options={THRESHOLD_OPTIONS} />
+          <ThresholdDropdown value={threshold} onChange={setThreshold} />
           <Menus tracker={tracker} ratio={threshold} onNewMenu={() => setAdding(true)} />
           <AddScenarios open={adding} setOpen={setAdding} defaultRatio={threshold} overrides={overrides} tracked={tracked} benchmarks={benchmarks} progresses={progresses}
             onAdd={items => {
@@ -225,40 +215,38 @@ export function TrainerPage() {
         {untrackedScenarios.length > 0 && (
           <div ref={playedViewport} role="region" aria-label="Played scenarios" tabIndex={0} className="overflow-x-auto">
             <div className="w-full min-w-max space-y-2">
-              <PinnedRow
-                left={
-                  <>
-                    <div className="text-base font-medium text-primary">Played this session</div>
-                    <span className="text-secondary text-sm">
-                      · {untrackedScenarios.length} scenario{untrackedScenarios.length === 1 ? '' : 's'}
-                    </span>
-                  </>
-                }
-                right={
-                  <>
-                    {!playedCollapsed && <RankScrollControls viewport={playedViewport} />}
-                    <button
-                      className="inline-flex items-center gap-1 text-xs px-1.5 py-1 rounded text-secondary hover:text-primary hover:bg-surface-3"
-                      onClick={() => setPlayedClearedAt(Date.now())}
-                      title="Clear these scenarios from the list. Any you play again come back; tracked scenarios are untouched."
-                    >
-                      <Eraser size={14} />clear
-                    </button>
-                    <button
-                      className="p-1 rounded hover:bg-surface-3 text-primary"
-                      onClick={() => setPlayedCollapsed(c => !c)}
-                      title={playedCollapsed ? 'Show played scenarios' : 'Hide played scenarios'}
-                      aria-label={playedCollapsed ? 'Show played scenarios' : 'Hide played scenarios'}
-                      aria-expanded={!playedCollapsed}
-                    >
-                      <ChevronUp
-                        size={18}
-                        className={`transition-transform ${playedCollapsed ? 'rotate-180' : ''}`}
-                      />
-                    </button>
-                  </>
-                }
-              />
+              {/* Each end is pinned so both stay visible while the rank columns scroll. The
+                  right one is opaque so a long name cannot show through its controls. */}
+              <div className="flex items-center gap-2 justify-between">
+                <div className="sticky left-0 min-w-0 flex items-center gap-2">
+                  <div className="text-base font-medium text-primary">Played this session</div>
+                  <span className="text-secondary text-sm">
+                    · {pluralize(untrackedScenarios.length, 'scenario')}
+                  </span>
+                </div>
+                <div className="sticky right-0 shrink-0 flex items-center gap-2 pl-2 bg-surface">
+                  {!playedCollapsed && <RankScrollControls viewport={playedViewport} />}
+                  <button
+                    className="inline-flex items-center gap-1 text-xs px-1.5 py-1 rounded text-secondary hover:text-primary hover:bg-surface-3"
+                    onClick={() => setPlayedClearedAt(Date.now())}
+                    title="Clear these scenarios from the list. Any you play again come back; tracked scenarios are untouched."
+                  >
+                    <Eraser size={14} />clear
+                  </button>
+                  <button
+                    className="p-1 rounded hover:bg-surface-3 text-primary"
+                    onClick={() => setPlayedCollapsed(c => !c)}
+                    title={playedCollapsed ? 'Show played scenarios' : 'Hide played scenarios'}
+                    aria-label={playedCollapsed ? 'Show played scenarios' : 'Hide played scenarios'}
+                    aria-expanded={!playedCollapsed}
+                  >
+                    <ChevronUp
+                      size={18}
+                      className={`transition-transform ${playedCollapsed ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                </div>
+              </div>
               {/* Unmounted rather than hidden: collapsing this is worth doing partly
                   because it stops rendering a benchmark grid per scenario. */}
               {!playedCollapsed && (
@@ -313,5 +301,3 @@ function groupByScenario(
   }
   return Array.from(byScenario, ([key, v]) => ({ key, ...v }))
 }
-
-export default TrainerPage

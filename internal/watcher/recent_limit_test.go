@@ -31,8 +31,7 @@ func TestZeroLimitKeepsEveryRunAcrossRestarts(t *testing.T) {
 	}
 
 	restarted := newCacheTestWatcher(t, cacheSvc, 0)
-	restarted.ensurePlayCacheLoaded()
-	if got := len(restarted.playCache); got != count {
+	if got := len(restarted.readPlays(playCacheFileName)); got != count {
 		t.Fatalf("persisted %d of %d runs", got, count)
 	}
 	const live = "Alpha - Challenge - 2025.09.10-10.00.00 Stats.csv"

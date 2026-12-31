@@ -11,9 +11,6 @@ type Ctx = SessionState & {
   mergeScenarios: (items: ScenarioRecord[]) => void
   setScenarios: (items: ScenarioRecord[]) => void
   addScenario: (item: ScenarioRecord) => void
-  updateScenario: (item: ScenarioRecord) => void
-  incNew: () => void
-  resetNew: () => void
   setSessionGap: (minutes: number) => void
   steamIdReady: boolean | null
   setSteamIdReady: (ready: boolean) => void
@@ -50,12 +47,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [end, state.sessionGapMinutes])
 
   // Stable callbacks so consumers can safely depend on their identity
-  const setScenarios = useCallback((items: ScenarioRecord[]) => dispatch({ type: 'set', items }), [dispatch])
+  const setScenarios = useCallback((items: ScenarioRecord[]) => dispatch({ type: 'set', items }), [])
   const mergeScenarios = useCallback((items: ScenarioRecord[]) => dispatch({ type: 'merge', items }), [])
   const addScenario = useCallback((item: ScenarioRecord) => dispatch({ type: 'add', item }), [dispatch])
-  const updateScenario = useCallback((item: ScenarioRecord) => dispatch({ type: 'update', item }), [dispatch])
-  const incNew = useCallback(() => dispatch({ type: 'incNew' }), [dispatch])
-  const resetNew = useCallback(() => dispatch({ type: 'resetNew' }), [dispatch])
   const setSessionGap = useCallback((minutes: number) => dispatch({ type: 'setGap', minutes }), [dispatch])
 
   const isInSession = isSessionActive(sessions[0], state.sessionGapMinutes, now)
@@ -66,14 +60,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     mergeScenarios,
     setScenarios,
     addScenario,
-    updateScenario,
-    incNew,
-    resetNew,
     setSessionGap,
     steamIdReady,
     setSteamIdReady,
     isInSession,
-  }), [state, sessions, mergeScenarios, setScenarios, addScenario, updateScenario, incNew, resetNew, setSessionGap, steamIdReady, isInSession])
+  }), [state, sessions, mergeScenarios, setScenarios, addScenario, setSessionGap, steamIdReady, isInSession])
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }
 

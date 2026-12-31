@@ -17,8 +17,6 @@ export function GetBenchmarkProgress(arg1:number):Promise<models.BenchmarkProgre
 
 export function GetBenchmarks():Promise<Array<models.Benchmark>>;
 
-export function GetDefaultSettings():Promise<models.Settings>;
-
 export function GetFavoriteBenchmarks():Promise<Array<string>>;
 
 export function GetLastScenarioScores(arg1:string):Promise<Array<models.ScenarioScore>>;
@@ -35,15 +33,11 @@ export function GetSettings():Promise<models.Settings>;
 
 export function GetTrainingStats():Promise<models.TrainingStats>;
 
-export function GetVersion():Promise<string>;
-
 export function InstallUpdate(arg1:string):Promise<void>;
 
 export function LaunchScenario(arg1:string):Promise<void>;
 
 export function QuitApp():Promise<void>;
-
-export function RefreshAllBenchmarkProgresses():Promise<models.BulkBenchmarkProgress>;
 
 export function ResetBenchmarkCatalog():Promise<void>;
 
@@ -54,12 +48,6 @@ export function SaveScenarioNote(arg1:string,arg2:string,arg3:string,arg4:string
 export function SetAutostart(arg1:boolean):Promise<void>;
 
 export function SetFavoriteBenchmarks(arg1:Array<string>):Promise<void>;
-
-export function ShowWindow():Promise<void>;
-
-export function StartWatcher(arg1:string):Promise<void>;
-
-export function StopWatcher():Promise<void>;
 
 export function SyncBenchmarkCatalog():Promise<models.CatalogSyncResult>;
 

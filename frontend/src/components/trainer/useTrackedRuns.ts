@@ -54,13 +54,11 @@ export function useTrackedRuns(names: string[]): Map<string, ScenarioRun[]> {
       trigger()
     })
     const offAdd = EventsOn('scenario:added', trigger)
-    const offUpd = EventsOn('scenario:updated', trigger)
     return () => {
       cancelled = true
       if (timer) clearTimeout(timer)
       try { offStart() } catch { /* ignore */ }
       try { offAdd() } catch { /* ignore */ }
-      try { offUpd() } catch { /* ignore */ }
     }
   }, [key])
 

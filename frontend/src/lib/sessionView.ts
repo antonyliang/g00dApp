@@ -13,26 +13,21 @@ export type SessionView = {
   searchDate: string
 }
 
-export function sessionTimestamp(value: unknown): number | null {
-  if (value == null || value === '') return null
-  const parsed = typeof value === 'number' ? value : Number.isFinite(Number(value)) ? Number(value) : Date.parse(String(value))
-  return Number.isFinite(parsed) ? parsed : null
-}
-
+/** `groupSessions` only makes sessions whose start and end are valid dates. */
 export function sessionView(session: Session, nowMs: number, locale: string): SessionView {
-  const start = sessionTimestamp(session.start)
-  const end = sessionTimestamp(session.end)
-  const date = start == null ? null : new Date(start)
-  const duration = start == null || end == null ? '' : formatDuration(Math.max(0, end - start))
+  const start = Date.parse(session.start)
+  const date = new Date(start)
+  const dateLabel = date.toLocaleDateString(locale)
+  const dateTitle = date.toLocaleString(locale)
   return {
     session,
-    displayName: date?.toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' }) ?? 'Unknown Session',
-    dateLabel: date?.toLocaleDateString(locale) ?? String(session.start ?? ''),
-    dateTitle: date?.toLocaleString(locale) ?? String(session.start ?? ''),
-    timeLabel: date?.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) ?? '',
-    summary: `${session.items.length} ${session.items.length === 1 ? 'run' : 'runs'}${duration ? `, ${duration}` : ''}`,
-    ago: start == null ? '' : relativeAgoShort(start, nowMs),
-    searchDate: date ? `${date.toLocaleDateString(locale)} ${date.toLocaleString(locale)}`.toLowerCase() : '',
+    displayName: date.toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' }),
+    dateLabel,
+    dateTitle,
+    timeLabel: date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }),
+    summary: `${session.items.length} ${session.items.length === 1 ? 'run' : 'runs'}, ${formatDuration(Date.parse(session.end) - start)}`,
+    ago: relativeAgoShort(start, nowMs),
+    searchDate: `${dateLabel} ${dateTitle}`.toLowerCase(),
   }
 }
 

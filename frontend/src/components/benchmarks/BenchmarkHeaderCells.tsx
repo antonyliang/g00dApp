@@ -1,6 +1,7 @@
 import { rankTextColor } from '../../lib/benchmarks/ui'
 import type { BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
 import type { RankDef } from '../../types/ipc'
+import { ScenarioResizeHandle } from './ScenarioResizeHandle'
 
 type BenchmarkHeaderCellsProps = {
   columns: BenchmarkColumnFlags
@@ -39,19 +40,7 @@ export function BenchmarkHeaderCells({
     <>
       <div className={`${label} relative select-none`} style={{ width: scenarioWidth }}>
         <span>Scenario</span>
-        {onHandleMouseDown && (
-          <div
-            onMouseDown={onHandleMouseDown}
-            onDoubleClick={resetWidth}
-            title="Drag to resize, double-click to fit scenario names"
-            className="absolute top-0 right-0 h-full w-2 cursor-col-resize group"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize scenario column"
-          >
-            <div className="h-full w-px bg-border-secondary group-hover:bg-accent" />
-          </div>
-        )}
+        {onHandleMouseDown && <ScenarioResizeHandle onMouseDown={onHandleMouseDown} onReset={resetWidth} />}
       </div>
       <div className={`${label} text-center`}></div>
       {showTargetCol && (

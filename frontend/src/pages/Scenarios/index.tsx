@@ -1,7 +1,6 @@
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { EventsOn } from '../../../wailsjs/runtime';
 import { PerformanceVsSensChart } from '../../components/sessions/PerformanceVsSensChart';
 import { ScenarioMetricsPanel } from '../../components/sessions/ScenarioMetricsPanel';
 import { ScenarioPlaysPerDayChart } from '../../components/scenarios/ScenarioPlaysPerDayChart';
@@ -20,7 +19,7 @@ import { groupByScenario } from '../../lib/analysis/metrics';
 import { getSettings } from '../../lib/internal';
 import { resolveSelectedScenario } from '../../lib/scenarioSelection';
 import { isTracked } from '../../lib/trainer/tracker';
-import { formatRelativeAgoShort, getDatePlayed, getScenarioName } from '../../lib/utils';
+import { formatRelativeAgoShort, getDatePlayed, getScenarioName, pluralize } from '../../lib/utils';
 import type { ScenarioRecord } from '../../types/ipc';
 
 type SortMode = 'az' | 'za' | 'recent' | 'oldest'
@@ -32,7 +31,7 @@ export function ScenariosPage() {
   const scenarios = useStore(s => s.scenarios)
   const [sp, setSp] = useSearchParams()
   const [search, setSearch] = useState('')
-  const [watchPath, setWatchPath] = useState<string>('stats')
+  const [statsDir, setStatsDir] = useState('stats')
   const [sortMode, setSortMode] = usePageState<SortMode>('scenarios:sort', 'recent')
   const [benchFilter, setBenchFilter] = usePageState<string>('scenarios:benchFilter', 'all')
   const benchOptions = useFavoriteBenchmarkFilters()
@@ -92,21 +91,9 @@ export function ScenariosPage() {
     if (requestedName) setSelection(requestedName)
   }, [requestedName, setSelection])
 
-  // Resolve current watch path for the empty-state hint; update on watcher restarts.
+  // Shown in the empty-state hint. The folder only changes on the Settings page.
   useEffect(() => {
-    let off: (() => void) | null = null
-    getSettings().then(s => {
-      if (s && typeof s.statsDir === 'string' && s.statsDir.trim().length > 0) {
-        setWatchPath(s.statsDir)
-      }
-    }).catch(() => { /* ignore */ })
-    try {
-      off = EventsOn('watcher:started', (data: any) => {
-        const p = data && (data.path || data.Path)
-        if (typeof p === 'string' && p.length > 0) setWatchPath(p)
-      })
-    } catch { /* ignore */ }
-    return () => { try { off && off() } catch { /* ignore */ } }
+    getSettings().then(s => setStatsDir(s.statsDir)).catch(() => { /* keep the generic name */ })
   }, [])
 
   const filteredNames = useMemo(() => {
@@ -119,12 +106,6 @@ export function ScenariosPage() {
     const q = search.trim().toLowerCase()
     return q ? list.filter(n => n.toLowerCase().includes(q)) : list
   }, [sortedNames, benchFilter, benchOptions, search])
-
-  const prettyPath = useMemo(() => {
-    const p = (watchPath || '').trim()
-    if (!p) return 'stats/'
-    return p.endsWith('/') ? p : p + '/'
-  }, [watchPath])
 
   const selectName = (name: string) => {
     setSelection(name)
@@ -172,7 +153,7 @@ export function ScenariosPage() {
         return (
           <ResultRow
             label={name}
-            summary={`${count} ${count === 1 ? 'play' : 'plays'}`}
+            summary={pluralize(count, 'play')}
             ago={lastPlayed ? formatRelativeAgoShort(lastPlayed) : ''}
             selected={activeName === name}
             onSelect={() => selectName(name)}
@@ -181,7 +162,7 @@ export function ScenariosPage() {
       }}
       emptyPlaceholder={
         scenarios.length === 0 ? (
-          <div className="p-3 text-sm text-secondary">Play a scenario in KovaaK's to see its stats here. Make sure your stats are being saved to the <span className="font-medium">{prettyPath}</span> folder.</div>
+          <div className="p-3 text-sm text-secondary">Play a scenario in KovaaK's to see its stats here. Make sure your stats are being saved to the <span className="font-medium">{statsDir}</span> folder.</div>
         ) : (
           <div className="p-3 text-sm text-secondary">No scenarios match your search.</div>
         )
@@ -252,10 +233,8 @@ function ScenarioDetail({ scenarioName, scenarios }: { scenarioName: string; sce
         <PerformanceVsSensChart items={history} scenarioName={scenarioName} />
       </section>
       <section aria-label="Plays per day" className="min-w-0">
-        <ScenarioPlaysPerDayChart items={history} scenarioName={scenarioName} days={30} />
+        <ScenarioPlaysPerDayChart items={history} scenarioName={scenarioName} />
       </section>
     </div>
   )
 }
-
-export default ScenariosPage

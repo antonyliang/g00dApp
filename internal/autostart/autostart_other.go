@@ -9,7 +9,3 @@ func (s *Service) Enable(args string) error {
 func (s *Service) Disable() error {
 	return nil
 }
-
-func (s *Service) IsEnabled() (bool, error) {
-	return false, nil
-}

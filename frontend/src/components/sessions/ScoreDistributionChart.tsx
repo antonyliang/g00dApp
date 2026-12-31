@@ -1,3 +1,4 @@
+import type { ChartOptions } from 'chart.js';
 import { useLiveChartPlugins } from '../../hooks/useLiveChartPlugins'
 import { useMemo } from 'react';
 import { Bar } from 'react-chartjs-2';
@@ -9,14 +10,16 @@ import { computeSessionAverages } from '../../lib/analysis/metrics';
 import { mean, median, stddev } from '../../lib/analysis/scenario-stats';
 import { makeStatLinesPlugin, type StatLine } from '../../lib/analysis/statLines';
 import { makeRankZonesPlugin } from '../../lib/benchmarks/rankZones';
+import { tooltipColors } from '../../lib/chartOptions';
 import { CHART_DECIMALS } from '../../lib/constants';
 import { colorWithAlpha } from '../../lib/theme';
-import { formatNumber, getScenarioName } from '../../lib/utils';
+import { formatNumber, getScenarioName, pluralize } from '../../lib/utils';
 import type { Session } from '../../types/domain';
 import type { ScenarioRecord } from '../../types/ipc';
 import { ChartBox } from '../shared/ChartBox';
 import { Toggle } from '../shared/Toggle';
 import { PlayWindowDropdown, type PlayWindow } from './playWindow';
+import { RanksUnavailableNote } from './RanksUnavailableNote';
 
 const PANEL_HEIGHT = 320
 const MAX_BINS = 40
@@ -25,13 +28,13 @@ type ScoreDistributionChartProps = {
   scenarioName: string
   /** All runs across all sessions (newest-first). */
   items: ScenarioRecord[]
-  /** Provide to enable the per-session average ("sessions") mode. */
-  sessions?: Session[]
-  mode?: 'scenarios' | 'sessions'
+  sessions: Session[]
+  /** Plot individual runs, or one average per session. */
+  mode: 'scenarios' | 'sessions'
   storageKeyPrefix: string
-  /** Controlled play-window, shared with the sibling Historical Performance panel. */
-  playWindow?: PlayWindow
-  onPlayWindowChange?: (w: PlayWindow) => void
+  /** Shared with the sibling Historical Performance panel. */
+  playWindow: PlayWindow
+  onPlayWindowChange: (w: PlayWindow) => void
 }
 
 /**
@@ -47,25 +50,22 @@ export function ScoreDistributionChart({
   scenarioName,
   items,
   sessions,
-  mode = 'scenarios',
+  mode,
   storageKeyPrefix,
-  playWindow: playWindowProp,
+  playWindow,
   onPlayWindowChange,
 }: ScoreDistributionChartProps) {
   const colors = useChartTheme()
   const [isExpanded, setIsExpanded] = usePageState<boolean>(`${storageKeyPrefix}:dist:expanded`, false)
   const [showStats, setShowStats] = usePageState<boolean>(`${storageKeyPrefix}:dist:showStats`, false)
   const [showCompare, setShowCompare] = usePageState<boolean>(`${storageKeyPrefix}:dist:showCompare`, false)
-  const [localWindow, setLocalWindow] = usePageState<PlayWindow>(`${storageKeyPrefix}:dist:playWindow`, 'all')
-  const playWindow = playWindowProp ?? localWindow
-  const setPlayWindow = onPlayWindowChange ?? setLocalWindow
 
   const { showRanks, setShowRanks, scoreRanks, benchName, ranksUnavailable } =
     useScenarioRankOverlay(scenarioName, `${storageKeyPrefix}:dist:showRanks`)
 
   // Full (newest-first) finite score series for the scenario, before windowing.
   const fullScores = useMemo(() => {
-    if (mode === 'sessions' && sessions) return computeSessionAverages(sessions, scenarioName).score
+    if (mode === 'sessions') return computeSessionAverages(sessions, scenarioName).score
     const out: number[] = []
     for (const it of items) {
       if (getScenarioName(it) !== scenarioName) continue
@@ -110,9 +110,10 @@ export function ScoreDistributionChart({
 
   const data = useMemo(() => {
     const barThickness = binBarThickness(bins)
+    // Untyped because Chart.js accepts a function for barThickness but its types don't.
     const datasets: any[] = [
       {
-        type: 'bar' as const,
+        type: 'bar',
         label: compareActive ? 'Current' : 'Plays',
         data: bins.map((b, i) => ({ x: b.center, y: currentCounts[i] })),
         parsing: false,
@@ -127,7 +128,7 @@ export function ScoreDistributionChart({
     ]
     if (compareActive && previousCounts) {
       datasets.push({
-        type: 'bar' as const,
+        type: 'bar',
         label: 'Previous',
         data: bins.map((b, i) => ({ x: b.center, y: previousCounts[i] })),
         parsing: false,
@@ -179,33 +180,29 @@ export function ScoreDistributionChart({
 
   const { plugins, chartRef } = useLiveChartPlugins(overlays)
 
-  const options = useMemo(() => ({
+  const options = useMemo<ChartOptions<'bar'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
-    interaction: { mode: 'index' as const, intersect: false },
+    interaction: { mode: 'index', intersect: false },
     plugins: {
-      legend: { display: compareActive, position: 'top' as const, labels: { color: colors.textPrimary, boxHeight: 8 } },
+      legend: { display: compareActive, position: 'top', labels: { color: colors.textPrimary, boxHeight: 8 } },
       tooltip: {
-        backgroundColor: colors.tooltipBg,
-        titleColor: colors.textPrimary,
-        bodyColor: colors.textSecondary,
-        borderColor: colors.tooltipBorder,
-        borderWidth: 1,
+        ...tooltipColors(colors),
         callbacks: {
-          title: (ctxs: any[]) => {
+          title: ctxs => {
             const b = bins[ctxs[0]?.dataIndex]
             if (!b) return 'Score range'
             return `${formatNumber(b.start, CHART_DECIMALS.numTooltip)}–${formatNumber(b.end, CHART_DECIMALS.numTooltip)}`
           },
-          label: (ctx: any) => `${ctx.dataset.label}: ${ctx.parsed.y} ${ctx.parsed.y === 1 ? 'play' : 'plays'}`,
+          label: ctx => `${ctx.dataset.label}: ${pluralize(ctx.parsed.y ?? 0, 'play')}`,
         },
       },
     },
     scales: {
       x: {
-        type: 'linear' as const,
+        type: 'linear',
         offset: false,
-        ticks: { color: colors.textSecondary, callback: (v: any) => formatNumber(Number(v), CHART_DECIMALS.numTick) },
+        ticks: { color: colors.textSecondary, callback: v => formatNumber(Number(v), CHART_DECIMALS.numTick) },
         grid: { color: colors.grid },
         suggestedMin: Number.isFinite(edges.min) ? edges.min : 0,
         suggestedMax: Number.isFinite(edges.max) ? edges.max : 1,
@@ -260,18 +257,12 @@ export function ScoreDistributionChart({
             title={canCompare ? undefined : 'Select a Last 20/40 window to compare with the previous range'}
           />
           <Toggle size="sm" label="Benchmark ranks" checked={showRanks} onChange={setShowRanks} />
-          <PlayWindowDropdown value={playWindow} onChange={setPlayWindow} />
+          <PlayWindowDropdown value={playWindow} onChange={onPlayWindowChange} />
         </>
       }
     >
       <div className="h-full">
-        {ranksUnavailable && (
-          <div className="text-xs text-secondary mb-1">
-            {benchName
-              ? `"${scenarioName}" isn't part of the currently open benchmark (${benchName}).`
-              : 'Open a benchmark on the Benchmarks tab to overlay its rank zones.'}
-          </div>
-        )}
+        {ranksUnavailable && <div className="mb-1"><RanksUnavailableNote scenarioName={scenarioName} benchName={benchName} /></div>}
         {compareNoData && (
           <div className="text-xs text-secondary mb-1">
             Not enough history for a previous {playWindow}-play range to compare against.
@@ -282,7 +273,7 @@ export function ScoreDistributionChart({
             No scores to plot for this scenario.
           </div>
         ) : (
-          <Bar ref={chartRef as any} data={data as any} options={options as any} plugins={plugins as any} />
+          <Bar ref={chartRef as any} data={data} options={options} plugins={plugins} />
         )}
       </div>
     </ChartBox>

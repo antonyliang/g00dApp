@@ -111,11 +111,11 @@ func (w *Watcher) loadTrainingRunsLocked(dir string) map[string]trainingRun {
 	if w.training.Dir == dir && w.training.Runs != nil {
 		return w.training.Runs
 	}
-	if w.cacheSvc == nil || !w.cacheSvc.Exists(trainingCacheFileName) {
+	if w.cacheSvc == nil {
 		return nil
 	}
 	var stored trainingCache
-	if err := w.cacheSvc.Load(trainingCacheFileName, &stored); err != nil {
+	if err := w.cacheSvc.Load(trainingCacheFileName, &stored); err != nil && !os.IsNotExist(err) {
 		w.warnf("training cache unreadable, re-parsing stats files: %v", err)
 		return nil
 	}
@@ -179,53 +179,45 @@ func partitionTrainingRuns(files []statsFile, cached map[string]trainingRun) (fr
 // Reuse the same augmented plays as Trainer. Keep training.json as a compact
 // index so a warm Statistics view needs no full history reads.
 func (w *Watcher) parseTrainingRuns(dir string, files []statsFile) map[string]trainingRun {
-	groups := make(map[string][]historyRequest)
+	groups := make(map[string][]statsPath)
 	for _, f := range files {
 		info, err := parser.ParseFilename(f.name)
 		if err != nil {
 			continue
 		}
 		file := historyFile(filepath.Clean(dir), info.ScenarioName)
-		groups[file] = append(groups[file], historyRequest{filepath.Join(dir, f.name), f.modTime})
+		groups[file] = append(groups[file], statsPath{filepath.Join(dir, f.name), f.modTime})
 	}
 	runs := make(map[string]trainingRun, len(files))
 	for file, requests := range groups {
-		entries := w.historyEntries(file, requests, forTotals)
-		for _, e := range entries {
-			if e.Training != nil {
-				// Enrich the compact index from augmented stats, including
-				// older history caches whose training summaries lack these fields.
-				run := *e.Training
-				if date, ok := e.Stats["Date Played"].(string); ok {
-					if end, err := time.Parse(time.RFC3339, date); err == nil {
-						run.Completed = end.Format(time.DateTime)
-					}
-				}
-				// Like Trainer, exclude synthetic and fight-time durations.
-				if start, ok := e.Stats["Challenge Start"].(string); ok && start != "" {
-					run.ChallengeSeconds = nonNegative(util.ToFloat(e.Stats["Duration"]) - util.ToFloat(e.Stats["Pause Duration"]))
-				}
-				runs[e.FileName] = run
-			}
+		for _, e := range w.historyEntries(file, requests, false) {
+			run := e.Training
+			run.ModTime = e.ModTime
+			runs[e.FileName] = run
 		}
 	}
 	return runs
 }
 
 // summarizeRun projects a parsed stats file onto its training summary. Pure.
-func summarizeRun(info parser.FilenameInfo, modTime int64, stats map[string]any, events [][]string) trainingRun {
+func summarizeRun(info parser.FilenameInfo, stats map[string]any, events [][]string) trainingRun {
 	scenario := info.ScenarioName
 	if s, ok := stats["Scenario"].(string); ok && strings.TrimSpace(s) != "" {
 		scenario = s
 	}
 	start, seconds := trainingTime(info.DatePlayed, stats, events)
-	return trainingRun{
-		ModTime:  modTime,
-		Scenario: scenario,
-		Day:      start.Format(time.DateOnly),
-		Seconds:  seconds,
-		Score:    recordedScore(stats),
+	run := trainingRun{
+		Scenario:  scenario,
+		Day:       start.Format(time.DateOnly),
+		Seconds:   seconds,
+		Score:     recordedScore(stats),
+		Completed: info.DatePlayed.Format(time.DateTime),
 	}
+	// Like Trainer, exclude synthetic and fight-time durations.
+	if start, ok := stats["Challenge Start"].(string); ok && start != "" {
+		run.ChallengeSeconds = nonNegative(util.ToFloat(stats["Duration"]) - util.ToFloat(stats["Pause Duration"]))
+	}
+	return run
 }
 
 // recordedScore returns nil for a missing or non-numeric score. Pure.

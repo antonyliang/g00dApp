@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import type { Benchmark } from '../../types/ipc'
-import { resolveDifficulty } from './selection'
+import { benchmarkKey, resolveDifficulty } from './selection'
+it('keys a benchmark by abbreviation and name', () => {
+  expect(benchmarkKey({ abbreviation: 'VT', benchmarkName: 'Voltaic S5' })).toBe('VT-Voltaic S5')
+  expect(benchmarkKey({ abbreviation: '', benchmarkName: 'Aim' })).toBe('-Aim')
+})
+
 it('resolves a finite clamped difficulty without changing the benchmark', () => {
   const difficulties = [{ difficultyName: 'first', kovaaksBenchmarkId: 1, sharecode: '' }, { difficultyName: 'last', kovaaksBenchmarkId: 2, sharecode: '' }]
   const benchmark = { difficulties } as Benchmark

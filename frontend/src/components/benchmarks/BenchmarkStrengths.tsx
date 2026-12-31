@@ -1,31 +1,30 @@
-import { useMemo } from 'react';
+import type { ChartData, ChartOptions, ScriptableContext, TooltipItem } from 'chart.js';
+import { useCallback, useMemo } from 'react';
 import { Bar, Radar } from 'react-chartjs-2';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { usePageState } from '../../hooks/usePageState';
-import { buildStrengthRows, type StrengthLevel } from '../../lib/benchmarks/strengths';
+import { buildStrengthRows, type StrengthLevel, type StrengthRow } from '../../lib/benchmarks/strengths';
+import { tooltipColors } from '../../lib/chartOptions';
 import { CHART_DECIMALS } from '../../lib/constants';
-import { formatNumber, formatPercent } from '../../lib/utils';
-import type { Benchmark, BenchmarkProgress } from '../../types/ipc';
+import { colorWithAlpha } from '../../lib/theme';
+import { formatNumber } from '../../lib/utils';
+import type { BenchmarkProgress } from '../../types/ipc';
 import { ChartBox } from '../shared/ChartBox';
 import { Dropdown } from '../shared/Dropdown';
 import { SegmentedControl } from '../shared/SegmentedControl';
 
-type BenchmarkStrengthsProps = {
-  bench: Benchmark
-  progress: BenchmarkProgress
-  difficultyIndex: number
-  height?: number
+/** Sweeps around the radar through each row's color, starting at the top. */
+function sweepRowColors(rows: readonly StrengthRow[], alpha: number, fallback: string) {
+  return ({ chart: { ctx, chartArea } }: ScriptableContext<'radar'>) => {
+    if (!chartArea || !rows.length) return fallback
+    const gradient = ctx.createConicGradient(-Math.PI / 2, (chartArea.left + chartArea.right) / 2, (chartArea.top + chartArea.bottom) / 2)
+    rows.forEach((row, i) => gradient.addColorStop(i / rows.length, colorWithAlpha(row.color, alpha, row.color)))
+    gradient.addColorStop(1, colorWithAlpha(rows[0].color, alpha, rows[0].color))
+    return gradient
+  }
 }
 
-function hexToRgba(hex: string, alpha: number) {
-  if (!hex || !hex.startsWith('#') || hex.length < 7) return hex
-  const r = parseInt(hex.slice(1, 3), 16)
-  const g = parseInt(hex.slice(3, 5), 16)
-  const b = parseInt(hex.slice(5, 7), 16)
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`
-}
-
-export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 360 }: BenchmarkStrengthsProps) {
+export function BenchmarkStrengths({ progress }: { progress: BenchmarkProgress }) {
   const rankDefs = progress?.ranks || []
   const theme = useChartTheme()
 
@@ -38,8 +37,13 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
     [progress, level, theme.accent, theme.neutral],
   )
 
+  const label = useCallback(({ dataIndex }: Pick<TooltipItem<'bar' | 'radar'>, 'dataIndex'>) => {
+    const { rankName, score } = strength[dataIndex]
+    return `${rankName} (${level === 'scenario' ? 'Score' : 'Avg Score'}: ${formatNumber(score, 1)})`
+  }, [strength, level])
+
   // Bar chart config with per-bar colors
-  const barData = useMemo(() => ({
+  const barData = useMemo<ChartData<'bar'>>(() => ({
     labels: strength.map(row => row.label),
     datasets: [
       {
@@ -52,7 +56,7 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
     ]
   }), [strength])
 
-  const barOptions = useMemo(() => ({
+  const barOptions = useMemo<ChartOptions<'bar'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
     interaction: {
@@ -62,28 +66,17 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: theme.tooltipBg,
-        titleColor: theme.textPrimary,
-        bodyColor: theme.textSecondary,
-        borderColor: theme.tooltipBorder,
-        borderWidth: 1,
-        callbacks: {
-          label: (ctx: any) => {
-            const item = strength[ctx.dataIndex]
-            if (!item) return `${formatPercent(ctx.raw, CHART_DECIMALS.pctTooltip)}`
-            const scoreLabel = level === 'scenario' ? 'Score' : 'Avg Score'
-            return `${item.rankName} (${scoreLabel}: ${formatNumber(item.score, 1)})`
-          },
-        },
+        ...tooltipColors(theme),
+        callbacks: { label },
       },
     },
     scales: {
       x: { grid: { color: theme.grid }, ticks: { color: theme.textSecondary } },
-      y: { grid: { color: theme.grid }, ticks: { color: theme.textSecondary, callback: (v: any) => formatNumber(v, CHART_DECIMALS.numTick) }, suggestedMin: 0, suggestedMax: 100 }
+      y: { grid: { color: theme.grid }, ticks: { color: theme.textSecondary, callback: v => formatNumber(v, CHART_DECIMALS.numTick) }, suggestedMin: 0, suggestedMax: 100 }
     }
-  }), [theme, strength, level])
+  }), [theme, label])
 
-  const radarData = useMemo(() => {
+  const radarData = useMemo<ChartData<'radar'>>(() => {
     return {
       labels: strength.map(row => row.label),
       datasets: [
@@ -94,44 +87,14 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
           pointBackgroundColor: strength.map(r => r.color),
           pointBorderColor: theme.contrast,
           borderWidth: 2,
-          borderColor: (context: any) => {
-            const chart = context.chart
-            const { ctx, chartArea } = chart
-            if (!chartArea || !strength.length) return theme.accent
-            if (!ctx.createConicGradient) return theme.accent
-
-            const centerX = (chartArea.left + chartArea.right) / 2
-            const centerY = (chartArea.top + chartArea.bottom) / 2
-            const gradient = ctx.createConicGradient(-Math.PI / 2, centerX, centerY)
-
-            strength.forEach((item, i) => {
-              gradient.addColorStop(i / strength.length, item.color)
-            })
-            gradient.addColorStop(1, strength[0].color)
-            return gradient
-          },
-          backgroundColor: (context: any) => {
-            const chart = context.chart
-            const { ctx, chartArea } = chart
-            if (!chartArea || !strength.length) return 'rgba(59, 130, 246, 0.25)'
-            if (!ctx.createConicGradient) return 'rgba(59, 130, 246, 0.25)'
-
-            const centerX = (chartArea.left + chartArea.right) / 2
-            const centerY = (chartArea.top + chartArea.bottom) / 2
-            const gradient = ctx.createConicGradient(-Math.PI / 2, centerX, centerY)
-
-            strength.forEach((item, i) => {
-              gradient.addColorStop(i / strength.length, hexToRgba(item.color, 0.25))
-            })
-            gradient.addColorStop(1, hexToRgba(strength[0].color, 0.25))
-            return gradient
-          },
+          borderColor: sweepRowColors(strength, 1, theme.accent),
+          backgroundColor: sweepRowColors(strength, 0.25, theme.accentSoft),
         }
       ]
     }
-  }, [strength, theme.contrast, theme.accent])
+  }, [strength, theme.contrast, theme.accent, theme.accentSoft])
 
-  const radarOptions = useMemo(() => ({
+  const radarOptions = useMemo<ChartOptions<'radar'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
     interaction: {
@@ -141,19 +104,8 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: theme.tooltipBg,
-        titleColor: theme.textPrimary,
-        bodyColor: theme.textSecondary,
-        borderColor: theme.tooltipBorder,
-        borderWidth: 1,
-        callbacks: {
-          label: (ctx: any) => {
-            const item = strength[ctx.dataIndex]
-            if (!item) return `${formatPercent(ctx.raw, CHART_DECIMALS.pctTooltip)}`
-            const scoreLabel = level === 'scenario' ? 'Score' : 'Avg Score'
-            return `${item.rankName} (${scoreLabel}: ${formatNumber(item.score, 1)})`
-          },
-        }
+        ...tooltipColors(theme),
+        callbacks: { label },
       }
     },
     scales: {
@@ -164,7 +116,7 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
           color: theme.textSecondary,
           backdropColor: 'transparent',
           showLabelBackdrop: false,
-          callback: (value: any, index: number, values: any[]) => {
+          callback: (value, index, ticks) => {
             if (typeof value !== 'number') return value
             if (value === 0) return ''
             if (!rankDefs.length) return value
@@ -179,7 +131,7 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
             const currentRank = getRankName(value)
 
             if (index > 0) {
-              const prevValue = values[index - 1].value
+              const prevValue = ticks[index - 1].value
               const prevRank = getRankName(prevValue)
               if (currentRank === prevRank) return ''
             }
@@ -191,7 +143,7 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
         angleLines: { color: theme.grid },
       }
     }
-  }), [theme, strength, rankDefs, level])
+  }), [theme, label, rankDefs])
 
   const infoContent = (
     <div>
@@ -236,14 +188,14 @@ export function BenchmarkStrengths({ bench, progress, difficultyIndex, height = 
           </div>
         </>
       }
-      height={height}
+      height={360}
     >
       {strength.length === 0 ? (
         <div className="h-full flex items-center justify-center text-sm text-secondary">No data.</div>
       ) : mode === 'bar' ? (
-        <Bar data={barData as any} options={barOptions as any} />
+        <Bar data={barData} options={barOptions} />
       ) : (
-        <Radar data={radarData as any} options={radarOptions as any} />
+        <Radar data={radarData} options={radarOptions} />
       )}
     </ChartBox>
   )

@@ -23,7 +23,6 @@ describe('normalizeScenarioKey', () => {
 
   it('is safe for empty/nullish input', () => {
     expect(normalizeScenarioKey('')).toBe('')
-    // @ts-expect-error exercising runtime robustness
     expect(normalizeScenarioKey(undefined)).toBe('')
   })
 })
@@ -49,18 +48,7 @@ describe('normalizePlayCounts', () => {
   })
 
   it('is safe for a missing payload', () => {
-    // @ts-expect-error exercising runtime robustness
     expect(normalizePlayCounts(undefined).size).toBe(0)
-  })
-})
-
-import { formatMmSs } from './utils'
-describe('formatMmSs rounding', () => {
-  it('carries rounded seconds into the minute', () => {
-    expect(formatMmSs(59.999, 2)).toBe('1:00.00')
-    expect(formatMmSs(119.999, 2)).toBe('2:00.00')
-    expect(formatMmSs(3.45, 2)).toBe('0:03.45')
-    expect(formatMmSs(-1, 2)).toBe('0:00.00')
   })
 })
 

@@ -1,58 +1,19 @@
 import type { Session } from '../../types/domain'
+import { dateOfDayNumber, dayNumber, localDateKey } from './training'
 
-export interface DailyActivityStats {
-  playtimeMs: number
-  streak: number
-}
+/** Playtime on the session's day, and consecutive days with a run up to and including it. */
+export function calculateDailyActivity(current: Session | null, sessions: readonly Session[]): { playtimeMs: number; streak: number } {
+  if (!current) return { playtimeMs: 0, streak: 0 }
+  const today = localDateKey(Date.parse(current.start))
+  const runs = sessions.flatMap(session => session.items).map(({ stats }) => ({
+    date: localDateKey(Date.parse(stats['Date Played'])),
+    seconds: Number(stats['Duration']),
+  }))
+  const seconds = runs.filter(run => run.date === today && Number.isFinite(run.seconds))
+    .reduce((sum, run) => sum + run.seconds, 0)
 
-export function calculateDailyActivity(currentSession: Session | null, allSessions: Session[]): DailyActivityStats {
-  if (!currentSession) return { playtimeMs: 0, streak: 0 }
-
-  const sessionDate = new Date(currentSession.start)
-  const getDateStr = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
-  const targetDateStr = getDateStr(sessionDate)
-
-  // 1. Daily Playtime
-  let playtimeSeconds = 0
-  const activityDays = new Set<string>()
-
-  for (const sess of allSessions) {
-    // Check if session has items
-    if (!sess.items || sess.items.length === 0) continue
-
-    // For playtime, we only care about items on the target date
-    for (const item of sess.items) {
-      const itemDate = new Date(item.stats['Date Played'])
-      const itemDateStr = getDateStr(itemDate)
-
-      activityDays.add(itemDateStr)
-
-      if (itemDateStr === targetDateStr) {
-        const d = Number(item.stats['Duration'])
-        if (Number.isFinite(d)) {
-          playtimeSeconds += d
-        }
-      }
-    }
-  }
-
-  // 2. Daily Streak
-  // Count consecutive days backwards from targetDateStr (inclusive)
+  const activeDays = new Set(runs.map(run => run.date))
   let streak = 0
-  const checkDate = new Date(sessionDate)
-
-  // If we played today, streak is at least 1.
-  // We iterate backwards day by day.
-  while (true) {
-    const dateStr = getDateStr(checkDate)
-    if (activityDays.has(dateStr)) {
-      streak++
-      // Move to previous day
-      checkDate.setDate(checkDate.getDate() - 1)
-    } else {
-      break
-    }
-  }
-
-  return { playtimeMs: playtimeSeconds * 1000, streak }
+  while (activeDays.has(dateOfDayNumber(dayNumber(today) - streak))) streak++
+  return { playtimeMs: seconds * 1000, streak }
 }

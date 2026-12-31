@@ -43,7 +43,7 @@ func main() {
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: constants.ApplicationID,
 			OnSecondInstanceLaunch: func(secondInstanceData options.SecondInstanceData) {
-				app.ShowWindow()
+				app.showWindow()
 			},
 		},
 		OnBeforeClose: func(ctx context.Context) (prevent bool) {

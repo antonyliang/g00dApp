@@ -38,29 +38,9 @@ func (s *Service) Enable(args string) error {
 func (s *Service) Disable() error {
 	k, err := registry.OpenKey(registry.CURRENT_USER, registryKey, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
-		return err
+		return ignoreMissing(err)
 	}
 	defer k.Close()
 
-	return k.DeleteValue(appName)
-}
-
-func (s *Service) IsEnabled() (bool, error) {
-	k, err := registry.OpenKey(registry.CURRENT_USER, registryKey, registry.QUERY_VALUE)
-	if err != nil {
-		if err == registry.ErrNotExist {
-			return false, nil
-		}
-		return false, err
-	}
-	defer k.Close()
-
-	_, _, err = k.GetStringValue(appName)
-	if err == registry.ErrNotExist {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
+	return ignoreMissing(k.DeleteValue(appName))
 }

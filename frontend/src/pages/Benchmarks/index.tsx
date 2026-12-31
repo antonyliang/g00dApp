@@ -66,7 +66,7 @@ export function BenchmarksPage() {
           >
             <LayoutGrid size={15} /> Explore
           </button>
-          <div className="flex gap-1 overflow-x-auto scrollbar-compact">
+          <div className="flex gap-1 overflow-x-auto">
             {visiblePins.map(id => {
               const title = byId[id].benchmarkName
               return (
@@ -115,5 +115,3 @@ export function BenchmarksPage() {
     </div>
   )
 }
-
-export default BenchmarksPage

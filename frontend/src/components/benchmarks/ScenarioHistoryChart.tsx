@@ -4,7 +4,7 @@ import { Line } from 'react-chartjs-2'
 import { useChartTheme } from '../../hooks/useChartTheme'
 import { makeRankZonesPlugin } from '../../lib/benchmarks/rankZones'
 import { RankDef, ScenarioScore } from '../../types/ipc'
-import { useChartBoxContext } from '../shared/ChartBox'
+import '../shared/ChartBox' // Register the shared chart scales, elements and app typeface.
 
 type ScenarioHistoryChartProps = {
   scores: ScenarioScore[]
@@ -14,7 +14,6 @@ type ScenarioHistoryChartProps = {
 
 export function ScenarioHistoryChart({ scores, ranks, thresholds }: ScenarioHistoryChartProps) {
   const colors = useChartTheme()
-  const { isExpanded } = useChartBoxContext()
 
   const data = useMemo(() => {
     // Sort by date ascending for the chart (backend returns newest first)
@@ -74,7 +73,7 @@ export function ScenarioHistoryChart({ scores, ranks, thresholds }: ScenarioHist
         grid: { display: false },
         ticks: {
           color: colors.textSecondary,
-          maxTicksLimit: isExpanded ? 20 : 5
+          maxTicksLimit: 20
         }
       },
       y: {
@@ -82,7 +81,7 @@ export function ScenarioHistoryChart({ scores, ranks, thresholds }: ScenarioHist
         ticks: { color: colors.textSecondary }
       }
     }
-  }), [colors, isExpanded])
+  }), [colors])
 
   return <Line ref={chartRef as any} data={data} options={options} plugins={plugins} />
 }

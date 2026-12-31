@@ -1,3 +1,4 @@
+import type { ChartData, ChartOptions } from 'chart.js';
 import { useLiveChartPlugins } from '../../hooks/useLiveChartPlugins'
 import { useMemo } from 'react';
 import { Line } from 'react-chartjs-2';
@@ -5,6 +6,7 @@ import { useChartTheme } from '../../hooks/useChartTheme';
 import { linreg } from '../../lib/analysis/scenario-stats';
 import { SERIES_LABELS } from '../../lib/analysis/seriesVisibility';
 import { makeRankZonesPlugin } from '../../lib/benchmarks/rankZones';
+import { tooltipColors } from '../../lib/chartOptions';
 import { CHART_DECIMALS } from '../../lib/constants';
 import { extractChartValue, formatNumber, formatPercent, formatSeconds, formatUiValueForLabel } from '../../lib/utils';
 import type { RankDef } from '../../types/ipc';
@@ -39,7 +41,7 @@ export function MetricsLineChart({ labels, score, acc, ttk, showTrend, scoreRank
     return { line: xs.map(x => a + b * x), slope: b }
   }, [showTrend, score])
 
-  const data = useMemo(() => ({
+  const data = useMemo<ChartData<'line'>>(() => ({
     labels,
     datasets: [
       {
@@ -101,29 +103,25 @@ export function MetricsLineChart({ labels, score, acc, ttk, showTrend, scoreRank
 
   const { plugins, chartRef } = useLiveChartPlugins(overlays)
 
-  const options = useMemo(() => ({
+  const options = useMemo<ChartOptions<'line'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
     interaction: { mode: 'index', intersect: false },
     plugins: {
       legend: {
-        position: 'top' as const,
+        position: 'top',
         labels: { color: colors.textPrimary },
         // Replaces Chart.js's own toggle, which lives in the chart instance and
         // is lost on remount.
-        onClick: (_e: unknown, item: { text: string }) => onToggleSeries(item.text),
+        onClick: (_event, item) => onToggleSeries(item.text),
       },
       tooltip: {
         intersect: false,
-        mode: 'index' as const,
-        backgroundColor: colors.tooltipBg,
-        titleColor: colors.textPrimary,
-        bodyColor: colors.textSecondary,
-        borderColor: colors.tooltipBorder,
-        borderWidth: 1,
+        mode: 'index',
+        ...tooltipColors(colors),
         callbacks: {
-          label: (ctx: any) => {
-            const dsLabel = ctx.dataset && ctx.dataset.label ? String(ctx.dataset.label) : ''
+          label: ctx => {
+            const dsLabel = ctx.dataset.label ?? ''
             // The trend line reports its slope (per-play Score change) instead of
             // the fitted value at the hovered point.
             if (dsLabel === SERIES_LABELS.trend && scoreTrend) {
@@ -131,7 +129,7 @@ export function MetricsLineChart({ labels, score, acc, ttk, showTrend, scoreRank
             }
             const n = extractChartValue(ctx)
             const decimals = dsLabel.includes('Score') ? CHART_DECIMALS.numTooltip : dsLabel.includes('Accuracy') ? CHART_DECIMALS.pctTooltip : dsLabel.includes('TTK') ? CHART_DECIMALS.ttkTooltip : undefined
-            return `${dsLabel || ''}: ${formatUiValueForLabel(n, dsLabel, decimals)}`
+            return `${dsLabel}: ${formatUiValueForLabel(n, dsLabel, decimals)}`
           }
         },
       },
@@ -143,28 +141,28 @@ export function MetricsLineChart({ labels, score, acc, ttk, showTrend, scoreRank
         title: { display: isExpanded, text: 'Session History', color: colors.textSecondary }
       },
       yScore: {
-        type: 'linear' as const,
-        position: 'left' as const,
+        type: 'linear',
+        position: 'left',
         grid: { color: colors.grid },
-        ticks: { color: colors.textSecondary, callback: (v: any) => formatNumber(v, CHART_DECIMALS.numTick) },
+        ticks: { color: colors.textSecondary, callback: v => formatNumber(v, CHART_DECIMALS.numTick) },
         title: { display: isExpanded, text: 'Score', color: colors.textSecondary }
       },
       yAcc: {
-        type: 'linear' as const,
-        position: 'right' as const,
+        type: 'linear',
+        position: 'right',
         grid: { drawOnChartArea: false },
-        ticks: { color: colors.textSecondary, callback: (v: any) => formatPercent(v, CHART_DECIMALS.pctTick) },
+        ticks: { color: colors.textSecondary, callback: v => formatPercent(Number(v), CHART_DECIMALS.pctTick) },
         title: { display: isExpanded, text: 'Accuracy', color: colors.textSecondary }
       },
       yTTK: {
-        type: 'linear' as const,
-        position: 'right' as const,
+        type: 'linear',
+        position: 'right',
         grid: { drawOnChartArea: false },
-        ticks: { color: colors.textSecondary, callback: (v: any) => formatSeconds(v, CHART_DECIMALS.ttkTick) },
+        ticks: { color: colors.textSecondary, callback: v => formatSeconds(v, CHART_DECIMALS.ttkTick) },
         title: { display: isExpanded, text: 'Real Avg TTK', color: colors.textSecondary }
       },
     },
   }), [colors, isExpanded, scoreTrend, onToggleSeries])
 
-  return <Line ref={chartRef as any} data={data as any} options={options as any} plugins={plugins as any} />
+  return <Line ref={chartRef as any} data={data} options={options} plugins={plugins} />
 }

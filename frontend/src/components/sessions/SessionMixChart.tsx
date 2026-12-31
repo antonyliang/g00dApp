@@ -6,10 +6,9 @@ import { ScenarioMixRadarChart } from './ScenarioMixRadarChart'
 
 type SessionMixChartProps = {
   items: Session['items']
-  height?: number
 }
 
-export function SessionMixChart({ items, height = 300 }: SessionMixChartProps) {
+export function SessionMixChart({ items }: SessionMixChartProps) {
   const byName = useMemo(() => groupByScenario(items), [items])
 
   const radar = useMemo(() => {
@@ -40,7 +39,7 @@ export function SessionMixChart({ items, height = 300 }: SessionMixChartProps) {
       title="Session mix (scenarios played)"
       expandable={true}
       info={infoContent}
-      height={height}
+      height={300}
     >
       {radar.labels.length > 0 ? (
         <ScenarioMixRadarChart labels={radar.labels} counts={radar.counts} />

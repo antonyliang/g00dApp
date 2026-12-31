@@ -140,7 +140,6 @@ export function useBenchmarkRowActions(seedRatio?: number): {
 
       {notesState.open && (
         <ScenarioNotesModal
-          isOpen={notesState.open}
           scenarioName={notesState.scenario}
           initialNotes={notesState.notes}
           initialSens={notesState.sens}
@@ -152,7 +151,6 @@ export function useBenchmarkRowActions(seedRatio?: number): {
 
       {historyState.open && (
         <ScenarioHistoryModal
-          isOpen={historyState.open}
           scenarioName={historyState.scenario}
           onClose={() => setHistoryState(s => ({ ...s, open: false }))}
           ranks={historyState.ranks}

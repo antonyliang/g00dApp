@@ -29,16 +29,15 @@ type autostartService interface {
 
 // App struct
 type App struct {
-	ctx            context.Context
-	trackingSvc    *tracking.Service
-	settingsSvc    *appsettings.Service
-	benchmarkSvc   *benchmarks.Service
-	cacheSvc       *cache.Service
-	autostartSvc   autostartService
-	processWatcher *process.Watcher
-	watcherCancel  context.CancelFunc
-	isQuitting     atomic.Bool
-	installing     atomic.Bool
+	ctx           context.Context
+	trackingSvc   *tracking.Service
+	settingsSvc   *appsettings.Service
+	benchmarkSvc  *benchmarks.Service
+	cacheSvc      *cache.Service
+	autostartSvc  autostartService
+	watcherCancel context.CancelFunc
+	isQuitting    atomic.Bool
+	installing    atomic.Bool
 }
 
 // NewApp creates a new App application struct
@@ -74,9 +73,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	// Auto-start watcher
-	if err := a.trackingSvc.StartWatcher(""); err != nil {
-		runtime.LogWarningf(a.ctx, "Auto-start watcher failed: %v", err)
-	}
+	a.trackingSvc.StartWatcher()
 
 	// Sync the public catalog independently of Steam and player progress.
 	// Offline launches keep using the last saved or built-in catalog.
@@ -97,16 +94,6 @@ func (a *App) startup(ctx context.Context) {
 			runtime.LogErrorf(a.ctx, "benchmark cache sync failed: %v", err)
 		}
 	}()
-}
-
-// StartWatcher begins monitoring the given directory for new Kovaak's CSV files.
-func (a *App) StartWatcher(path string) error {
-	return a.trackingSvc.StartWatcher(path)
-}
-
-// StopWatcher stops the watcher if running.
-func (a *App) StopWatcher() error {
-	return a.trackingSvc.StopWatcher()
 }
 
 // GetRecentScenarios returns most recent parsed scenarios, up to optional limit.
@@ -178,25 +165,20 @@ func (a *App) ResetBenchmarkCatalog() error {
 	return nil
 }
 
-// GetBenchmarkProgress returns a structured benchmark progress model for the given benchmarkId.
+// GetBenchmarkProgress returns a structured benchmark progress model for the given
+// benchmarkId. A cached one is returned at once and refreshed in the background.
 func (a *App) GetBenchmarkProgress(benchmarkId int) (models.BenchmarkProgress, error) {
-	// 1. Try to get from cache (or fetch if missing)
-	data, cached, err := a.benchmarkSvc.GetBenchmarkProgress(benchmarkId, true)
-	if err != nil {
-		return models.BenchmarkProgress{}, err
+	cached, ok := a.benchmarkSvc.GetCachedBenchmarkProgress(benchmarkId)
+	if !ok {
+		return a.benchmarkSvc.RefreshBenchmarkProgress(benchmarkId)
 	}
-
-	// 2. Trigger background refresh (if it was cached)
-	if cached {
-		go func() {
-			// The service callback owns publication of the fresh result.
-			if _, _, err := a.benchmarkSvc.GetBenchmarkProgress(benchmarkId, false); err != nil {
-				runtime.LogWarningf(a.ctx, "benchmark refresh failed: %v", err)
-			}
-		}()
-	}
-
-	return data, nil
+	go func() {
+		// The service callback owns publication of the fresh result.
+		if _, err := a.benchmarkSvc.RefreshBenchmarkProgress(benchmarkId); err != nil {
+			runtime.LogWarningf(a.ctx, "benchmark refresh failed: %v", err)
+		}
+	}()
+	return cached, nil
 }
 
 // GetAllBenchmarkProgresses returns progress for all benchmarks, using cache if available.
@@ -204,11 +186,7 @@ func (a *App) GetAllBenchmarkProgresses() (models.BulkBenchmarkProgress, error) 
 	return bulkProgressResponse(a.benchmarkSvc.GetAllBenchmarkProgresses())
 }
 
-// RefreshAllBenchmarkProgresses includes failures without discarding successful progress.
-func (a *App) RefreshAllBenchmarkProgresses() (models.BulkBenchmarkProgress, error) {
-	return bulkProgressResponse(a.benchmarkSvc.RefreshAllBenchmarkProgresses())
-}
-
+// bulkProgressResponse includes failures without discarding successful progress.
 func bulkProgressResponse(progresses map[int]models.BenchmarkProgress, err error) (models.BulkBenchmarkProgress, error) {
 	result := models.BulkBenchmarkProgress{Progresses: progresses, Failures: map[int]string{}}
 	if result.Progresses == nil {
@@ -271,36 +249,12 @@ func (a *App) ResetSettings(resetConfig, resetFavorites, resetScenarioNotes bool
 	if !resetConfig {
 		return nil
 	}
-	newSettings := a.settingsSvc.Get()
-	if newSettings.AutostartEnabled {
-		if err := a.autostartSvc.Enable("--monitor"); err != nil {
-			return err
-		}
-		a.startProcessWatcher()
-	} else {
-		if err := a.autostartSvc.Disable(); err != nil {
-			return err
-		}
-		a.stopProcessWatcher()
-	}
-	return nil
-}
-
-// --- App metadata ---
-
-// GetVersion returns the current application version.
-func (a *App) GetVersion() string {
-	return constants.AppVersion
-}
-
-// GetDefaultSettings returns the application's default settings (sanitized).
-func (a *App) GetDefaultSettings() models.Settings {
-	return appsettings.Sanitize(appsettings.Default())
+	return a.applyAutostart(a.settingsSvc.Get().AutostartEnabled)
 }
 
 // SaveScenarioNote persists a user note, sensitivity, and custom target formula for a scenario.
 func (a *App) SaveScenarioNote(scenario, notes, sens, formula string) error {
-	return a.trackingSvc.SaveScenarioNote(scenario, notes, sens, formula)
+	return a.settingsSvc.SaveScenarioNote(scenario, models.ScenarioNote{Notes: notes, Sens: sens, Formula: formula})
 }
 
 // ClearCache clears the application cache.
@@ -318,7 +272,11 @@ func (a *App) SetAutostart(enabled bool) error {
 	if err := a.settingsSvc.SetAutostartEnabled(enabled); err != nil {
 		return err
 	}
+	return a.applyAutostart(enabled)
+}
 
+// applyAutostart matches the login registration and the process watcher to the setting.
+func (a *App) applyAutostart(enabled bool) error {
 	if enabled {
 		if err := a.autostartSvc.Enable("--monitor"); err != nil {
 			return fmt.Errorf("failed to enable autostart: %w", err)
@@ -340,7 +298,7 @@ func (a *App) startProcessWatcher() {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.watcherCancel = cancel
 
-	a.processWatcher = process.NewWatcher(constants.KovaaksProcessName, func() {
+	watcher := process.NewWatcher(constants.KovaaksProcessName, func() {
 		runtime.WindowShow(a.ctx)
 		if runtime.Environment(a.ctx).Platform == "windows" {
 			// Briefly set always on top to grab focus, then disable
@@ -351,14 +309,13 @@ func (a *App) startProcessWatcher() {
 			}()
 		}
 	}, nil)
-	go a.processWatcher.Start(ctx)
+	go watcher.Start(ctx)
 }
 
 func (a *App) stopProcessWatcher() {
 	if a.watcherCancel != nil {
 		a.watcherCancel()
 		a.watcherCancel = nil
-		a.processWatcher = nil
 	}
 }
 
@@ -368,8 +325,8 @@ func (a *App) QuitApp() {
 	runtime.Quit(a.ctx)
 }
 
-// ShowWindow brings the window to front.
-func (a *App) ShowWindow() {
+// showWindow brings the window to front. Unexported, so Wails does not bind it.
+func (a *App) showWindow() {
 	runtime.WindowShow(a.ctx)
 }
 

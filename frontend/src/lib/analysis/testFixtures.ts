@@ -8,7 +8,6 @@ export function run(score: number, timestamp = NOW, scenario = 'A', stats: Recor
     filePath: `${scenario}-${timestamp}-${score}`,
     fileName: `${scenario} - test.csv`,
     stats: { Scenario: scenario, Score: score, Accuracy: 0.8, 'Real Avg TTK': 0.2, Duration: 60, 'Date Played': new Date(timestamp).toISOString(), ...stats },
-    events: [],
   }
 }
 

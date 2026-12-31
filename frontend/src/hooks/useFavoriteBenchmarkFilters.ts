@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { scenariosIn } from '../lib/benchmarks/progress';
+import { benchmarkKey } from '../lib/benchmarks/selection';
 import { getAllBenchmarkProgresses, getBenchmarks, getFavoriteBenchmarks } from '../lib/internal';
 import { useBenchmarkCatalogRevision } from './useBenchmarkCatalogRevision';
 
 export type BenchmarkFilterOption = {
-  /** Stable benchmark id: `${abbreviation}-${benchmarkName}` (matches favorites + Benchmarks tab). */
+  /** `benchmarkKey` (matches favorites + Benchmarks tab). */
   id: string
   label: string
   /** Set of scenario names that belong to this benchmark (union across its difficulties). */
@@ -25,25 +27,14 @@ export function useFavoriteBenchmarkFilters(): BenchmarkFilterOption[] {
       .then(([benches, favs, progresses]) => {
         if (!mounted) return
         const favSet = new Set(favs)
-        const opts: BenchmarkFilterOption[] = []
-        for (const b of benches) {
-          const id = `${b.abbreviation}-${b.benchmarkName}`
-          if (!favSet.has(id)) continue
-          const scenarios = new Set<string>()
-          for (const d of (b.difficulties || [])) {
-            const prog = progresses.progresses[d.kovaaksBenchmarkId]
-            if (!prog) continue
-            for (const cat of (prog.categories || [])) {
-              for (const g of (cat.groups || [])) {
-                for (const s of (g.scenarios || [])) {
-                  if (s?.name) scenarios.add(s.name)
-                }
-              }
-            }
-          }
-          opts.push({ id, label: b.benchmarkName, scenarios })
-        }
-        setOptions(opts)
+        setOptions(benches.filter(b => favSet.has(benchmarkKey(b))).map(b => ({
+          id: benchmarkKey(b),
+          label: b.benchmarkName,
+          scenarios: new Set((b.difficulties ?? [])
+            .flatMap(d => scenariosIn(progresses.progresses[d.kovaaksBenchmarkId]))
+            .map(s => s.name)
+            .filter(Boolean)),
+        })))
       })
       .catch(() => { if (mounted) setOptions([]) })
     return () => { mounted = false }

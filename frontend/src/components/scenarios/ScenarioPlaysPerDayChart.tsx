@@ -1,24 +1,28 @@
+import type { ChartData, ChartOptions } from 'chart.js';
 import { useNow } from '../../hooks/useNow'
 import { useMemo } from 'react';
 import { Bar } from 'react-chartjs-2';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { playsPerDay } from '../../lib/analysis/metrics';
+import { tooltipColors } from '../../lib/chartOptions';
+import { pluralize } from '../../lib/utils';
 import type { ScenarioRecord } from '../../types/ipc';
 import { ChartBox } from '../shared/ChartBox';
+
+const DAYS = 30
 
 type ScenarioPlaysPerDayChartProps = {
   items: ScenarioRecord[]
   scenarioName: string
-  days?: number
 }
 
-export function ScenarioPlaysPerDayChart({ items, scenarioName, days = 30 }: ScenarioPlaysPerDayChartProps) {
+export function ScenarioPlaysPerDayChart({ items, scenarioName }: ScenarioPlaysPerDayChartProps) {
   const now = useNow()
   const colors = useChartTheme()
-  const { labels, counts } = useMemo(() => playsPerDay(items, scenarioName, days, now), [items, scenarioName, days, now])
+  const { labels, counts } = useMemo(() => playsPerDay(items, scenarioName, DAYS, now), [items, scenarioName, now])
   const total = useMemo(() => counts.reduce((a, b) => a + b, 0), [counts])
 
-  const data = useMemo(() => ({
+  const data = useMemo<ChartData<'bar'>>(() => ({
     labels,
     datasets: [
       {
@@ -33,22 +37,15 @@ export function ScenarioPlaysPerDayChart({ items, scenarioName, days = 30 }: Sce
     ],
   }), [labels, counts, colors])
 
-  const options = useMemo(() => ({
+  const options = useMemo<ChartOptions<'bar'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: colors.tooltipBg,
-        titleColor: colors.textPrimary,
-        bodyColor: colors.textSecondary,
-        borderColor: colors.tooltipBorder,
-        borderWidth: 1,
+        ...tooltipColors(colors),
         callbacks: {
-          label: (ctx: any) => {
-            const n = Number(ctx.parsed.y) || 0
-            return `${n} ${n === 1 ? 'play' : 'plays'}`
-          },
+          label: ctx => pluralize(ctx.parsed.y ?? 0, 'play'),
         },
       },
     },
@@ -67,7 +64,7 @@ export function ScenarioPlaysPerDayChart({ items, scenarioName, days = 30 }: Sce
 
   const info = (
     <div>
-      <div className="mb-2">Number of times you played this scenario on each of the last {days} days.</div>
+      <div className="mb-2">Number of times you played this scenario on each of the last {DAYS} days.</div>
       <ul className="list-disc pl-5 text-secondary">
         <li>Each bar is one calendar day; the rightmost bar is today.</li>
         <li>Use it to spot how consistently you train this scenario.</li>
@@ -76,8 +73,8 @@ export function ScenarioPlaysPerDayChart({ items, scenarioName, days = 30 }: Sce
   )
 
   return (
-    <ChartBox title={`Plays per day (last ${days} days) · ${total} total`} info={info}>
-      <Bar data={data as any} options={options as any} />
+    <ChartBox title={`Plays per day (last ${DAYS} days) · ${total} total`} info={info}>
+      <Bar data={data} options={options} />
     </ChartBox>
   )
 }

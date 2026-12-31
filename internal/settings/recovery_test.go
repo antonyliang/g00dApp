@@ -192,7 +192,7 @@ func TestBackupNamesNeverReuseAnExistingFile(t *testing.T) {
 }
 
 func TestLoadIgnoresRemovedFields(t *testing.T) {
-	writeSettingsFile(t, `{"personaNameOverride":"player","theme":"light","favoriteBenchmarks":["one"]}`)
+	writeSettingsFile(t, `{"personaNameOverride":"player","steamInstallDir":"C:\\\\Steam","theme":"light","favoriteBenchmarks":["one"]}`)
 	s := NewService()
 	if err := s.Load(); err != nil {
 		t.Fatal(err)

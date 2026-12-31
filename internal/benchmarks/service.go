@@ -1,6 +1,7 @@
 package benchmarks
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -23,7 +24,6 @@ import (
 	"g00dApp/internal/constants"
 	"g00dApp/internal/models"
 	"g00dApp/internal/settings"
-	"g00dApp/internal/steam"
 	"g00dApp/internal/util"
 )
 
@@ -72,10 +72,24 @@ func NewService(settingsSvc *settings.Service, cacheSvc *cache.Service) *Service
 	cacheSvc.RegisterOnClear(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.progressCache = make(map[int]models.BenchmarkProgress)
-		s.scenarioIndex = make(map[string][]int)
+		s.resetProgressLocked()
 	})
 	return s
+}
+
+// ForgetProgress drops all progress, in memory and on disk. Call it after the saved
+// Steam ID changes: the scores belong to the previous account, and merging would
+// otherwise keep the higher ones.
+func (s *Service) ForgetProgress() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.resetProgressLocked()
+	return s.cacheSvc.Delete(constants.BenchmarksCacheFileName)
+}
+
+func (s *Service) resetProgressLocked() {
+	s.progressCache = make(map[int]models.BenchmarkProgress)
+	s.scenarioIndex = make(map[string][]int)
 }
 
 // SetOnProgressUpdated sets the callback for when progress is updated.
@@ -215,55 +229,66 @@ func writeFileAtomic(path string, data []byte) error {
 	return atomicfile.Write(path, data, 0o644)
 }
 
-// GetBenchmarkProgress returns progress for a specific benchmark.
-func (s *Service) GetBenchmarkProgress(benchmarkId int, useCache bool) (models.BenchmarkProgress, bool, error) {
-	if useCache {
-		if p, ok := s.GetCachedBenchmarkProgress(benchmarkId); ok {
-			return p, true, nil
-		}
-	}
-
-	raw, err := s.GetPlayerProgressRaw(benchmarkId)
+// RefreshBenchmarkProgress fetches one benchmark's progress and publishes it.
+func (s *Service) RefreshBenchmarkProgress(id int) (models.BenchmarkProgress, error) {
+	fetched, err := s.fetchProgress(id)
 	if err != nil {
-		return models.BenchmarkProgress{}, false, err
+		return models.BenchmarkProgress{}, err
 	}
-	prog, err := s.buildStructuredProgress(raw, benchmarkId)
-	if err != nil {
-		return models.BenchmarkProgress{}, false, err
-	}
-
-	// Merge in any locally-achieved higher scores before caching/returning, so a
-	// remote fetch that lags behind local play can never lower a score below the
-	// best the player has actually achieved (see CheckAndRefreshIfNeeded).
 	s.mu.Lock()
-	if len(s.progressCache) == 0 {
-		// ignore error; start fresh if load fails
-		_, _ = s.loadCacheLocked()
+	s.ensureProgressLocked()
+	progress, err := s.storeFetchedLocked(id, fetched)
+	if err != nil {
+		s.mu.Unlock()
+		return models.BenchmarkProgress{}, err
 	}
-	if existing, ok := s.progressCache[benchmarkId]; ok {
-		prog, _ = withHigherScores(prog, scenarioScores(existing))
-	}
-	s.progressCache[benchmarkId] = prog
 	s.rebuildScenarioIndexLocked()
 	_ = s.saveCacheLocked()
 	cb := s.onProgressUpdated
 	s.mu.Unlock()
-
 	if cb != nil {
-		cb(benchmarkId, cloneProgress(prog))
+		cb(id, cloneProgress(progress))
 	}
-
-	return cloneProgress(prog), false, nil
+	return cloneProgress(progress), nil
 }
 
-// GetAllBenchmarkProgresses fills missing progress while retaining cached results.
-func (s *Service) GetAllBenchmarkProgresses() (map[int]models.BenchmarkProgress, error) {
-	return s.allProgresses(false)
+// fetchedProgress is remote progress and the Steam ID it was requested for.
+type fetchedProgress struct {
+	steamID  string
+	progress models.BenchmarkProgress
 }
 
-// RefreshAllBenchmarkProgresses refreshes all progress and returns partial results on failure.
-func (s *Service) RefreshAllBenchmarkProgresses() (map[int]models.BenchmarkProgress, error) {
-	return s.allProgresses(true)
+func (s *Service) fetchProgress(id int) (fetchedProgress, error) {
+	steamID := s.steamID()
+	raw, err := s.playerProgressRaw(id, steamID)
+	if err != nil {
+		return fetchedProgress{}, err
+	}
+	progress, err := s.buildStructuredProgress(raw, id)
+	return fetchedProgress{steamID, progress}, err
+}
+
+// steamID is the saved ID, or "" when there is none.
+func (s *Service) steamID() string {
+	return strings.TrimSpace(s.settingsSvc.Get().SteamIDOverride)
+}
+
+var errSteamIDChanged = errors.New("the Steam ID changed while its progress was loading")
+
+// storeFetchedLocked merges in any locally-achieved higher scores, so a remote
+// fetch that lags behind local play can never lower a score below the best the
+// player has actually achieved (see CheckAndRefreshIfNeeded). It refuses progress
+// fetched for a Steam ID that is no longer the saved one.
+func (s *Service) storeFetchedLocked(id int, fetched fetchedProgress) (models.BenchmarkProgress, error) {
+	if fetched.steamID != s.steamID() {
+		return models.BenchmarkProgress{}, errSteamIDChanged
+	}
+	progress := fetched.progress
+	if previous, ok := s.progressCache[id]; ok {
+		progress, _ = withHigherScores(progress, scenarioScores(previous))
+	}
+	s.progressCache[id] = progress
+	return progress, nil
 }
 
 // CheckAndRefreshIfNeeded updates cached benchmark progress when a freshly
@@ -275,7 +300,7 @@ func (s *Service) RefreshAllBenchmarkProgresses() (map[int]models.BenchmarkProgr
 // of truth (as the Sessions tab does) and write the beaten score directly into
 // the cache, recomputing the derived per-scenario fields. A
 // later remote fetch reconciles ranks and never lowers a locally-achieved score
-// (see mergePreserveHigherScores).
+// (see storeFetchedLocked).
 func (s *Service) CheckAndRefreshIfNeeded(rec models.ScenarioRecord) {
 	scenarioName, ok := rec.Stats["Scenario"].(string)
 	if !ok {
@@ -288,9 +313,7 @@ func (s *Service) CheckAndRefreshIfNeeded(rec models.ScenarioRecord) {
 	score := util.ToFloat(scoreVal)
 
 	s.mu.Lock()
-	if len(s.progressCache) == 0 {
-		_, _ = s.loadCacheLocked()
-	}
+	s.ensureProgressLocked()
 
 	key := util.NormalizeScenarioKey(scenarioName)
 	bids := s.scenarioIndex[key]
@@ -325,33 +348,26 @@ func (s *Service) GetCachedBenchmarkProgress(benchmarkId int) (models.BenchmarkP
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if len(s.progressCache) == 0 {
-		_, _ = s.loadCacheLocked()
-	}
+	s.ensureProgressLocked()
 	p, ok := s.progressCache[benchmarkId]
 	return cloneProgress(p), ok
 }
 
 // Internal helpers
 
-func (s *Service) GetPlayerProgressRaw(benchmarkId int) (string, error) {
-	steamID := steam.GetSteamID(s.settingsSvc.Get())
+func (s *Service) playerProgressRaw(benchmarkId int, steamID string) (string, error) {
 	if steamID == "" {
-		return "", errors.New("steam ID not found")
+		return "", errors.New("no Steam ID saved")
 	}
 	url := fmt.Sprintf(constants.KovaaksPlayerProgressURL, benchmarkId, steamID)
 
-	client := s.httpClient
-	if client == nil {
-		client = http.DefaultClient
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
 	}
-	resp, err := client.Do(request)
+	resp, err := s.httpClient.Do(request)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch player progress: %w", err)
 	}
@@ -392,20 +408,17 @@ func (s *Service) saveCacheLocked() error {
 	return s.cacheSvc.Save(constants.BenchmarksCacheFileName, s.progressCache)
 }
 
-func (s *Service) loadCacheLocked() (map[int]models.BenchmarkProgress, error) {
-	if !s.cacheSvc.Exists(constants.BenchmarksCacheFileName) {
-		return make(map[int]models.BenchmarkProgress), nil
+// ensureProgressLocked loads saved progress while there is none in memory. A file
+// that cannot be read counts as none.
+func (s *Service) ensureProgressLocked() {
+	if len(s.progressCache) > 0 {
+		return
 	}
 	var data map[int]models.BenchmarkProgress
-	if err := s.cacheSvc.Load(constants.BenchmarksCacheFileName, &data); err != nil {
-		return nil, err
+	if err := s.cacheSvc.Load(constants.BenchmarksCacheFileName, &data); err == nil && len(data) > 0 {
+		s.progressCache = data
+		s.rebuildScenarioIndexLocked()
 	}
-	if data == nil {
-		data = make(map[int]models.BenchmarkProgress)
-	}
-	s.progressCache = data
-	s.rebuildScenarioIndexLocked()
-	return data, nil
 }
 
 // Parsing logic (stateless)
@@ -418,7 +431,7 @@ func (s *Service) buildStructuredProgress(raw string, benchmarkId int) (models.B
 		return out, err
 	}
 
-	_, diff := s.findDifficultyByBenchmarkID(benchmarkId)
+	diff := s.difficulty(benchmarkId)
 
 	out.Ranks = mergeRankDefs(ranks, diff)
 	out.OverallRank = overallRank
@@ -428,21 +441,20 @@ func (s *Service) buildStructuredProgress(raw string, benchmarkId int) (models.B
 	return out, nil
 }
 
-func (s *Service) findDifficultyByBenchmarkID(benchmarkId int) (*models.Benchmark, *models.BenchmarkDifficulty) {
+// difficulty returns the catalog's entry for a KovaaK's benchmark id, or nil.
+func (s *Service) difficulty(id int) *models.BenchmarkDifficulty {
 	list, err := s.GetBenchmarks()
 	if err != nil {
-		return nil, nil
+		return nil
 	}
-	for i := range list {
-		b := &list[i]
-		for j := range b.Difficulties {
-			d := &b.Difficulties[j]
-			if d.KovaaksBenchmarkID == benchmarkId {
-				return b, d
+	for _, b := range list {
+		for i := range b.Difficulties {
+			if b.Difficulties[i].KovaaksBenchmarkID == id {
+				return &b.Difficulties[i]
 			}
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 type rawRank struct {
@@ -480,8 +492,7 @@ func groupScenariosByMeta(scenarios []models.ScenarioProgress, diff *models.Benc
 	cats := []models.ProgressCategory{}
 	pos := 0
 	if diff == nil || len(diff.Categories) == 0 {
-		g := models.ProgressGroup{Scenarios: make([]models.ScenarioProgress, 0, len(scenarios))}
-		g.Scenarios = append(g.Scenarios, scenarios...)
+		g := models.ProgressGroup{Scenarios: orEmpty(scenarios)}
 		cats = append(cats, models.ProgressCategory{Name: "", Color: "", Groups: []models.ProgressGroup{g}})
 		return cats
 	}
@@ -495,16 +506,12 @@ func groupScenariosByMeta(scenarios []models.ScenarioProgress, diff *models.Benc
 				take = 0
 			}
 			end := pos + min(take, len(scenarios)-pos)
-			g := models.ProgressGroup{Name: sub.SubcategoryName, Color: sub.Color}
-			if end > pos {
-				g.Scenarios = append(g.Scenarios, scenarios[pos:end]...)
-			}
+			g := models.ProgressGroup{Name: sub.SubcategoryName, Color: sub.Color, Scenarios: orEmpty(scenarios[pos:end])}
 			pos = end
 			groups = append(groups, g)
 		}
 		if ci == len(diff.Categories)-1 && pos < len(scenarios) {
-			g := models.ProgressGroup{}
-			g.Scenarios = append(g.Scenarios, scenarios[pos:]...)
+			g := models.ProgressGroup{Scenarios: orEmpty(scenarios[pos:])}
 			pos = len(scenarios)
 			groups = append(groups, g)
 		}
@@ -514,222 +521,74 @@ func groupScenariosByMeta(scenarios []models.ScenarioProgress, diff *models.Benc
 	return cats
 }
 
+// ordered decodes a JSON object into its members in written order, which is the
+// order the benchmark metadata counts scenarios in.
+type ordered[T any] []struct {
+	key   string
+	value T
+}
+
+func (o *ordered[T]) UnmarshalJSON(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
+		return errors.New("expected a JSON object")
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		var value T
+		if err := dec.Decode(&value); err != nil {
+			return err
+		}
+		*o = append(*o, struct {
+			key   string
+			value T
+		}{key.(string), value})
+	}
+	return nil
+}
+
+type rawProgress struct {
+	Categories ordered[struct {
+		Scenarios ordered[rawScenario] `json:"scenarios"`
+	}] `json:"categories"`
+	Ranks             []rawRank `json:"ranks"`
+	OverallRank       int       `json:"overall_rank"`
+	BenchmarkProgress float64   `json:"benchmark_progress"`
+}
+
+type rawScenario struct {
+	Score        float64   `json:"score"`
+	ScenarioRank int       `json:"scenario_rank"`
+	RankMaxes    []float64 `json:"rank_maxes"`
+}
+
 func parseProgressTokens(raw string) (scenarios []models.ScenarioProgress, ranks []rawRank, overallRank int, benchProg float64, err error) {
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.UseNumber()
+	var p rawProgress
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		return nil, nil, 0, 0, err
+	}
 	scenarios = []models.ScenarioProgress{}
-	var tok json.Token
-	if tok, err = dec.Token(); err != nil {
-		return
-	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		err = fmt.Errorf("progress: expected object start")
-		return
-	}
-	for dec.More() {
-		kt, e := dec.Token()
-		if e != nil {
-			err = e
-			return
-		}
-		key, _ := kt.(string)
-		switch key {
-		case "categories":
-			var parsed []models.ScenarioProgress
-			parsed, err = parseCategories(dec)
-			if err != nil {
-				return
-			}
-			scenarios = append(scenarios, parsed...)
-		case "ranks":
-			var rr []rawRank
-			if e := dec.Decode(&rr); e != nil {
-				err = e
-				return
-			}
-			for _, r := range rr {
-				if strings.EqualFold(strings.TrimSpace(r.Name), "no rank") {
-					continue
-				}
-				ranks = append(ranks, r)
-			}
-		case "overall_rank":
-			var n json.Number
-			if e := dec.Decode(&n); e != nil {
-				err = e
-				return
-			}
-			v, parseErr := n.Int64()
-			if parseErr != nil {
-				err = fmt.Errorf("overall_rank: %w", parseErr)
-				return
-			}
-			overallRank = int(v)
-		case "benchmark_progress":
-			var n json.Number
-			if e := dec.Decode(&n); e != nil {
-				err = e
-				return
-			}
-			benchProg, err = n.Float64()
-			if err != nil {
-				return
-			}
-		default:
-			var discard any
-			if e := dec.Decode(&discard); e != nil {
-				err = e
-				return
-			}
+	for _, category := range p.Categories {
+		for _, scenario := range category.value.Scenarios {
+			scenarios = append(scenarios, scenarioProgress(scenario.key, scenario.value))
 		}
 	}
-	if _, e := dec.Token(); e != nil {
-		err = e
-		return
-	}
-	if _, e := dec.Token(); e != io.EOF {
-		if e == nil {
-			err = errors.New("progress: trailing data")
-		} else {
-			err = e
-		}
-	}
-	return
+	return scenarios, p.Ranks, p.OverallRank, p.BenchmarkProgress, nil
 }
 
-func parseCategories(dec *json.Decoder) (scenarios []models.ScenarioProgress, err error) {
-	t, err := dec.Token()
-	if err != nil {
-		return nil, err
+func scenarioProgress(name string, raw rawScenario) models.ScenarioProgress {
+	s := models.ScenarioProgress{Name: name, Score: raw.Score / 100, ScenarioRank: raw.ScenarioRank}
+	if len(raw.RankMaxes) == 0 {
+		return s
 	}
-	d, ok := t.(json.Delim)
-	if !ok || d != '{' {
-		return nil, fmt.Errorf("categories: expected '{'")
+	s.Thresholds = append([]float64{initialThresholdBaselineGo(raw.RankMaxes)}, raw.RankMaxes...)
+	if top := s.Thresholds[len(s.Thresholds)-1]; top > 0 {
+		s.Progress = s.Score / top * 100
 	}
-	for dec.More() {
-		if _, err := dec.Token(); err != nil {
-			return nil, err
-		}
-		t2, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		d2, ok := t2.(json.Delim)
-		if !ok || d2 != '{' {
-			return nil, fmt.Errorf("categories: expected category object")
-		}
-		for dec.More() {
-			fkeyTok, err := dec.Token()
-			if err != nil {
-				return nil, err
-			}
-			fkey, _ := fkeyTok.(string)
-			if fkey == "scenarios" {
-				parsed, parseErr := parseScenarios(dec)
-				if parseErr != nil {
-					return nil, parseErr
-				}
-				scenarios = append(scenarios, parsed...)
-				continue
-			}
-			var discard any
-			if err := dec.Decode(&discard); err != nil {
-				return nil, err
-			}
-		}
-		if _, err := dec.Token(); err != nil {
-			return nil, err
-		}
-	}
-	_, err = dec.Token()
-	return scenarios, err
-}
-
-func parseScenarios(dec *json.Decoder) (scenarios []models.ScenarioProgress, err error) {
-	t, err := dec.Token()
-	if err != nil {
-		return nil, err
-	}
-	d, ok := t.(json.Delim)
-	if !ok || d != '{' {
-		return nil, fmt.Errorf("scenarios: expected '{'")
-	}
-	for dec.More() {
-		nt, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		name, _ := nt.(string)
-		t2, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		d2, ok := t2.(json.Delim)
-		if !ok || d2 != '{' {
-			return nil, fmt.Errorf("scenario: expected object")
-		}
-		s := models.ScenarioProgress{Name: name}
-		for dec.More() {
-			fkTok, err := dec.Token()
-			if err != nil {
-				return nil, err
-			}
-			fk, _ := fkTok.(string)
-			switch fk {
-			case "score":
-				var n json.Number
-				if err := dec.Decode(&n); err != nil {
-					return nil, err
-				}
-				f, parseErr := n.Float64()
-				if parseErr != nil {
-					return nil, parseErr
-				}
-				s.Score = f / 100.0
-			case "scenario_rank":
-				var n json.Number
-				if err := dec.Decode(&n); err != nil {
-					return nil, err
-				}
-				v, parseErr := n.Int64()
-				if parseErr != nil {
-					return nil, parseErr
-				}
-				s.ScenarioRank = int(v)
-			case "rank_maxes":
-				var arr []json.Number
-				if err := dec.Decode(&arr); err != nil {
-					return nil, err
-				}
-				for _, n := range arr {
-					f, parseErr := n.Float64()
-					if parseErr != nil {
-						return nil, parseErr
-					}
-					s.Thresholds = append(s.Thresholds, f)
-				}
-			default:
-				var discard any
-				if err := dec.Decode(&discard); err != nil {
-					return nil, err
-				}
-			}
-		}
-		if _, err := dec.Token(); err != nil {
-			return nil, err
-		}
-		if len(s.Thresholds) > 0 {
-			base := initialThresholdBaselineGo(s.Thresholds)
-			s.Thresholds = append([]float64{base}, s.Thresholds...)
-			maxThreshold := s.Thresholds[len(s.Thresholds)-1]
-			if maxThreshold > 0 {
-				s.Progress = (s.Score / maxThreshold) * 100.0
-			}
-		}
-		scenarios = append(scenarios, s)
-	}
-	_, err = dec.Token()
-	return scenarios, err
+	return s
 }
 
 func initialThresholdBaselineGo(thresholds []float64) float64 {

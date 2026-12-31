@@ -6,9 +6,8 @@ import { useScenarioRankOverlay } from '../../hooks/useScenarioRankOverlay'
 import type { BenchmarkRowIndex, BenchmarkRowRef } from '../../lib/trainer/benchmarkRefs'
 import { scenarioSummary } from '../../lib/trainer/summary'
 import type { useThresholdTracker } from '../../hooks/useThresholdTracker'
-import { formatNumber, normalizeScenarioKey } from '../../lib/utils'
+import { formatNumber, normalizeScenarioKey, pluralize } from '../../lib/utils'
 import {
-  DEFAULT_TARGET_RATIO,
   recalibrateGoals,
   type ProgressWindow,
 } from '../../lib/trainer/tracker'
@@ -17,6 +16,7 @@ import type { TargetMode } from '../../lib/benchmarks/target'
 import { Button } from '../shared/Button'
 import { ConfirmModal } from '../shared/ConfirmModal'
 import { Modal } from '../shared/Modal'
+import { formatClockTime } from './formatClockTime'
 import { RankScrollControls } from './RankScrollControls'
 import { ScenarioBlock } from './ScenarioBlock'
 
@@ -29,9 +29,8 @@ type ThresholdTrackerProps = {
   /**
    * Fraction of a scenario's high score a fresh goal opens at when it has no
    * existing goal to clone a target from — the threshold the user has selected.
-   * Defaults to the tracker's own default when the page does not supply one.
    */
-  defaultRatio?: number
+  defaultRatio: number
   /** Null until saved settings arrive. Seeding before then could freeze a raw target. */
   overrides: ReadonlyMap<string, TargetMode> | null
   onOverride: (scenario: string, mode: ScoringOverride) => Promise<void>
@@ -43,7 +42,7 @@ export function ThresholdTracker({
   renderRanks,
   menuIndex,
   sessionPlayCounts,
-  defaultRatio = DEFAULT_TARGET_RATIO,
+  defaultRatio,
   overrides,
   onOverride,
 }: ThresholdTrackerProps) {
@@ -91,7 +90,7 @@ export function ThresholdTracker({
   ), [detected, overrides])
 
   // A goal starts with no target; the default is written in once the scenario has
-  // a high score to take DEFAULT_TARGET_RATIO of. Doing it here rather than in
+  // a high score to take `defaultRatio` of. Doing it here rather than in
   // computeTrackedProgress is what freezes the bar: the value is persisted, so a
   // later PB never moves it.
   const pbByName = useMemo(
@@ -158,7 +157,7 @@ export function ThresholdTracker({
               <Settings2 size={16} />
             </button>
           </div>
-          {showClearedAt && <p className="text-secondary text-xs mx-2 mb-2">Counting plays since {formatClearedAt(clearedAt)}</p>}
+          {showClearedAt && <p className="text-secondary text-xs mx-2 mb-2">Counting plays since {formatClockTime(clearedAt)}</p>}
           <ol className="min-h-0 max-h-72 overflow-y-auto md:max-h-none">
             {progresses.map((p, i) => {
               const { qualified, required } = scenarioSummary(p)
@@ -199,7 +198,7 @@ export function ThresholdTracker({
                       <span className="flex items-baseline gap-2">
                         <strong className="flex-1 min-w-0 break-words text-[15px] font-semibold">{p.name}</strong>
                         <span title="All plays this session" className={`text-xs tabular-nums shrink-0 ${isActive ? 'text-[var(--shell-muted)]' : 'text-secondary'}`}>
-                          {sessionPlays} {sessionPlays === 1 ? 'play' : 'plays'}
+                          {pluralize(sessionPlays, 'play')}
                         </span>
                         <span className={`text-xs shrink-0 ${isActive ? 'text-[var(--shell-muted)]' : 'text-secondary'}`}>
                           {scoring === 'decay' ? 'Gauntlet' : scoring === 'raw' ? '60 s' : 'Unknown'}
@@ -296,7 +295,7 @@ export function ThresholdTracker({
               Clear progress
               <div className="text-secondary text-xs">
                 {showClearedAt
-                  ? `Counting plays since ${formatClearedAt(clearedAt)}.`
+                  ? `Counting plays since ${formatClockTime(clearedAt)}.`
                   : 'Clears all current play counts and completed goals.'}
               </div>
             </div>
@@ -322,7 +321,7 @@ export function ThresholdTracker({
               <div className="text-secondary text-xs">
                 Reopens {latchedCount === 0
                   ? 'any completed goal'
-                  : `all ${latchedCount} completed goal${latchedCount === 1 ? '' : 's'}`}, clearing
+                  : `all ${pluralize(latchedCount, 'completed goal')}`}, clearing
                 their plays so they count only plays from now on.
               </div>
             </div>
@@ -339,7 +338,7 @@ export function ThresholdTracker({
             <div className="text-sm text-primary">
               Clear all tracked scenarios
               <div className="text-secondary text-xs">
-                Removes all {tracked.length} tracked scenario{tracked.length === 1 ? '' : 's'}.
+                Removes all {pluralize(tracked.length, 'tracked scenario')}.
               </div>
             </div>
             <Button
@@ -391,9 +390,4 @@ export function ThresholdTracker({
 /** " its goal" / " all 3 of its goals", for the untrack confirmation. */
 function goalsPhrase(n: number): string {
   return n === 1 ? ' its goal' : ` all ${n} of its goals`
-}
-
-/** Wall-clock time of a cleared-progress cutoff; the date is never useful here. */
-function formatClearedAt(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }

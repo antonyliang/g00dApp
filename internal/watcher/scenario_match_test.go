@@ -2,6 +2,8 @@ package watcher
 
 import (
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"g00dApp/internal/parser"
@@ -71,5 +73,27 @@ func TestBenchmarkNameFindsDecoratedLocalFiles(t *testing.T) {
 	}
 	if scores := w.GetLastScores(benchmarkName, 1); len(scores) != 1 || scores[0].Score != utilScore(want[0].Stats["Score"]) {
 		t.Fatalf("last score by benchmark name = %+v", scores)
+	}
+}
+
+func TestListScenarioFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeRuns(t, dir, 2)
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "Folder - Challenge - 2025.09.09-16.57.00 Stats.csv"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	all, err := listScenarioFiles(dir, nil)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("files = %v, %v, want the two runs", all, err)
+	}
+	rest, err := listScenarioFiles(dir, func(path string) bool { return path == all[0].path })
+	if err != nil || len(rest) != 1 || rest[0] != all[1] {
+		t.Fatalf("files = %v, %v, want only the one not skipped", rest, err)
+	}
+	if _, err := listScenarioFiles(filepath.Join(dir, "missing"), nil); err == nil {
+		t.Fatal("missing folder accepted")
 	}
 }

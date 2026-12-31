@@ -1,7 +1,6 @@
 package evxlsync
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -151,11 +150,11 @@ func compareDifficulties(prevRaw, nextRaw json.RawMessage) (DifficultyChanges, e
 }
 
 func difficultiesOf(benchmark json.RawMessage) ([]Entry, error) {
-	fields, err := objectFields(benchmark)
+	fields, err := splitObject(benchmark)
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(fields, func(f field) bool { return f.key == "difficulties" })
+	i := slices.IndexFunc(fields, func(f member) bool { return f.key == "difficulties" })
 	if i < 0 {
 		return nil, nil
 	}
@@ -167,11 +166,11 @@ func difficultiesOf(benchmark json.RawMessage) ([]Entry, error) {
 // prev-only keys. skip, if non-empty, is left out. If no value differs but the
 // keys are ordered differently, it returns keyOrderField.
 func changedFields(prevRaw, nextRaw json.RawMessage, skip string) ([]string, error) {
-	prev, err := objectFields(prevRaw)
+	prev, err := splitObject(prevRaw)
 	if err != nil {
 		return nil, err
 	}
-	next, err := objectFields(nextRaw)
+	next, err := splitObject(nextRaw)
 	if err != nil {
 		return nil, err
 	}
@@ -208,12 +207,12 @@ func changedFields(prevRaw, nextRaw json.RawMessage, skip string) ([]string, err
 	return changed, nil
 }
 
-func sameKeySet(a, b []field) bool {
+func sameKeySet(a, b []member) bool {
 	ka, kb := slices.Sorted(slices.Values(keysOf(a))), slices.Sorted(slices.Values(keysOf(b)))
 	return slices.Equal(ka, kb)
 }
 
-func keysOf(fields []field) []string {
+func keysOf(fields []member) []string {
 	keys := make([]string, len(fields))
 	for i, f := range fields {
 		keys[i] = f.key
@@ -232,32 +231,6 @@ func sameJSON(a, b json.RawMessage) (bool, error) {
 		return false, err
 	}
 	return ca == cb, nil
-}
-
-type field struct {
-	key   string
-	value json.RawMessage
-}
-
-// objectFields returns a JSON object's members in their written order.
-func objectFields(raw json.RawMessage) ([]field, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return nil, fmt.Errorf("expected a JSON object")
-	}
-	var fields []field
-	for dec.More() {
-		tok, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return nil, err
-		}
-		fields = append(fields, field{key: tok.(string), value: value})
-	}
-	return fields, nil
 }
 
 // FormatSummary renders a summary as human-readable text, one entry per line.

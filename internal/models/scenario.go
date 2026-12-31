@@ -4,7 +4,6 @@ type ScenarioRecord struct {
 	FilePath string         `json:"filePath"`
 	FileName string         `json:"fileName"`
 	Stats    map[string]any `json:"stats"`
-	Events   [][]string     `json:"events"`
 }
 
 // ScenarioScore is a lightweight score entry returned by the last-scores query.

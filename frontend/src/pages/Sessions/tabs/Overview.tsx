@@ -4,6 +4,7 @@ import { DailyActivity } from '../../../components/sessions/DailyActivity';
 import { MetricsControls } from '../../../components/sessions/MetricsControls';
 import { PerformanceVsSensChart } from '../../../components/sessions/PerformanceVsSensChart';
 import { PlayWindowDropdown, sliceMetricsWindow, type PlayWindow } from '../../../components/sessions/playWindow';
+import { RanksUnavailableNote } from '../../../components/sessions/RanksUnavailableNote';
 import { ScenarioBenchmarkProgress } from '../../../components/sessions/ScenarioBenchmarkProgress';
 import { SessionMetricsChart } from '../../../components/sessions/SessionMetricsChart';
 import { SessionMixChart } from '../../../components/sessions/SessionMixChart';
@@ -63,7 +64,7 @@ export function OverviewTab({ session }: OverviewTabProps) {
   const [sp] = useSearchParams()
   const [openBenchId] = useUIState<string | null>('global:openBenchmark', null)
   const selId = sp.get('b') || openBenchId || null
-  const { selectedBenchId, bench, difficultyIndex: benchDifficultyIdx, progress: benchProgress, loading: benchLoading, error: benchError } = useOpenedBenchmarkProgress({ id: selId })
+  const { selectedBenchId, bench, progress: benchProgress, loading: benchLoading, error: benchError } = useOpenedBenchmarkProgress({ id: selId })
 
   // Optional benchmark rank-zone overlay, fed by the benchmark currently open on
   // the Benchmarks tab. Reuses benchProgress fetched above for the progress card.
@@ -77,8 +78,6 @@ export function OverviewTab({ session }: OverviewTabProps) {
   const benchName = bench?.benchmarkName ?? null
   const ranksUnavailable = showRanks && !scoreRanks
 
-  // Scenario progress UI is encapsulated in its own component below
-
   const infoContent = (
     <div>
       <div className="mb-2">Metrics for the selected scenario within this session. Latest point is the most recent run.</div>
@@ -88,6 +87,17 @@ export function OverviewTab({ session }: OverviewTabProps) {
         <li>"Benchmark ranks" shades the rank zones of the open benchmark.</li>
       </ul>
     </div>
+  )
+
+  const controls = (
+    <MetricsControls
+      names={names}
+      selectedName={effectiveName}
+      onSelect={selectScenario}
+      autoSelectLast={autoSelectLast}
+      onToggleAuto={setAutoSelectLast}
+      playCount={byName.get(effectiveName)?.score.length ?? 0}
+    />
   )
 
   return (
@@ -115,23 +125,9 @@ export function OverviewTab({ session }: OverviewTabProps) {
         )}
       </section>
 
-      {/* Global controls for this tab */}
-      <MetricsControls
-        names={names}
-        selectedName={effectiveName}
-        onSelect={selectScenario}
-        autoSelectLast={autoSelectLast}
-        onToggleAuto={setAutoSelectLast}
-        playCount={byName.get(effectiveName)?.score.length ?? 0}
-      />
+      {controls}
 
-      {ranksUnavailable && (
-        <div className="text-xs text-secondary">
-          {benchName
-            ? `"${effectiveName}" isn't part of the currently open benchmark (${benchName}).`
-            : 'Open a benchmark on the Benchmarks tab to overlay its rank zones.'}
-        </div>
-      )}
+      {ranksUnavailable && <RanksUnavailableNote scenarioName={effectiveName} benchName={benchName} />}
 
       <SessionMetricsChart
         metrics={windowedMetrics}
@@ -140,24 +136,14 @@ export function OverviewTab({ session }: OverviewTabProps) {
         storageKeyPrefix="overview"
         // Match the panel height used on the Progress (all) tab (ScenarioMetricsPanel).
         height={560}
-        showPointsLimit={false}
         scoreRanks={scoreRanks}
-        extraActions={
+        actions={
           <>
             <Toggle size="sm" label="Benchmark ranks" checked={showRanks} onChange={setShowRanks} />
             <PlayWindowDropdown value={playWindow} onChange={setPlayWindow} />
           </>
         }
-        modalControls={
-          <MetricsControls
-            names={names}
-            selectedName={effectiveName}
-            onSelect={selectScenario}
-            autoSelectLast={autoSelectLast}
-            onToggleAuto={setAutoSelectLast}
-            playCount={byName.get(effectiveName)?.score.length ?? 0}
-          />
-        }
+        modalControls={controls}
       />
 
       <DailyActivity currentSession={session} allSessions={allSessions} />

@@ -1,5 +1,6 @@
 import type { BenchmarkProgress, ProgressScenario, RankDef } from '../../types/ipc'
 import type { BenchmarkStanding } from './standing'
+import { scenariosIn } from './progress'
 import { achievedRankIndex } from './ui'
 
 /** Count only cleared thresholds, just as the Overview cells do. Index zero is unranked. */
@@ -42,8 +43,7 @@ type Milestone = {
  * Coverage isn't a points estimate for benchmarks with custom scoring. */
 export function nextMilestone(progress: BenchmarkProgress, kind: string, standing: BenchmarkStanding): Milestone | null {
   const rank = progress.ranks?.[standing.rank]
-  const categories = progress.categories ?? []
-  const scenarios = categories.flatMap(c => c.groups.flatMap(g => g.scenarios))
+  const scenarios = scenariosIn(progress)
   if (!rank || !scenarios.length) return null
   const { energy } = standing
   if (energy && energy.levels[standing.rank] > energy.overall) {
@@ -52,8 +52,8 @@ export function nextMilestone(progress: BenchmarkProgress, kind: string, standin
   const meets = (s: ProgressScenario) => achievedRankIndex(s.score, s.thresholds) >= standing.rank
   if (kind === 'basic') {
     // basicRank scores only the last category of each name.
-    const groups = [...new Map(categories.map(c => [c.name, c.groups])).values()].flat()
-    if (groups.length) return { rank, unit: 'groups', value: groups.filter(g => g.scenarios.some(meets)).length, target: groups.length }
+    const groups = [...new Map((progress.categories ?? []).map(c => [c.name, c.groups])).values()].flat()
+    if (groups.length) return { rank, unit: 'groups', value: groups.filter(g => (g.scenarios ?? []).some(meets)).length, target: groups.length }
   }
   return { rank, unit: 'scenarios', value: scenarios.filter(meets).length, target: scenarios.length }
 }

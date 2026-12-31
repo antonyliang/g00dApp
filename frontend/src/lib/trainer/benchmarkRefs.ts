@@ -1,3 +1,4 @@
+import { benchmarkKey } from '../benchmarks/selection'
 import { normalizeScenarioKey } from '../utils'
 import type {
   Benchmark,
@@ -34,7 +35,7 @@ export type BenchmarkRowIndex = {
 }
 
 export type BuildBenchmarkRowIndexArgs = {
-  /** Ordered benchmark ids, as `${abbreviation}-${benchmarkName}`. */
+  /** Ordered benchmark ids, as `benchmarkKey` gives them. */
   benchmarkIds: readonly string[]
   benchmarks: readonly Benchmark[]
   /** Progress by `kovaaksBenchmarkId`. */
@@ -55,7 +56,7 @@ export function buildBenchmarkRowIndex(args: BuildBenchmarkRowIndexArgs): Benchm
 
   if (!scenarioKeys.size) return { refs: [], byScenario: new Map() }
   const order = new Map(Array.from(scenarioKeys, (key, index) => [key, index]))
-  const byId = new Map(benchmarks.map(b => [`${b.abbreviation}-${b.benchmarkName}`, b]))
+  const byId = new Map(benchmarks.map(b => [benchmarkKey(b), b]))
 
   const refs = benchmarkIds.flatMap(catalogId => {
     const bench = byId.get(catalogId)
@@ -142,9 +143,4 @@ export function excludeScenarioKeys(
   keys: ReadonlySet<string>,
 ): BenchmarkRowRef[] {
   return refs.filter(ref => !keys.has(ref.scenarioKey))
-}
-
-/** Distinct scenario keys in `refs`, in first-seen order. */
-export function scenarioKeysOf(refs: readonly BenchmarkRowRef[]): string[] {
-  return Array.from(new Set(refs.map(r => r.scenarioKey)))
 }

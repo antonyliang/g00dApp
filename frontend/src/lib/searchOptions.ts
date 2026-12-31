@@ -1,6 +1,6 @@
-export type SearchDropdownOption = { label: string; value: string | number }
+export type SearchOption = { label: string; value: string | number }
 
-export function filterAndSortOptions(options: SearchDropdownOption[], search: string): SearchDropdownOption[] {
+export function filterAndSortOptions(options: SearchOption[], search: string): SearchOption[] {
   if (search.trim() === '') {
     return [...options].sort((a, b) => a.label.localeCompare(b.label))
   }
@@ -15,7 +15,7 @@ export function filterAndSortOptions(options: SearchDropdownOption[], search: st
     labelWords: opt.label.toLowerCase().split(/\s+/),
   }))
 
-  function getScore(meta: { opt: SearchDropdownOption; labelLower: string; labelWords: string[] }): number {
+  function getScore(meta: { opt: SearchOption; labelLower: string; labelWords: string[] }): number {
     const allWordsPresent = searchWords.every((word, i) => {
       if (endsWithSpace && i === searchWords.length - 1) {
         return meta.labelWords.includes(word)

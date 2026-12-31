@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useBenchmarkCatalogRevision } from './useBenchmarkCatalogRevision'
 import { getBenchmarks, getFavoriteBenchmarks, setFavoriteBenchmarks } from '../lib/internal'
+import { benchmarkKey } from '../lib/benchmarks/selection'
+import { toggled } from '../lib/utils'
 import type { BenchmarkListItem } from '../types/domain'
 import type { Benchmark } from '../types/ipc'
 
@@ -23,21 +25,15 @@ export function useBenchmarkData() {
         if (!isMounted) return
 
         const mapped: BenchmarkListItem[] = list.map(b => ({
-          id: `${b.abbreviation}-${b.benchmarkName}`,
+          id: benchmarkKey(b),
           title: b.benchmarkName,
           abbreviation: b.abbreviation,
           subtitle: b.rankCalculation,
           color: b.color,
-          dateAdded: b.dateAdded,
         }))
 
-        const map: Record<string, Benchmark> = {}
-        for (const b of list) {
-          map[`${b.abbreviation}-${b.benchmarkName}`] = b
-        }
-
         setItems(mapped)
-        setById(map)
+        setById(Object.fromEntries(list.map(b => [benchmarkKey(b), b])))
         setFavorites(favs)
         setLoading(false)
       })
@@ -50,7 +46,7 @@ export function useBenchmarkData() {
   }, [catalogRevision])
 
   const toggleFavorite = async (id: string) => {
-    const next = favorites.includes(id) ? favorites.filter(x => x !== id) : [...favorites, id]
+    const next = toggled(favorites, id)
     setFavorites(next)
     try { await setFavoriteBenchmarks(next) } catch (e) { console.warn('setFavoriteBenchmarks failed', e) }
   }

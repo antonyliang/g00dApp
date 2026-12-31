@@ -17,7 +17,7 @@ vi.mock('react-virtualized', async importOriginal => ({
 vi.mock('./tabs/Overview', () => ({ OverviewTab: ({ session }: { session: Session }) => <output data-testid="selected-session">{session.id}</output> }))
 vi.mock('./tabs/ProgressAll', () => ({ ProgressAllTab: () => null }))
 
-const run = (date: string, start: string, filePath: string): ScenarioRecord => ({ filePath, fileName: filePath, stats: { Scenario: filePath, Score: 10, 'Date Played': date, 'Challenge Start': start, Duration: 60 }, events: [] })
+const run = (date: string, start: string, filePath: string): ScenarioRecord => ({ filePath, fileName: filePath, stats: { Scenario: filePath, Score: 10, 'Date Played': date, 'Challenge Start': start, Duration: 60 } })
 const latest = run('2026-10-24T12:00:00Z', '11:59:00', 'latest')
 const older = run('2026-10-24T10:00:00Z', '09:59:00', 'older')
 const groups = groupSessions(orderedScenarios([latest, older]), 30)

@@ -4,7 +4,6 @@ export type CopyOptions = {
   pixelRatio?: number
   backgroundColor?: string
   cacheBust?: boolean
-  quality?: number // for jpeg; we'll use png by default
 }
 
 // Convert a DOM node to an image and copy to the clipboard. Falls back to download if clipboard isn't available.

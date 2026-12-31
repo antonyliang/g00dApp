@@ -1,6 +1,7 @@
 import { BenchmarkStrengths } from '../../../components/benchmarks/BenchmarkStrengths'
 import { RankDistributionDonut } from '../../../components/benchmarks/RankDistributionDonut'
 import { Loading } from '../../../components/shared/Loading'
+import { scenariosIn } from '../../../lib/benchmarks/progress'
 import { nextMilestone, scenarioStep } from '../../../lib/benchmarks/rankAnalysis'
 import type { BenchmarkStanding } from '../../../lib/benchmarks/standing'
 import { rankTextColor } from '../../../lib/benchmarks/ui'
@@ -22,7 +23,7 @@ export function AnalysisTab({ bench, difficultyIndex, loading, error, progress, 
   if (!bench || !progress || !standing) return <div className="text-sm text-secondary">No data.</div>
 
   const next = nextMilestone(progress, bench.rankCalculation, standing)
-  const scenarios = (progress.categories ?? []).flatMap(c => c.groups.flatMap(g => g.scenarios))
+  const scenarios = scenariosIn(progress)
   if (!scenarios.length || !progress.ranks?.length) return <div className="text-sm text-secondary">No ranked scenarios available.</div>
 
   return (
@@ -48,8 +49,8 @@ export function AnalysisTab({ bench, difficultyIndex, loading, error, progress, 
         ) : <span className="text-secondary">Highest rank reached</span>}
       </section>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <RankDistributionDonut bench={bench} difficultyIndex={difficultyIndex} progress={progress} height={360} />
-        <BenchmarkStrengths bench={bench} difficultyIndex={difficultyIndex} progress={progress} height={360} />
+        <RankDistributionDonut bench={bench} difficultyIndex={difficultyIndex} progress={progress} />
+        <BenchmarkStrengths progress={progress} />
       </div>
       <section className="bg-surface-2 rounded border border-primary overflow-auto">
         <table className="w-full text-left tabular-nums">

@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -33,15 +34,15 @@ func TestPlayCache_FlushReloadRoundTrip(t *testing.T) {
 	}
 	w.playCacheMu.Lock()
 	w.playCache = seed
-	w.playCacheLoaded = true
 	w.playCacheMu.Unlock()
-	w.flushPlayCache()
+	w.playCacheMu.Lock()
+	w.savePlaysLocked()
+	w.playCacheMu.Unlock()
 
 	w2 := newCacheTestWatcher(t, cacheSvc, 0)
-	w2.ensurePlayCacheLoaded()
-
 	w2.playCacheMu.Lock()
 	defer w2.playCacheMu.Unlock()
+	w2.ensurePlaysLocked()
 	if len(w2.playCache) != len(seed) {
 		t.Fatalf("reloaded %d entries, want %d", len(w2.playCache), len(seed))
 	}
@@ -73,15 +74,15 @@ func TestPlayCache_FlushPrunesToLimit(t *testing.T) {
 		"/3": {FilePath: "/3", ModTime: 20},
 		"/4": {FilePath: "/4", ModTime: 30},
 	}
-	w.playCacheLoaded = true
 	w.playCacheMu.Unlock()
-	w.flushPlayCache()
+	w.playCacheMu.Lock()
+	w.savePlaysLocked()
+	w.playCacheMu.Unlock()
 
 	w2 := newCacheTestWatcher(t, cacheSvc, 2)
-	w2.ensurePlayCacheLoaded()
-
 	w2.playCacheMu.Lock()
 	defer w2.playCacheMu.Unlock()
+	w2.ensurePlaysLocked()
 	if len(w2.playCache) != 2 {
 		t.Fatalf("pruned cache has %d entries, want 2", len(w2.playCache))
 	}
@@ -99,15 +100,29 @@ func TestPlayCache_LoadMissingIsEmpty(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	w := newCacheTestWatcher(t, cache.NewService(), 0)
 
-	w.ensurePlayCacheLoaded()
-
 	w.playCacheMu.Lock()
 	defer w.playCacheMu.Unlock()
-	if len(w.playCache) != 0 {
-		t.Fatalf("expected empty cache with no file, got %d entries", len(w.playCache))
+	w.ensurePlaysLocked()
+	if w.playCache == nil || len(w.playCache) != 0 {
+		t.Fatalf("expected a loaded, empty cache with no file, got %v", w.playCache)
 	}
-	if !w.playCacheLoaded {
-		t.Fatal("playCacheLoaded should be set after load attempt")
+}
+
+// Unusable files are empty caches: another schema version, or malformed JSON.
+func TestPlayCache_UnusableFilesAreEmpty(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	w := newCacheTestWatcher(t, cache.NewService(), 0)
+	for name, data := range map[string]any{
+		"version":   playCacheFile{playCacheSchemaVersion + 1, []playCacheEntry{{FilePath: "/x", ModTime: 1}}},
+		"malformed": "not a cache",
+		"entries":   map[string]any{"schemaVersion": playCacheSchemaVersion, "entries": "not an array"},
+	} {
+		if err := w.cacheSvc.Save(playCacheFileName, data); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.readPlays(playCacheFileName); got == nil || len(got) != 0 {
+			t.Errorf("%s: loaded %v", name, got)
+		}
 	}
 }
 
@@ -134,12 +149,11 @@ func TestParseInParallel_MatchesSequential(t *testing.T) {
 		t.Fatalf("need multiple stats files to exercise the pool, got %d", len(paths))
 	}
 
-	jobs := make([]parseJob, len(paths))
+	files := make([]statsPath, len(paths))
 	for i, p := range paths {
-		jobs[i] = parseJob{idx: i, path: p}
+		files[i] = statsPath{p, 1}
 	}
-	out := make([]*models.ScenarioRecord, len(paths))
-	w.parseInParallel(jobs, out)
+	out := w.parsePlays(context.Background(), files)
 
 	for i, p := range paths {
 		if out[i] == nil {
@@ -169,7 +183,6 @@ func TestPlayCacheHit_FreshVsStale(t *testing.T) {
 	w.playCache = map[string]playCacheEntry{
 		path: {FilePath: path, FileName: "hit Stats.csv", Stats: map[string]any{"Score": 321.0}, ModTime: 555},
 	}
-	w.playCacheLoaded = true
 	w.playCacheMu.Unlock()
 
 	rec, ok := w.cachedPlay(path, 555)
@@ -190,5 +203,32 @@ func TestPlayCacheHit_FreshVsStale(t *testing.T) {
 	}
 	if _, ok := w.cachedPlay("/nope", 555); ok {
 		t.Fatal("unknown path should be a miss")
+	}
+}
+
+func TestNonFiniteStatsDoNotBlockTheCache(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	const name = "Infinity - Challenge - 2025.09.09-16.57.00 Stats.csv"
+	raw := "Score:,NaN\nScenario:,Infinity\nHit Count:,Inf\nMiss Count:,1\nHoriz Sens:,NaN\nSens Scale:,cm/360\n"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cacheSvc := cache.NewService()
+	w := trainingWatcher(dir, cacheSvc)
+	if err := w.scanOnceContext(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	recent := w.GetRecent(0)
+	if len(recent) != 1 || recent[0].Stats["Scenario"] != "Infinity" {
+		t.Fatalf("recent = %+v", recent)
+	}
+	for what, value := range map[string]any{"recent": recent, "scores": w.GetLastScores("Infinity", 1)} {
+		if _, err := json.Marshal(value); err != nil {
+			t.Errorf("%s cannot be sent: %v", what, err)
+		}
+	}
+	if saved := trainingWatcher(dir, cacheSvc).readPlays(playCacheFileName); len(saved) != 1 {
+		t.Fatalf("saved plays = %v, want the run", saved)
 	}
 }

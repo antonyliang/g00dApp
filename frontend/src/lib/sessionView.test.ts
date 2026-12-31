@@ -1,23 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from '../types/domain'
-import { filterSessionViews, sessionTimestamp, sessionView } from './sessionView'
+import { filterSessionViews, sessionView } from './sessionView'
 import { relativeAgoShort } from './utils'
-const current: Session = { id: 'A', start: '2026-10-24T12:00:00Z', end: '2026-10-24T12:01:00Z', items: [{ filePath: 'A', fileName: 'A', stats: { Scenario: 'Alpha', Score: 100 }, events: [] }] }
+const current: Session = { id: 'A', start: '2026-10-24T12:00:00Z', end: '2026-10-24T12:01:00Z', items: [{ filePath: 'A', fileName: 'A', stats: { Scenario: 'Alpha', Score: 100 } }] }
 const now = Date.parse(current.end)
 describe('session projections', () => {
-  it('uses one timestamp contract for epoch values, strings, ISO dates and invalid input', () => {
-    expect(sessionTimestamp('')).toBeNull()
-    expect(sessionTimestamp(null)).toBeNull()
-    expect(sessionTimestamp('invalid')).toBeNull()
-    expect(sessionTimestamp(123)).toBe(123)
-    expect(sessionTimestamp('123')).toBe(123)
-    expect(sessionTimestamp(current.end)).toBe(now)
+  it('describes a session by its start, run count, length and age', () => {
     const view = sessionView(current, now, 'en-US')
     expect(view.summary).toBe('1 run, 1m')
     expect(sessionView({ ...current, items: [...current.items, ...current.items] }, now, 'en-US').summary).toBe('2 runs, 1m')
     expect(view.ago).toBe('1 min ago')
     expect(view.displayName).toContain('2026')
-    expect(sessionView({ ...current, start: 'broken' }, now, 'en-US')).toMatchObject({ displayName: 'Unknown Session', timeLabel: '', summary: '1 run' })
   })
   it('filters by dates, scenarios, minimum runs and personal bests without mutating views', () => {
     const view = sessionView(current, now, 'en-US')

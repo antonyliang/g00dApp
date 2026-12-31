@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { normalizeScenarioKey } from "../lib/utils"
 import {
   addGoal,
@@ -14,12 +14,8 @@ import {
   restartCompletedGoals,
   seedMissingTargets,
   updateGoal,
-  type GoalPatch,
-  type ProgressWindow,
-  type TrackedProgress,
   type TrackedScenario,
 } from '../lib/trainer/tracker'
-import type { TargetMode } from '../lib/benchmarks/target'
 import { useUIState } from './useUIState'
 
 // The Threshold Tracker list is shared across tabs: the Benchmarks context menu
@@ -41,10 +37,24 @@ export function useThresholdTracker() {
   const [clearedAtRaw, setClearedAt] = useUIState<number>(CLEARED_AT_KEY, 0)
   const clearedAt = clearedAtRaw > 0 ? clearedAtRaw : null
 
-  const track = useCallback(
-    (name: string, seedRatio?: number) => setTracked(prev => addTracked(prev, name, seedRatio)),
-    [setTracked],
-  )
+  // Each action applies a pure list update from lib/trainer/tracker.
+  const updates = useMemo(() => {
+    const bind = <A extends unknown[]>(update: (list: TrackedScenario[], ...args: A) => TrackedScenario[]) =>
+      (...args: A) => setTracked(prev => update(prev, ...args))
+    return {
+      track: bind(addTracked),
+      reorder: bind(reorderTracked),
+      addGoalFor: bind(addGoal),
+      removeGoalFor: bind(removeGoal),
+      updateGoalFor: bind(updateGoal),
+      seedTargets: bind(seedMissingTargets),
+      recalibrate: bind(recalibrateGoals),
+      latchAchieved: bind(latchAchievedGoals),
+      resetAchievements: bind(restartCompletedGoals),
+      resetScenarioProgress: bind(clearScenarioProgress),
+      reopenGoal: bind(clearGoalAchievement),
+    }
+  }, [setTracked])
 
   const untrack = useCallback(
     (name: string) => {
@@ -54,87 +64,6 @@ export function useThresholdTracker() {
       if (!remaining.length) setMenu('')
     },
     [tracked, selection, setTracked, setSelection, setMenu],
-  )
-
-  /** Moves the scenario at `from` to index `to`. The order is persisted. */
-  const reorder = useCallback(
-    (from: number, to: number) => setTracked(prev => reorderTracked(prev, from, to)),
-    [setTracked],
-  )
-
-  const addGoalFor = useCallback(
-    (name: string, personalBest: number | null, ratio: number, mode: TargetMode) =>
-      setTracked(prev => addGoal(prev, name, personalBest, ratio, mode)),
-    [setTracked],
-  )
-
-  const recalibrate = useCallback(
-    (pbs: ReadonlyMap<string, number | null>, modes: ReadonlyMap<string, TargetMode>) =>
-      setTracked(prev => recalibrateGoals(prev, pbs, modes)),
-    [setTracked],
-  )
-
-  const removeGoalFor = useCallback(
-    (name: string, goalId: string) => setTracked(prev => removeGoal(prev, name, goalId)),
-    [setTracked],
-  )
-
-  // GoalPatch, not the whole goal: this fires on every keystroke in the goal
-  // row, and a patch that could name `achieved` would let a stray backspace
-  // destroy a completion.
-  const updateGoalFor = useCallback(
-    (name: string, goalId: string, patch: GoalPatch) =>
-      setTracked(prev => updateGoal(prev, name, goalId, patch)),
-    [setTracked],
-  )
-
-  /**
-   * Writes a default target into any goal that still lacks one, from `ratio` of
-   * the high score in `pbByName`. `ratio` is the threshold the user has selected
-   * (e.g. 0.95), used for goals without a saved selection. `modeByName` picks each scenario's target
-   * formula (raw/decay), defaulting to raw. Idempotent: a goal is seeded at most
-   * once, so the target stops tracking the PB the moment it lands.
-   */
-  const seedTargets = useCallback(
-    (
-      pbByName: ReadonlyMap<string, number | null>,
-      ratio?: number,
-      modeByName?: ReadonlyMap<string, TargetMode>,
-    ) => setTracked(prev => seedMissingTargets(prev, pbByName, ratio, modeByName)),
-    [setTracked],
-  )
-
-  /**
-   * Freezes every goal `progressByName` reports complete, stamping it with `at`.
-   *
-   * Idempotent — a goal whose receipt still stands is left alone and the list
-   * comes back by reference, avoiding persistence and subscriber work.
-   */
-  const latchAchieved = useCallback(
-    (progressByName: ReadonlyMap<string, TrackedProgress>, at: number) =>
-      setTracked(prev => latchAchievedGoals(prev, progressByName, at)),
-    [setTracked],
-  )
-
-  /**
-   * Reopens every completed goal, counting only plays from `at` (the view passes
-   * `Date.now()`). Targets, requirements and scenarios are untouched.
-   */
-  const resetAchievements = useCallback(
-    (at: number, window: ProgressWindow | null) => setTracked(prev => restartCompletedGoals(prev, at, window)),
-    [setTracked],
-  )
-
-  const resetScenarioProgress = useCallback(
-    (name: string, at: number) => setTracked(prev => clearScenarioProgress(prev, name, at)),
-    [setTracked],
-  )
-
-  /** Reopens one goal, counting only plays from `at` (the view passes `Date.now()`). */
-  const reopenGoal = useCallback(
-    (name: string, goalId: string, at: number) =>
-      setTracked(prev => clearGoalAchievement(prev, name, goalId, at)),
-    [setTracked],
   )
 
   // A new menu can reuse scenario names and goal IDs. Remount their editable drafts on start.
@@ -169,24 +98,14 @@ export function useThresholdTracker() {
   const resetClearedProgress = useCallback(() => setClearedAt(0), [setClearedAt])
 
   return {
+    ...updates,
     tracked,
     selection,
     menuRevision,
     startMenu,
     appendScenarios,
     clearedAt,
-    track,
     untrack,
-    reorder,
-    addGoalFor,
-    removeGoalFor,
-    updateGoalFor,
-    seedTargets,
-    recalibrate,
-    latchAchieved,
-    resetAchievements,
-    resetScenarioProgress,
-    reopenGoal,
     clearAll,
     clearProgress,
     resetClearedProgress,

@@ -1,7 +1,7 @@
 import { Camera, ChevronLeft, Star } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PinBenchmark } from '../../components/benchmarks/PinBenchmark'
-import ShareBenchmarkProgress from '../../components/benchmarks/ShareBenchmarkProgress';
+import { ShareBenchmarkProgress } from '../../components/benchmarks/ShareBenchmarkProgress';
 import { SegmentedControl } from '../../components/shared/SegmentedControl';
 import { Tabs } from '../../components/shared/Tabs';
 import { useOpenedBenchmarkProgress } from '../../hooks/useOpenedBenchmarkProgress';
@@ -81,7 +81,7 @@ export function BenchmarksDetail({ id, bench, favorites, pinned = false, onToggl
           { id: 'analysis', label: 'Analysis', content: <AnalysisTab bench={bench} difficultyIndex={difficultyIndex} loading={loading} error={error} progress={progress} standing={standing} /> },
         ]}
         active={tab}
-        onChange={(id) => setTab(id as any)}
+        onChange={setTab}
         leftSlot={
           <div className="flex items-center gap-2">
             <button

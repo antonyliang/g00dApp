@@ -49,4 +49,11 @@ describe('strength view model', () => {
     expect(buildStrengthRows(invalid, 'category', colors)[0]).toMatchObject({ value: 0, score: 0 })
     expect(buildStrengthRows({ ...progress, categories: [{ name: 'Empty', groups: [] }] }, 'category', colors)[0]).toMatchObject({ value: 0, score: 0 })
   })
+  it('ranks a group with null scenarios last instead of failing', () => {
+    const sparse: BenchmarkProgress['categories'][number] = JSON.parse('{"name":"Sparse","groups":[{"name":"None","scenarios":null}]}')
+    const data = { ...progress, categories: [sparse, ...progress.categories] }
+    expect(buildStrengthRows(data, 'category', colors).at(-1)).toMatchObject({ label: 'Sparse', value: 0, score: 0, rankName: 'Unranked' })
+    expect(buildStrengthRows(data, 'subcategory', colors).at(-1)).toMatchObject({ label: 'Sparse: None', value: 0, score: 0 })
+    expect(buildStrengthRows(data, 'scenario', colors).map(row => row.label)).toEqual(['A', 'B', 'C'])
+  })
 })

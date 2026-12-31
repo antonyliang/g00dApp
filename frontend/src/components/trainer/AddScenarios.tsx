@@ -8,7 +8,7 @@ import { useUIState } from '../../hooks/useUIState'
 import {
   availableScenarios, buildMenuEntries, parseRequirements, scenarioSources, type SensitivityRow,
 } from '../../lib/trainer/menuBuilder'
-import { DEFAULT_REQUIRED_PLAYS, DEFAULT_TARGET_RATIO, type TrackedScenario } from '../../lib/trainer/tracker'
+import { DEFAULT_REQUIRED_PLAYS, type TrackedScenario } from '../../lib/trainer/tracker'
 import { getScenarioName, normalizeScenarioKey } from '../../lib/utils'
 import type { Benchmark, BenchmarkProgress } from '../../types/ipc'
 import { Button } from '../shared/Button'
@@ -16,7 +16,7 @@ import { Modal } from '../shared/Modal'
 import { VirtualizedList } from '../shared/VirtualizedList'
 
 type Props = {
-  defaultRatio?: number
+  defaultRatio: number
   overrides?: ReadonlyMap<string, TargetMode> | null
   tracked: TrackedScenario[]
   benchmarks: Benchmark[]
@@ -41,7 +41,7 @@ export function AddScenarios({ open, setOpen, ...props }: Props & {
   )
 }
 
-function Builder({ defaultRatio = DEFAULT_TARGET_RATIO, overrides, tracked, benchmarks, progresses, onAdd }: Props) {
+function Builder({ defaultRatio, overrides, tracked, benchmarks, progresses, onAdd }: Props) {
   const recent = useStore(state => state.scenarios)
   const [query, setQuery] = useState('')
   const [source, setSource] = useState('')

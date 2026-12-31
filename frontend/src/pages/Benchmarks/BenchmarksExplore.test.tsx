@@ -22,10 +22,10 @@ it('orders numbered titles by number rather than character by character', () => 
 
 it('lists benchmarks alphabetically with search and favorites despite saved grouping and sort settings', () => {
   const catalog = [
-    { id: 'VT-Zebra', title: 'Zebra Tracking', abbreviation: 'VT', dateAdded: '2026-03-01' },
-    { id: 'AOI-Delta', title: 'Delta Tracking', abbreviation: 'AOI', dateAdded: '2026-02-01' },
-    { id: 'T-Beta', title: 'Beta Clicking', abbreviation: 'T', dateAdded: '2026-01-01' },
-    { id: 'T-Alpha', title: 'Alpha Tracking', abbreviation: 'T', dateAdded: '2025-12-01' },
+    { id: 'VT-Zebra', title: 'Zebra Tracking', abbreviation: 'VT' },
+    { id: 'AOI-Delta', title: 'Delta Tracking', abbreviation: 'AOI' },
+    { id: 'T-Beta', title: 'Beta Clicking', abbreviation: 'T' },
+    { id: 'T-Alpha', title: 'Alpha Tracking', abbreviation: 'T' },
   ]
   const key = `page:/benchmark-regression-${route}:explore`
   localStorage.setItem(`${key}:groupBy`, JSON.stringify('category'))

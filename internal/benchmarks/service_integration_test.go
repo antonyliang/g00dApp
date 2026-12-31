@@ -30,7 +30,7 @@ func progressService(t *testing.T, transport http.RoundTripper) *Service {
 	settingsService := settings.NewService()
 	configuration := settingsService.Get()
 	configuration.SteamIDOverride = "76561198000000000"
-	if err := settingsService.Update(configuration); err != nil {
+	if err := settingsService.UpdateConfig(configuration); err != nil {
 		t.Fatal(err)
 	}
 	service := NewService(settingsService, cache.NewService())
@@ -38,6 +38,14 @@ func progressService(t *testing.T, transport http.RoundTripper) *Service {
 	service.embedded = catalogJSON(benchJSON("A", 1, "#fff"), benchJSON("B", 2, "#fff"), benchJSON("C", 3, "#fff"), benchJSON("D", 4, "#fff"))
 	service.httpClient = &http.Client{Transport: transport}
 	return service
+}
+func saveSteamID(t *testing.T, service *Service, id string) {
+	t.Helper()
+	configuration := service.settingsSvc.Get()
+	configuration.SteamIDOverride = id
+	if err := service.settingsSvc.UpdateConfig(configuration); err != nil {
+		t.Fatal(err)
+	}
 }
 func successResponse(raw string) *http.Response {
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(raw)), Header: make(http.Header)}
@@ -49,9 +57,9 @@ func TestServiceSnapshotsLocalBestCallbacksAndPersistence(t *testing.T) {
 		callbacks = append(callbacks, cloneProgress(p))
 		p.Categories[0].Groups[0].Scenarios[0].Score = -99
 	})
-	fetched, cached, err := service.GetBenchmarkProgress(1, false)
-	if err != nil || cached {
-		t.Fatalf("fetch=%v,%v", cached, err)
+	fetched, err := service.RefreshBenchmarkProgress(1)
+	if err != nil {
+		t.Fatal(err)
 	}
 	before, _ := json.Marshal(fetched)
 	snapshot, _ := service.GetCachedBenchmarkProgress(1)
@@ -74,7 +82,7 @@ func TestServiceSnapshotsLocalBestCallbacksAndPersistence(t *testing.T) {
 	if len(callbacks) != 2 {
 		t.Fatal("lower score emitted update")
 	}
-	reconciled, _, err := service.GetBenchmarkProgress(1, false)
+	reconciled, err := service.RefreshBenchmarkProgress(1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +158,7 @@ func TestBulkPartialFailureConcurrencyAndRetry(t *testing.T) {
 		}
 	}
 }
-func TestBulkReconcilesLocalBestDuringRefreshAndIsolatesResults(t *testing.T) {
+func TestBulkKeepsLocalBestSetWhileFetchingAndIsolatesResults(t *testing.T) {
 	release := make(chan struct{})
 	started := make(chan struct{}, 4)
 	service := progressService(t, transportFunc(func(*http.Request) (*http.Response, error) {
@@ -164,7 +172,7 @@ func TestBulkReconcilesLocalBestDuringRefreshAndIsolatesResults(t *testing.T) {
 	done := make(chan struct{})
 	var result map[int]models.BenchmarkProgress
 	var fetchErr error
-	go func() { result, fetchErr = service.RefreshAllBenchmarkProgresses(); close(done) }()
+	go func() { result, fetchErr = service.GetAllBenchmarkProgresses(); close(done) }()
 	<-started
 	service.CheckAndRefreshIfNeeded(models.ScenarioRecord{Stats: map[string]interface{}{"Scenario": "Alpha", "Score": 250}})
 	close(release)
@@ -174,7 +182,7 @@ func TestBulkReconcilesLocalBestDuringRefreshAndIsolatesResults(t *testing.T) {
 	}
 	scenario, _ := findScenario(result[1], "Alpha")
 	if scenario.Score != 250 {
-		t.Fatal("bulk refresh erased concurrent best")
+		t.Fatal("bulk fetch lost the concurrent best")
 	}
 	prior, _ := findScenario(snapshot, "Alpha")
 	if prior.Score != 100 {
@@ -202,19 +210,14 @@ func TestBulkReconcilesLocalBestDuringRefreshAndIsolatesResults(t *testing.T) {
 }
 func TestBulkAllFailAndMissingIdentity(t *testing.T) {
 	service := progressService(t, transportFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("offline") }))
-	result, err := service.RefreshAllBenchmarkProgresses()
+	result, err := service.GetAllBenchmarkProgresses()
 	var partial *BulkProgressError
 	if !errors.As(err, &partial) || len(result) != 0 || len(partial.Failures) != 4 || !strings.Contains(partial.Error(), "1:") {
 		t.Fatalf("all fail=%v,%v", result, err)
 	}
-	configuration := service.settingsSvc.Get()
-	configuration.SteamIDOverride = ""
-	if err := service.settingsSvc.Update(configuration); err != nil {
-		t.Fatal(err)
-	}
-	_, err = service.GetPlayerProgressRaw(1)
-	if err == nil {
-		t.Fatal("missing identity accepted")
+	saveSteamID(t, service, "")
+	if _, err := service.RefreshBenchmarkProgress(1); err == nil || strings.Contains(err.Error(), "offline") {
+		t.Fatalf("missing identity: %v, want an error before any request", err)
 	}
 	ids := benchmarkIDs([]models.Benchmark{{Difficulties: []models.BenchmarkDifficulty{{KovaaksBenchmarkID: 2}, {KovaaksBenchmarkID: 1}, {KovaaksBenchmarkID: 2}}}})
 	if !reflect.DeepEqual(ids, []int{1, 2}) {
@@ -225,7 +228,7 @@ func TestBulkAllFailAndMissingIdentity(t *testing.T) {
 func TestStructuredProgressMetadataAndCacheReload(t *testing.T) {
 	service := progressService(t, transportFunc(func(*http.Request) (*http.Response, error) { return successResponse(progressResponse(150)), nil }))
 	service.embedded = []byte(`[{"benchmarkName":"energy","rankCalculation":"ra-s5","difficulties":[{"difficultyName":"Advanced","kovaaksBenchmarkId":1,"rankColors":{"Bronze":"#123456"},"categories":[{"categoryName":"Tracking","subcategories":[{"subcategoryName":"smooth","scenarioCount":1}]}]}]}]`)
-	got, _, err := service.GetBenchmarkProgress(1, false)
+	got, err := service.RefreshBenchmarkProgress(1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,9 +246,9 @@ func TestStructuredProgressMetadataAndCacheReload(t *testing.T) {
 	service.progressCache = make(map[int]models.BenchmarkProgress)
 	service.scenarioIndex = nil
 	service.mu.Unlock()
-	got, cached, err := service.GetBenchmarkProgress(1, true)
-	if err != nil || !cached {
-		t.Fatalf("reload=%v,%v", cached, err)
+	got, cached := service.GetCachedBenchmarkProgress(1)
+	if !cached {
+		t.Fatal("not reloaded")
 	}
 	scenario, _ = findScenario(got, "Alpha")
 	if scenario.Score != 200 || len(service.scenarioIndex["alpha"]) != 1 {
@@ -262,7 +265,7 @@ func TestProgressMembershipTracksFreshResponsesAndAcceptsNullCache(t *testing.T)
 	if err := service.cacheSvc.Save(constants.BenchmarksCacheFileName, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := service.GetBenchmarkProgress(1, false); err != nil {
+	if _, err := service.RefreshBenchmarkProgress(1); err != nil {
 		t.Fatal(err)
 	}
 	service.CheckAndRefreshIfNeeded(models.ScenarioRecord{Stats: map[string]interface{}{"Scenario": "Alpha", "Score": 150}})
@@ -270,13 +273,13 @@ func TestProgressMembershipTracksFreshResponsesAndAcceptsNullCache(t *testing.T)
 		t.Fatalf("local-best membership changed: %+v", service.scenarioIndex)
 	}
 	raw.Store(`{"categories":{"Tracking":{"scenarios":{"Beta":{"score":10000,"rank_maxes":[100,200,300]}}}}}`)
-	if _, _, err := service.GetBenchmarkProgress(1, false); err != nil {
+	if _, err := service.RefreshBenchmarkProgress(1); err != nil {
 		t.Fatal(err)
 	}
 	if len(service.scenarioIndex["alpha"]) != 0 || !reflect.DeepEqual(service.scenarioIndex["beta"], []int{1}) {
 		t.Fatalf("fresh response did not replace membership: %+v", service.scenarioIndex)
 	}
-	if _, err := service.RefreshAllBenchmarkProgresses(); err != nil {
+	if _, err := service.GetAllBenchmarkProgresses(); err != nil {
 		t.Fatal(err)
 	}
 	if len(service.scenarioIndex["beta"]) != 4 {
@@ -286,7 +289,7 @@ func TestProgressMembershipTracksFreshResponsesAndAcceptsNullCache(t *testing.T)
 
 func TestLocalBestUnderDecoratedNameRaisesCachedScore(t *testing.T) {
 	service := progressService(t, transportFunc(func(*http.Request) (*http.Response, error) { return successResponse(progressResponse(100)), nil }))
-	if _, _, err := service.GetBenchmarkProgress(1, false); err != nil {
+	if _, err := service.RefreshBenchmarkProgress(1); err != nil {
 		t.Fatal(err)
 	}
 	service.CheckAndRefreshIfNeeded(models.ScenarioRecord{Stats: map[string]any{"Scenario": "✦ ALPHA ", "Score": 250}})

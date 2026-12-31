@@ -2,7 +2,6 @@ package models
 
 // Settings represents persisted application settings.
 type Settings struct {
-	SteamInstallDir    string                  `json:"steamInstallDir"`
 	SteamIDOverride    string                  `json:"steamIdOverride,omitempty"`
 	StatsDir           string                  `json:"statsDir"`
 	SessionGapMinutes  int                     `json:"sessionGapMinutes"`

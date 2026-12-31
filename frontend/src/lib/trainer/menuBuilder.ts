@@ -1,4 +1,5 @@
 import type { Benchmark, BenchmarkProgress, ScenarioRecord } from '../../types/ipc'
+import { scenariosIn } from '../benchmarks/progress'
 import { getScenarioName, normalizeScenarioKey } from '../utils'
 import { makeGoal, type TrackedScenario } from './tracker'
 
@@ -33,8 +34,7 @@ export function scenarioSources(
 ): ScenarioSource[] {
   const difficulties = benchmarks.flatMap(benchmark => benchmark.difficulties.flatMap(difficulty => {
     const progress = progresses[difficulty.kovaaksBenchmarkId]
-    const names = (progress?.categories ?? []).flatMap(category =>
-      (category.groups ?? []).flatMap(group => (group.scenarios ?? []).map(scenario => scenario.name)))
+    const names = scenariosIn(progress).map(scenario => scenario.name)
     const label = `${benchmark.benchmarkName} · ${difficulty.difficultyName}`
     return names.length ? [{ id: String(difficulty.kovaaksBenchmarkId), label, names }] : []
   }))

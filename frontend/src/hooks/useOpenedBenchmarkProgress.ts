@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { EventsOn } from '../../wailsjs/runtime'
 import { getBenchmarkProgress, getBenchmarks } from '../lib/internal'
-import { resolveDifficulty } from '../lib/benchmarks/selection'
+import { benchmarkKey, resolveDifficulty } from '../lib/benchmarks/selection'
 import type { Benchmark, BenchmarkProgress } from '../types/ipc'
 import { useBenchmarkCatalogRevision } from './useBenchmarkCatalogRevision'
 import { useUIState } from './useUIState'
@@ -33,7 +33,7 @@ export function useOpenedBenchmarkProgress(input?: { id?: string | null; bench?:
         if (!bench) {
           const catalog = await getBenchmarks()
           if (cancelled) return
-          bench = catalog.find(item => `${item.abbreviation}-${item.benchmarkName}` === resolvedId) ?? null
+          bench = catalog.find(item => benchmarkKey(item) === resolvedId) ?? null
         }
         if (!bench) { setState({ status: 'not-found', bench: null, error: 'Benchmark is no longer in the catalog.' }); return }
         const selected = bench
@@ -64,7 +64,7 @@ export function useOpenedBenchmarkProgress(input?: { id?: string | null; bench?:
           clearTimeout(timer)
           timer = setTimeout(refresh, 700)
         }
-        unsubscribe.push(EventsOn('scenario:added', trigger), EventsOn('scenario:updated', trigger))
+        unsubscribe.push(EventsOn('scenario:added', trigger))
         await refresh()
       } catch (error) {
         if (!cancelled) setState({ status: 'error', bench, progress: null, error: error instanceof Error ? error.message : String(error) })

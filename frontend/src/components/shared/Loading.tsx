@@ -1,9 +1,4 @@
-import { Loader2 } from 'lucide-react';
-
+/** Blank placeholder shown while something loads. */
 export function Loading() {
-  return (
-    <div className="flex h-full w-full items-center justify-center text-secondary">
-      {/* <Loader2 className="animate-spin" size={32} /> */}
-    </div>
-  );
+  return <div className="h-full w-full" />
 }

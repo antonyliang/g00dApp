@@ -1,12 +1,13 @@
 import { ChartLine } from 'lucide-react'
 import { Fragment, type MouseEvent } from 'react'
-import { computeTarget, parseTargetMode, type TargetMode } from '../../lib/benchmarks/target'
-import { cellFill, computeFillColor } from '../../lib/benchmarks/ui'
+import { computeTarget, parseTargetMode } from '../../lib/benchmarks/target'
+import { computeFillColor } from '../../lib/benchmarks/ui'
 import { MISSING_STR } from '../../lib/constants'
 import { formatNumber } from '../../lib/utils'
 import type { EnergyResult } from '../../lib/benchmarks/rankInput'
-import type { ProgressGroup, ProgressScenario, RankDef } from '../../types/ipc'
+import type { ProgressGroup, ProgressScenario, RankDef, Settings } from '../../types/ipc'
 import { EnergyCell } from './EnergyCell'
+import { RankCell } from './RankCell'
 
 type BenchmarkScenarioRowProps = {
   s: ProgressScenario
@@ -16,8 +17,7 @@ type BenchmarkScenarioRowProps = {
   showHistoryCol: boolean
   /** Threshold fraction (e.g. 0.95) applied to the high score. */
   threshold: number
-  mode?: TargetMode
-  settings: any
+  settings: Settings | null
   ranks: RankDef[]
   visibleRankIndices: number[]
   /** The benchmark's energies, or null to leave out the energy column. */
@@ -35,17 +35,16 @@ export function BenchmarkScenarioRow({
   showTargetCol, showHistoryCol,
   threshold,
   settings,
-  mode = parseTargetMode(settings?.scenarioNotes?.[s.name]?.formula),
   ranks, visibleRankIndices,
   energy, groupIndex = 0,
   playCount,
   handleContextMenu, openHistory, openScenario
 }: BenchmarkScenarioRowProps) {
   const sName = s.name
-  const maxes: number[] = s.thresholds
   const score = s.score
+  const mode = parseTargetMode(settings?.scenarioNotes?.[sName]?.formula)
   const targetValue = score != null ? computeTarget(mode, score, threshold) : null
-  const rankColor = computeFillColor(score, maxes, ranks)
+  const rankColor = computeFillColor(score, s.thresholds, ranks)
 
   return (
     <Fragment>
@@ -88,20 +87,9 @@ export function BenchmarkScenarioRow({
       <div />
       <div className="text-[12px] text-secondary flex items-center">{playCount ?? MISSING_STR}</div>
       <div className="text-[12px] text-primary flex items-center">{formatNumber(score)}</div>
-      {visibleRankIndices.map((ri) => {
-        const r = ranks[ri]
-        const fill = cellFill(ri, score, maxes)
-        const value = maxes?.[ri + 1]
-        return (
-          <div key={r.name + ri} className="text-[12px] text-center px-4 rounded relative overflow-hidden flex items-center justify-center bg-surface-2">
-            <div className="absolute inset-y-0 left-0 rounded-l transition-all duration-150" style={{ width: `${Math.round(fill * 100)}%`, background: rankColor }} />
-            <span className="relative z-10 font-bold py-1 text-white"
-              style={{ textShadow: '-1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000' }}>
-              {value != null ? formatNumber(value) : MISSING_STR}
-            </span>
-          </div>
-        )
-      })}
+      {visibleRankIndices.map(ri => (
+        <RankCell key={ranks[ri].name + ri} index={ri} score={score} thresholds={s.thresholds} ranks={ranks} value="outlined" />
+      ))}
       {energy && (
         <EnergyCell group={energy.groups[groupIndex]} levels={energy.levels} ranks={ranks} scenarioIndex={si} scenarioCount={g.scenarios.length} />
       )}

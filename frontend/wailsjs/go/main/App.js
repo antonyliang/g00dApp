@@ -30,10 +30,6 @@ export function GetBenchmarks() {
   return window['go']['main']['App']['GetBenchmarks']();
 }
 
-export function GetDefaultSettings() {
-  return window['go']['main']['App']['GetDefaultSettings']();
-}
-
 export function GetFavoriteBenchmarks() {
   return window['go']['main']['App']['GetFavoriteBenchmarks']();
 }
@@ -66,10 +62,6 @@ export function GetTrainingStats() {
   return window['go']['main']['App']['GetTrainingStats']();
 }
 
-export function GetVersion() {
-  return window['go']['main']['App']['GetVersion']();
-}
-
 export function InstallUpdate(arg1) {
   return window['go']['main']['App']['InstallUpdate'](arg1);
 }
@@ -80,10 +72,6 @@ export function LaunchScenario(arg1) {
 
 export function QuitApp() {
   return window['go']['main']['App']['QuitApp']();
-}
-
-export function RefreshAllBenchmarkProgresses() {
-  return window['go']['main']['App']['RefreshAllBenchmarkProgresses']();
 }
 
 export function ResetBenchmarkCatalog() {
@@ -104,18 +92,6 @@ export function SetAutostart(arg1) {
 
 export function SetFavoriteBenchmarks(arg1) {
   return window['go']['main']['App']['SetFavoriteBenchmarks'](arg1);
-}
-
-export function ShowWindow() {
-  return window['go']['main']['App']['ShowWindow']();
-}
-
-export function StartWatcher(arg1) {
-  return window['go']['main']['App']['StartWatcher'](arg1);
-}
-
-export function StopWatcher() {
-  return window['go']['main']['App']['StopWatcher']();
 }
 
 export function SyncBenchmarkCatalog() {

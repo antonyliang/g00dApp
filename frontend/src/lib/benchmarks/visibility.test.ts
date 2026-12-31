@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   autoHiddenRanks,
-  resolveVisibleRankIndices,
+  visibleRanks,
   scenarioRanksIn,
-  type RankVisibilitySettings,
 } from './visibility'
 import type { BenchmarkProgress } from '../../types/ipc'
 
-const settings = (patch: Partial<RankVisibilitySettings> = {}): RankVisibilitySettings => ({
-  autoHideCleared: false,
-  visibleRankCount: 4,
-  manuallyHidden: new Set(),
-  ...patch,
-})
+const resolve = (total: number, ranks: number[], { auto = false, count = 4, manual = [] as number[] } = {}) =>
+  visibleRanks(total, autoHiddenRanks(total, ranks, auto, count), new Set(manual))
 
 describe('autoHiddenRanks', () => {
   it('hides nothing while the feature is off', () => {
@@ -42,37 +37,33 @@ describe('autoHiddenRanks', () => {
 
 describe('resolveVisibleRankIndices', () => {
   it('shows every rank by default', () => {
-    expect(resolveVisibleRankIndices(4, [1, 2], settings())).toEqual([0, 1, 2, 3])
+    expect(resolve(4, [1, 2])).toEqual([0, 1, 2, 3])
   })
 
   it('drops the ranks the user hid by hand', () => {
-    expect(resolveVisibleRankIndices(4, [0], settings({ manuallyHidden: new Set([1, 2]) })))
+    expect(resolve(4, [0], { manual: [1, 2] }))
       .toEqual([0, 3])
   })
 
   it('combines manual hiding with auto-hiding', () => {
-    const s = settings({
-      autoHideCleared: true,
-      visibleRankCount: 4,
-      manuallyHidden: new Set([5]),
-    })
+    const s = { auto: true, count: 4, manual: [5] }
     // Ranks 0 and 1 auto-hide (every scenario cleared them), 5 is hidden by hand.
-    expect(resolveVisibleRankIndices(6, [2, 3], s)).toEqual([2, 3, 4])
+    expect(resolve(6, [2, 3], s)).toEqual([2, 3, 4])
   })
 
   it('keeps the last rank rather than hiding every column', () => {
     // A table with no rank columns has nothing to measure against.
-    expect(resolveVisibleRankIndices(3, [0], settings({ manuallyHidden: new Set([0, 1, 2]) })))
+    expect(resolve(3, [0], { manual: [0, 1, 2] }))
       .toEqual([2])
   })
 
   it('has nothing to show for a benchmark with no ranks', () => {
-    expect(resolveVisibleRankIndices(0, [], settings())).toEqual([])
+    expect(resolve(0, [])).toEqual([])
   })
 
   it('does not mutate the caller\'s scenario ranks', () => {
     const ranks = [3, 1, 2]
-    resolveVisibleRankIndices(6, ranks, settings({ autoHideCleared: true }))
+    resolve(6, ranks, { auto: true })
     expect(ranks).toEqual([3, 1, 2])
   })
 })

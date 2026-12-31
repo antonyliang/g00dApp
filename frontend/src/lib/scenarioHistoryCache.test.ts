@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { createScenarioHistoryCache } from './scenarioHistoryCache'
 import type { ScenarioRecord } from '../types/ipc'
 const deferred = () => { let resolve!: (value: ScenarioRecord[]) => void; let reject!: (reason: Error) => void; const promise = new Promise<ScenarioRecord[]>((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
-const record = (name: string): ScenarioRecord => ({ filePath: name, fileName: name, stats: { Scenario: name }, events: [] })
+const record = (name: string): ScenarioRecord => ({ filePath: name, fileName: name, stats: { Scenario: name } })
 
 it('invalidates unselected scenarios and ignores older responses in cache and state', async () => {
   const first = deferred(), second = deferred()

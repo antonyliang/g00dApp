@@ -59,11 +59,6 @@ func TestGetScenarioHistory_CountAndOrdering(t *testing.T) {
 		}
 		prev = dp
 
-		// Events must be nil/empty to keep IPC payload small.
-		if len(rec.Events) != 0 {
-			t.Fatalf("record %d Events should be empty, got %d", i, len(rec.Events))
-		}
-
 		// Filename-derived scenario name must match.
 		if rec.FileName == "" || rec.FilePath == "" {
 			t.Fatalf("record %d missing FileName/FilePath", i)

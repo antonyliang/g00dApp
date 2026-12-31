@@ -1,3 +1,4 @@
+import type { ChartOptions } from 'chart.js';
 import { useMemo } from 'react';
 import { Radar } from 'react-chartjs-2';
 import { useChartTheme } from '../../hooks/useChartTheme';
@@ -25,10 +26,10 @@ export function ScenarioMixRadarChart({ labels, counts }: ScenarioMixRadarChartP
     ],
   }), [labels, counts, success, successSoft])
 
-  const options = useMemo(() => ({
+  const options = useMemo<ChartOptions<'radar'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx: any) => `${ctx.label}: ${formatNumber(ctx.parsed?.r ?? ctx.raw ?? 0, CHART_DECIMALS.numTooltip)}` } } },
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.label}: ${formatNumber(ctx.parsed.r, CHART_DECIMALS.numTooltip)}` } } },
     scales: {
       r: {
         beginAtZero: true,
@@ -46,5 +47,5 @@ export function ScenarioMixRadarChart({ labels, counts }: ScenarioMixRadarChartP
     },
   }), [textSecondary, grid])
 
-  return <Radar data={data as any} options={options as any} />
+  return <Radar data={data} options={options} />
 }

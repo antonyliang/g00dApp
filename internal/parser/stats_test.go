@@ -3,7 +3,6 @@ package parser
 import (
 	"bytes"
 	"encoding/binary"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -81,14 +80,11 @@ func TestStatsFileMalformedEmptyAndMissing(t *testing.T) {
 
 func TestUTF8ReaderEmptyAndShortInputs(t *testing.T) {
 	for _, data := range [][]byte{nil, []byte("a"), []byte("玩家"), {0xef, 0xbb, 0xbf}} {
-		reader, err := WrapReaderWithUTF8(bytes.NewReader(data))
+		text, err := decodeText(data)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := io.ReadAll(reader)
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := []byte(text)
 		want := bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
 		if !bytes.Equal(got, want) {
 			t.Fatalf("got %q want %q", got, want)
@@ -121,5 +117,19 @@ func TestParseRealStatsFixture(t *testing.T) {
 	}
 	if stats["Scenario"] == nil || stats["Score"] == nil || len(events) == 0 {
 		t.Fatalf("fixture sections missing stats=%+v events=%d", stats, len(events))
+	}
+}
+
+func TestCoerce(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want any
+	}{
+		{"12", 12}, {"-3", -3}, {"1.5", 1.5}, {"1e3", 1000.0}, {"", ""}, {"Alpha", "Alpha"},
+		{"NaN", "NaN"}, {"Inf", "Inf"}, {"-inf", "-inf"}, {"Infinity", "Infinity"}, {"1e999", "1e999"},
+	} {
+		if got := coerce(tc.text); got != tc.want {
+			t.Errorf("coerce(%q) = %#v, want %#v", tc.text, got, tc.want)
+		}
 	}
 }

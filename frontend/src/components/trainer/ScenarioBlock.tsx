@@ -7,6 +7,7 @@ import { ScenarioPlayButton } from '../shared/ScenarioPlayButton'
 import type { ScoringOverride, ScoringType } from '../../lib/trainer/scoring'
 import { scenarioSummary, type HistoryRanks } from '../../lib/trainer/summary'
 import { defaultTargetFor, type GoalPatch, type ScenarioRun, type TrackedProgress } from '../../lib/trainer/tracker'
+import { pluralize } from '../../lib/utils'
 import { GoalRow } from './GoalRow'
 import { ScoreTrend } from './ScoreTrend'
 
@@ -91,8 +92,8 @@ export function ScenarioBlock({
         <div className="flex items-center gap-2 mb-3 flex-wrap">
           <h3 className="text-base font-semibold grow">Qualifying runs</h3>
           <span className="text-secondary text-xs tabular-nums"
-            title={`${playCount} play${playCount === 1 ? '' : 's'} counted in this session, at any sensitivity`}>
-            {qualified} of {required} complete · {playCount} {playCount === 1 ? 'play' : 'plays'}
+            title={`${pluralize(playCount, 'play')} counted in this session, at any sensitivity`}>
+            {qualified} of {required} complete · {pluralize(playCount, 'play')}
           </span>
         </div>
 

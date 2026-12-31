@@ -6,7 +6,7 @@ import { MISSING_STR } from './constants';
 // local stat filenames (e.g. "✦ ADAD Trance") can differ by a leading
 // decorative symbol, casing, or surrounding whitespace. Strip leading non
 // letter/number characters, collapse whitespace, and lowercase so these line up.
-export function normalizeScenarioKey(name: string): string {
+export function normalizeScenarioKey(name: string | null | undefined): string {
   return String(name ?? '')
     .normalize('NFC')
     .replace(/^[^\p{L}\p{N}]+/u, '')
@@ -29,7 +29,7 @@ export function playCountFor(playCountMap: Map<string, number>, name: string): n
 //
 // Takes entries rather than an object so a Map (which is already iterable as
 // entries) can be passed straight in.
-export function normalizePlayCounts(raw: Iterable<[string, number]>): Map<string, number> {
+export function normalizePlayCounts(raw: Iterable<[string, number]> | null | undefined): Map<string, number> {
   const counts = new Map<string, number>()
   for (const [name, count] of raw ?? []) {
     const key = normalizeScenarioKey(name)
@@ -47,10 +47,10 @@ export function getScenarioName(it: ScenarioRecord | { fileName?: string; stats?
   return String(direct ?? fn ?? '')
 }
 
-// Safe accessor for the "Date Played" field, accepting both spaced and unspaced variants
+// Safe accessor for the "Date Played" field
 export function getDatePlayed(stats: Record<string, any> | undefined): string {
   if (!stats) return ''
-  return String(stats['Date Played'] ?? stats['DatePlayed'] ?? '')
+  return String(stats['Date Played'] ?? '')
 }
 
 // Human-friendly duration like "1h 2m 3s" for session totals
@@ -76,12 +76,12 @@ export function pluralize(count: number, noun: string): string {
   return `${formatNumber(count)} ${noun}${count === 1 ? '' : 's'}`
 }
 
-// Short relative time like "1 hr ago", "2 d ago", or "now".
-export function formatRelativeAgoShort(input: string | number | Date | undefined, maxMonths = 12): string {
-  return relativeAgoShort(input, Date.now(), maxMonths)
+// Short relative time like "1 hr ago", "2 d ago", or "now". Stops at "12 mo ago".
+export function formatRelativeAgoShort(input: string | number | Date | undefined): string {
+  return relativeAgoShort(input, Date.now())
 }
 
-export function relativeAgoShort(input: string | number | Date | undefined, now: number, maxMonths = 12): string {
+export function relativeAgoShort(input: string | number | Date | undefined, now: number): string {
   if (input == null) return ''
   let ts: number
   if (typeof input === 'number') ts = input
@@ -105,9 +105,8 @@ export function relativeAgoShort(input: string | number | Date | undefined, now:
     const weeks = Math.max(1, Math.floor(days / 7))
     return weeks === 1 ? '1 wk ago' : `${weeks} wk ago`
   }
-  const months = Math.max(1, Math.floor(days / 30))
-  const m = Math.min(months, Math.max(1, Math.floor(maxMonths)))
-  return m === 1 ? '1 mo ago' : `${m} mo ago`
+  const months = Math.min(12, Math.floor(days / 30))
+  return months === 1 ? '1 mo ago' : `${months} mo ago`
 }
 
 // Generic numeric formatter used across the UI. Trims trailing zeros for
@@ -152,18 +151,6 @@ export function getHighScores(scenarios: ScenarioRecord[]): Map<string, number> 
   return best
 }
 
-export function getBestRuns(scenarios: ScenarioRecord[]): ScenarioRecord[] {
-  const best = new Map<string, ScenarioRecord>()
-  for (const s of scenarios) {
-    const name = getScenarioName(s)
-    const score = Number(s.stats['Score'] ?? 0)
-    if (!best.has(name) || Number(best.get(name)!.stats['Score'] ?? 0) < score) {
-      best.set(name, s)
-    }
-  }
-  return Array.from(best.values())
-}
-
 // Helper for formatting tooltip values based on a label hint. This centralizes
 // the logic and keeps chart code simpler. Accuracy is expected in percent (0..100).
 export function formatUiValueForLabel(value: any, label?: string, decimals?: number): string {
@@ -194,22 +181,11 @@ export function extractChartValue(ctx: any): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
-// Format seconds for mm:ss with optional fractional seconds (e.g., 3.45 -> "0:03.45")
-export function formatMmSs(totalSeconds: any, decimals = 0): string {
-  const n = typeof totalSeconds === 'number' ? totalSeconds : Number(totalSeconds)
-  if (!isFinite(n)) return MISSING_STR
-  const precision = Math.max(0, Math.min(10, Math.trunc(decimals)))
-  const factor = 10 ** precision
-  const total = Math.round(Math.max(0, n) * factor) / factor
-  const m = Math.floor(total / 60)
-  const s = total - m * 60
-  const sStr = s.toFixed(precision)
-  // pad integer part of seconds to 2 chars
-  const [intPart, frac] = sStr.split('.')
-  const intPadded = intPart.padStart(2, '0')
-  return frac ? `${m}:${intPadded}.${frac}` : `${m}:${intPadded}`
-}
-
 export function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n))
+}
+
+/** Adds `item` if absent, removes it if present. */
+export function toggled<T>(items: readonly T[], item: T): T[] {
+  return items.includes(item) ? items.filter(x => x !== item) : [...items, item]
 }

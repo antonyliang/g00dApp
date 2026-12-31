@@ -379,7 +379,6 @@ export namespace models {
 	    filePath: string;
 	    fileName: string;
 	    stats: Record<string, any>;
-	    events: string[][];
 	
 	    static createFrom(source: any = {}) {
 	        return new ScenarioRecord(source);
@@ -390,7 +389,6 @@ export namespace models {
 	        this.filePath = source["filePath"];
 	        this.fileName = source["fileName"];
 	        this.stats = source["stats"];
-	        this.events = source["events"];
 	    }
 	}
 	export class ScenarioScore {
@@ -428,7 +426,6 @@ export namespace models {
 	    }
 	}
 	export class Settings {
-	    steamInstallDir: string;
 	    steamIdOverride?: string;
 	    statsDir: string;
 	    sessionGapMinutes: number;
@@ -445,7 +442,6 @@ export namespace models {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.steamInstallDir = source["steamInstallDir"];
 	        this.steamIdOverride = source["steamIdOverride"];
 	        this.statsDir = source["statsDir"];
 	        this.sessionGapMinutes = source["sessionGapMinutes"];

@@ -1,55 +1,45 @@
 import type { Session } from '../../types/domain';
 import type { ScenarioRecord } from '../../types/ipc';
+import { mean } from './scenario-stats';
+import { localDateKey } from './training';
 import { getDatePlayed, getScenarioName } from '../utils';
 
 export type MetricsSeries = { score: number[]; acc: number[]; ttk: number[] }
 
-/**
- * Group runs by scenario name, collecting arrays for score, accuracy (%), and Real Avg TTK.
- * Runs are assumed newest-first coming in; resulting arrays are also newest-first.
- */
-export function groupByScenario(items: ScenarioRecord[]): Map<string, MetricsSeries> {
-  const m = new Map<string, MetricsSeries>()
-  for (const it of items) {
-    const name = getScenarioName(it)
-    const score = Number(it.stats['Score'] ?? 0)
-    const accRaw = Number(it.stats['Accuracy'] ?? 0) // 0..1
-    const acc = Number.isFinite(accRaw) ? accRaw * 100 : 0
-    const ttk = Number(it.stats['Real Avg TTK'] ?? NaN)
-    const prev = m.get(name) ?? { score: [], acc: [], ttk: [] }
-    prev.score.push(Number.isFinite(score) ? score : 0)
-    prev.acc.push(Number.isFinite(acc) ? acc : 0)
-    prev.ttk.push(Number.isFinite(ttk) ? ttk : 0)
-    m.set(name, prev)
+const orZero = (value: number): number => Number.isFinite(value) ? value : 0
+
+/** Series over runs, in the order given. Accuracy is a percentage. Missing values count as zero. */
+function seriesOf(runs: readonly ScenarioRecord[]): MetricsSeries {
+  return {
+    score: runs.map(run => orZero(Number(run.stats['Score'] ?? 0))),
+    acc: runs.map(run => orZero(Number(run.stats['Accuracy'] ?? 0)) * 100),
+    ttk: runs.map(run => orZero(Number(run.stats['Real Avg TTK'] ?? 0))),
   }
-  return m
 }
 
-/**
- * Compute per-session averages for a given scenario name (newest-first by session).
- */
-export function computeSessionAverages(sessions: Session[], scenarioName: string): MetricsSeries {
-  const score: number[] = []
-  const acc: number[] = []
-  const ttk: number[] = []
-  for (const sess of sessions) {
-    const items = sess.items.filter(it => getScenarioName(it) === scenarioName)
-    if (items.length === 0) continue
-    let sSum = 0, aSum = 0, tSum = 0
-    for (const it of items) {
-      const s = Number(it.stats['Score'] ?? 0)
-      const a01 = Number(it.stats['Accuracy'] ?? 0)
-      const t = Number(it.stats['Real Avg TTK'] ?? NaN)
-      sSum += Number.isFinite(s) ? s : 0
-      aSum += Number.isFinite(a01) ? a01 * 100 : 0
-      tSum += Number.isFinite(t) ? t : 0
-    }
-    const n = items.length
-    score.push(sSum / n)
-    acc.push(aSum / n)
-    ttk.push(tSum / n)
+/** Metrics by scenario name. Both the runs and the resulting arrays are newest first. */
+export function groupByScenario(items: readonly ScenarioRecord[]): Map<string, MetricsSeries> {
+  const runs = new Map<string, ScenarioRecord[]>()
+  for (const item of items) {
+    const name = getScenarioName(item)
+    const group = runs.get(name)
+    if (group) group.push(item)
+    else runs.set(name, [item])
   }
-  return { score, acc, ttk }
+  return new Map(Array.from(runs, ([name, group]) => [name, seriesOf(group)]))
+}
+
+/** One average per session that played the scenario, newest session first. */
+export function computeSessionAverages(sessions: readonly Session[], scenarioName: string): MetricsSeries {
+  const perSession = sessions
+    .map(session => session.items.filter(item => getScenarioName(item) === scenarioName))
+    .filter(runs => runs.length > 0)
+    .map(seriesOf)
+  return {
+    score: perSession.map(series => mean(series.score)),
+    acc: perSession.map(series => mean(series.acc)),
+    ttk: perSession.map(series => mean(series.ttk)),
+  }
 }
 
 /**
@@ -67,14 +57,13 @@ export function playsPerDay(items: ScenarioRecord[], scenarioName: string, days:
     date.setDate(date.getDate() + i)
     return date
   })
-  const dateKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
-  const indexByDate = new Map(dates.map((date, i) => [dateKey(date), i]))
+  const indexByDate = new Map(dates.map((date, i) => [localDateKey(date.getTime()), i]))
   const counts = new Array<number>(count).fill(0)
   for (const item of items) {
     if (getScenarioName(item) !== scenarioName) continue
     const timestamp = Date.parse(getDatePlayed(item.stats))
     if (!Number.isFinite(timestamp)) continue
-    const index = indexByDate.get(dateKey(new Date(timestamp)))
+    const index = indexByDate.get(localDateKey(timestamp))
     if (index != null) counts[index]++
   }
   return { labels: dates.map(date => `${date.getMonth() + 1}/${date.getDate()}`), counts }

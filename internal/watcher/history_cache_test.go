@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"g00dApp/internal/cache"
-	"g00dApp/internal/models"
 )
 
 func countedWatcher(t *testing.T, dir string, limit int) (*Watcher, *atomic.Int32) {
@@ -18,7 +17,7 @@ func countedWatcher(t *testing.T, dir string, limit int) (*Watcher, *atomic.Int3
 	w := trainingWatcher(dir, cache.NewService())
 	w.cfg.ParseExistingLimit = limit
 	calls := new(atomic.Int32)
-	w.parseFile = func(path string) (models.ScenarioRecord, error) { calls.Add(1); return parseFile(path) }
+	w.parseFile = func(path string) (playCacheEntry, error) { calls.Add(1); return parseFile(path) }
 	return w, calls
 }
 

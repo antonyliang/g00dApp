@@ -1,10 +1,11 @@
-import { Interaction, type BarElement, type BarProps, type InteractionItem, type InteractionModeFunction, type Plugin, type TooltipItem } from 'chart.js';
+import { Interaction, type BarElement, type BarProps, type ChartOptions, type InteractionItem, type InteractionModeFunction, type Plugin, type TooltipItem } from 'chart.js';
 import { getRelativePosition } from 'chart.js/helpers';
 import { useMemo } from 'react';
 import { Scatter } from 'react-chartjs-2';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { usePageState } from '../../hooks/usePageState';
 import { buildSensitivitySeries, sensitivityChartKey, sensitivityPointColors, type SensitivityMetric } from '../../lib/analysis/sensitivity';
+import { tooltipColors } from '../../lib/chartOptions';
 import { CHART_DECIMALS } from '../../lib/constants';
 import { colorWithAlpha, cssColorToRGB } from '../../lib/theme';
 import { formatNumber, formatPercent, formatUiValueForLabel } from '../../lib/utils';
@@ -139,18 +140,14 @@ export function PerformanceVsSensChart({ items, scenarioName }: PerformanceVsSen
     }
   }, [counts, points, maxIndex, metricLabel, colors.neutral, colors.warning])
 
-  const options = useMemo(() => ({
+  const options = useMemo<ChartOptions<'scatter'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
-    interaction: { mode: 'sensitivity' as const },
+    interaction: { mode: 'sensitivity' },
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: colors.tooltipBg,
-        titleColor: colors.textPrimary,
-        bodyColor: colors.textSecondary,
-        borderColor: colors.tooltipBorder,
-        borderWidth: 1,
+        ...tooltipColors(colors),
         callbacks: {
           title: (items: SensitivityTooltip[]) => items[0]?.dataset.type === 'bar' ? 'Sensitivity' : 'Run',
           label: (ctx: SensitivityTooltip) => {
@@ -169,20 +166,20 @@ export function PerformanceVsSensChart({ items, scenarioName }: PerformanceVsSen
     },
     scales: {
       x: {
-        type: 'linear' as const,
-        ticks: { color: colors.textSecondary, callback: (v: any) => formatNumber(Number(v), CHART_DECIMALS.sensTick) },
+        type: 'linear',
+        ticks: { color: colors.textSecondary, callback: v => formatNumber(Number(v), CHART_DECIMALS.sensTick) },
         grid: { color: colors.grid },
         suggestedMin: Math.max(0, Math.floor(rawXMin - 1)),
         suggestedMax: Math.ceil((rawXMax || 20) * 1.05),
         title: { display: isExpanded, text: 'Sensitivity (cm/360)', color: colors.textSecondary }
       },
       y: {
-        ticks: { color: colors.textSecondary, callback: metric === 'acc' ? (v: any) => formatPercent(v, CHART_DECIMALS.pctTick) : undefined },
+        ticks: { color: colors.textSecondary, callback: metric === 'acc' ? v => formatPercent(Number(v), CHART_DECIMALS.pctTick) : undefined },
         grid: { color: colors.grid },
         title: { display: isExpanded, text: metricLabel, color: colors.textSecondary }
       },
       yCount: {
-        position: 'right' as const,
+        position: 'right',
         ticks: { color: colors.textSecondary, precision: 0 },
         grid: { display: false },
         beginAtZero: true,
@@ -225,7 +222,7 @@ export function PerformanceVsSensChart({ items, scenarioName }: PerformanceVsSen
       height={300}
     >
       <div className="h-full">
-        <Scatter key={chartKey} data={data as any} options={options as any} plugins={[countBarSpacing]} />
+        <Scatter key={chartKey} data={data as any} options={options} plugins={[countBarSpacing]} />
       </div>
     </ChartBox>
   )

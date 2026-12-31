@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ClearCacheModal } from '../../components/settings/ClearCacheModal';
 import { ResetSettingsModal } from '../../components/settings/ResetSettingsModal';
 import { Button } from '../../components/shared/Button';
+import { ConfirmModal } from '../../components/shared/ConfirmModal';
 import { Loading } from '../../components/shared/Loading';
 import { useStore } from '../../hooks/useStore';
 import { clearCache, getSettings, quitApp, resetSettings, updateSettings } from '../../lib/internal';
@@ -30,6 +30,7 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false)
   const [isResetOpen, setIsResetOpen] = useState(false)
   const [isClearCacheOpen, setIsClearCacheOpen] = useState(false)
+  const [clearingCache, setClearingCache] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -90,11 +91,14 @@ export function SettingsPage() {
   }
 
   const handleClearCache = async () => {
+    setClearingCache(true)
     try {
       await clearCache()
     } catch (e) {
       console.error('ClearCache error:', e)
       alert('Failed to clear cache: ' + (e as Error)?.message)
+    } finally {
+      setClearingCache(false)
     }
   }
 
@@ -118,7 +122,7 @@ export function SettingsPage() {
           <div className="flex items-center gap-2">
             <Button variant="accent" size="md" onClick={save} disabled={saving || !validSteamId(settings.steamIdOverride)}>{saving ? 'Saving...' : 'Save'}</Button>
             <Button variant="secondary" size="md" onClick={() => setIsResetOpen(true)} disabled={saving}>Reset to defaults</Button>
-            <Button variant="secondary" size="md" onClick={() => setIsClearCacheOpen(true)} disabled={saving}>Clear Cache</Button>
+            <Button variant="secondary" size="md" onClick={() => setIsClearCacheOpen(true)} disabled={saving || clearingCache}>{clearingCache ? 'Clearing...' : 'Clear Cache'}</Button>
             {settings.autostartEnabled && (
               <Button variant="danger" size="md" onClick={() => quitApp()}>Quit App</Button>
             )}
@@ -126,9 +130,19 @@ export function SettingsPage() {
         </section>
       </div>
       <ResetSettingsModal isOpen={isResetOpen} onClose={() => setIsResetOpen(false)} onConfirm={handleReset} />
-      <ClearCacheModal isOpen={isClearCacheOpen} onClose={() => setIsClearCacheOpen(false)} onConfirm={handleClearCache} />
+      {isClearCacheOpen && (
+        <ConfirmModal
+          onClose={() => setIsClearCacheOpen(false)}
+          onConfirm={handleClearCache}
+          title="Clear Cache"
+          confirmLabel="Clear Cache"
+          message={<>
+            Are you sure you want to clear the application cache? This will remove all temporary files.
+            <br />
+            Your settings and persistent data will not be affected.
+          </>}
+        />
+      )}
     </div>
   )
 }
-
-export default SettingsPage

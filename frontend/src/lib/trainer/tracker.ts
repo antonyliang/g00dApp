@@ -318,6 +318,18 @@ function mapScenario(
   return list.map(t => (t.name === name ? fn(t) : t))
 }
 
+/** Rewrites goals, returning unchanged scenarios, and an unchanged list, by reference. */
+function mapGoals(
+  list: readonly TrackedScenario[],
+  fn: (goal: TrackerGoal, scenario: TrackedScenario) => TrackerGoal,
+): TrackedScenario[] {
+  const next = list.map(scenario => {
+    const goals = scenario.goals.map(goal => fn(goal, scenario))
+    return goals.every((goal, i) => goal === scenario.goals[i]) ? scenario : { ...scenario, goals }
+  })
+  return next.every((scenario, i) => scenario === list[i]) ? (list as TrackedScenario[]) : next
+}
+
 /**
  * Parses a user-typed score/sensitivity. Blank, non-numeric, or non-positive
  * input means "unset".
@@ -372,25 +384,27 @@ export function seedMissingTargets(
   ratio: number = DEFAULT_TARGET_RATIO,
   modeByName: ReadonlyMap<string, TargetMode> = new Map(),
 ): TrackedScenario[] {
-  let changed = false
-  const next = list.map(scenario => {
-    const personalBest = pbByName.get(scenario.name) ?? null
-    if (personalBest == null) return scenario
-    const mode = modeByName.get(scenario.name) ?? 'raw'
-    const goals = scenario.goals.map(goal => {
-      if (goal.threshold != null) {
-        // Includes legacy typed scores for which the original PB was never saved.
-        if (goal.seedRatio != null || goal.manualBaseline || personalBest <= 0) return goal
-        return { ...goal, manualBaseline: { pb: personalBest, score: goal.threshold } }
-      }
-      const threshold = defaultTargetFor(personalBest, goal.seedRatio ?? ratio, mode)
-      return threshold == null ? goal : { ...goal, threshold, seedRatio: goal.seedRatio ?? ratio }
-    })
-    if (goals.every((goal, index) => goal === scenario.goals[index])) return scenario
-    changed = true
-    return { ...scenario, goals }
+  return mapGoals(list, (goal, { name }) => {
+    const personalBest = pbByName.get(name) ?? null
+    if (personalBest == null) return goal
+    if (goal.threshold != null) {
+      // Includes legacy typed scores for which the original PB was never saved.
+      if (goal.seedRatio != null || goal.manualBaseline || personalBest <= 0) return goal
+      return { ...goal, manualBaseline: { pb: personalBest, score: goal.threshold } }
+    }
+    const seedRatio = goal.seedRatio ?? ratio
+    const threshold = defaultTargetFor(personalBest, seedRatio, modeByName.get(name) ?? 'raw')
+    return threshold == null ? goal : { ...goal, threshold, seedRatio }
   })
-  return changed ? next : (list as TrackedScenario[])
+}
+
+/** Raw scales points. Decay scales elapsed seconds (1000 minus score),
+ * equivalent to inverting the decay formula then applying it to the new PB. */
+function scaleBaseline(base: { pb: number, score: number }, pb: number, mode: TargetMode): number | null {
+  const origin = mode === 'decay' ? 1000 : 0
+  if (base.pb === origin) return null
+  if (pb === base.pb) return base.score
+  return Math.round((origin + (base.score - origin) * (pb - origin) / (base.pb - origin)) * 100) / 100
 }
 
 /** Explicit menu action. Keep per-goal ratios, sensitivity requirements and recorded plays. */
@@ -399,30 +413,16 @@ export function recalibrateGoals(
   pbByName: ReadonlyMap<string, number | null>,
   modeByName: ReadonlyMap<string, TargetMode>,
 ): TrackedScenario[] {
-  const next = list.map(scenario => {
-    const pb = pbByName.get(scenario.name)
-    const mode = modeByName.get(scenario.name)
-    if (pb == null || pb <= 0 || !mode) return scenario
-    const goals = scenario.goals.map(goal => {
-      if (goal.threshold == null) return goal
-      const base = goal.manualBaseline
-      let threshold: number | null
-      if (goal.seedRatio != null) {
-        threshold = defaultTargetFor(pb, goal.seedRatio, mode)
-      } else if (base) {
-        // Raw scales points. Decay scales elapsed seconds (1000 minus score),
-        // equivalent to inverting the decay formula then applying it to the new PB.
-        const origin = mode === 'decay' ? 1000 : 0
-        if (base.pb === origin) return goal
-        const scaled = origin + (base.score - origin) * (pb - origin) / (base.pb - origin)
-        threshold = pb === base.pb ? base.score : Math.round(scaled * 100) / 100
-      } else return goal
-      if (threshold == null || !Number.isFinite(threshold) || threshold === goal.threshold) return goal
-      return { ...goal, threshold }
-    })
-    return goals.every((goal, i) => goal === scenario.goals[i]) ? scenario : { ...scenario, goals }
+  return mapGoals(list, (goal, { name }) => {
+    const pb = pbByName.get(name)
+    const mode = modeByName.get(name)
+    if (pb == null || pb <= 0 || !mode || goal.threshold == null) return goal
+    const threshold = goal.seedRatio != null
+      ? defaultTargetFor(pb, goal.seedRatio, mode)
+      : goal.manualBaseline ? scaleBaseline(goal.manualBaseline, pb, mode) : null
+    if (threshold == null || !Number.isFinite(threshold) || threshold === goal.threshold) return goal
+    return { ...goal, threshold }
   })
-  return next.every((scenario, i) => scenario === list[i]) ? list : next
 }
 
 export type ProgressWindow = { from: number, through: number }
@@ -492,30 +492,15 @@ export function latchAchievedGoals(
   progressByName: ReadonlyMap<string, TrackedProgress>,
   at: number,
 ): TrackedScenario[] {
-  let changed = false
-  const next = list.map(t => {
-    const progress = progressByName.get(t.name)
-    if (!progress) return t
-
-    // Keyed by goal id rather than position: a keystroke may have added, removed
-    // or reordered goals between the render that produced `progress` and this
-    // call.
-    const byId = new Map(progress.goals.map(gp => [gp.goal.id, gp]))
-    let scenarioChanged = false
-    const goals = t.goals.map(goal => {
-      const gp = byId.get(goal.id)
-      if (!gp?.complete || gp.achievedAt != null) return goal
-      // Discard render snapshots when the goal was edited or restarted.
-      if (!sameTarget(gp.goal, goal) || gp.goal.countsFrom !== goal.countsFrom || gp.goal.achieved !== goal.achieved) return goal
-      const plays = gp.plays.filter(p => !p.overflow).map(toAchievedPlay)
-      if (plays.some(play => play.ts < (t.countsFrom ?? -Infinity))) return goal
-      scenarioChanged = true
-      changed = true
-      return { ...goal, achieved: { at, plays } }
-    })
-    return scenarioChanged ? { ...t, goals } : t
+  return mapGoals(list, (goal, scenario) => {
+    const gp = progressByName.get(scenario.name)?.goals.find(g => g.goal.id === goal.id)
+    if (!gp?.complete || gp.achievedAt != null) return goal
+    // Discard render snapshots when the goal was edited or restarted.
+    if (!sameTarget(gp.goal, goal) || gp.goal.countsFrom !== goal.countsFrom || gp.goal.achieved !== goal.achieved) return goal
+    const plays = gp.plays.filter(p => !p.overflow).map(toAchievedPlay)
+    if (plays.some(play => play.ts < (scenario.countsFrom ?? -Infinity))) return goal
+    return { ...goal, achieved: { at, plays } }
   })
-  return changed ? next : (list as TrackedScenario[])
 }
 
 /** Whether two goals ask for the same thing, ignoring identity and receipts. */
@@ -527,6 +512,9 @@ function toAchievedPlay(play: TrackedPlay): AchievedPlay {
   return { score: play.score, ts: play.ts, cm360: play.cm360, isPB: play.isPB }
 }
 
+const withoutReceipt = (goal: TrackerGoal): TrackerGoal =>
+  goal.achieved == null ? goal : { ...goal, achieved: null }
+
 /**
  * Reopens every completed goal, dropping the receipts but leaving targets, play
  * requirements and sensitivities untouched — this reopens goals, it does not
@@ -535,13 +523,7 @@ function toAchievedPlay(play: TrackedPlay): AchievedPlay {
  * Returns `list` itself when no goal carries a receipt.
  */
 export function clearAchievements(list: readonly TrackedScenario[]): TrackedScenario[] {
-  let changed = false
-  const next = list.map(t => {
-    if (!t.goals.some(g => g.achieved != null)) return t
-    changed = true
-    return { ...t, goals: t.goals.map(g => (g.achieved != null ? { ...g, achieved: null } : g)) }
-  })
-  return changed ? next : (list as TrackedScenario[])
+  return mapGoals(list, withoutReceipt)
 }
 
 /**
@@ -565,17 +547,10 @@ export function restartCompletedGoals(
   at: number,
   window: ProgressWindow | null,
 ): TrackedScenario[] {
-  let changed = false
-  const next = list.map(scenario => {
-    const scopedWindow = windowForScenario(scenario, window)
-    const goals = scenario.goals.map(goal => achievementApplies(goalInWindow(goal, scopedWindow))
+  return mapGoals(list, (goal, scenario) =>
+    achievementApplies(goalInWindow(goal, windowForScenario(scenario, window)))
       ? { ...goal, achieved: null, countsFrom: at }
       : goal)
-    if (goals.every((goal, index) => goal === scenario.goals[index])) return scenario
-    changed = true
-    return { ...scenario, goals }
-  })
-  return changed ? next : (list as TrackedScenario[])
 }
 
 /** Clears one scenario's receipts and starts counting its plays from the reset. */
@@ -588,7 +563,7 @@ export function clearScenarioProgress(
     ...scenario,
     // A play recorded at the reset instant was already present.
     countsFrom: at + 1,
-    goals: scenario.goals.map(goal => goal.achieved == null ? goal : { ...goal, achieved: null }),
+    goals: scenario.goals.map(withoutReceipt),
   }))
 }
 
@@ -610,16 +585,10 @@ export function clearGoalAchievement(
   goalId: string,
   at: number,
 ): TrackedScenario[] {
-  let changed = false
-  const next = list.map(t => {
-    if (t.name !== name || !t.goals.some(g => g.id === goalId && g.achieved != null)) return t
-    changed = true
-    return {
-      ...t,
-      goals: t.goals.map(g => (g.id === goalId ? { ...g, achieved: null, countsFrom: at } : g)),
-    }
-  })
-  return changed ? next : (list as TrackedScenario[])
+  return mapGoals(list, (goal, scenario) =>
+    scenario.name === name && goal.id === goalId && goal.achieved != null
+      ? { ...goal, achieved: null, countsFrom: at }
+      : goal)
 }
 
 // --- crediting plays to goals ---
@@ -831,11 +800,7 @@ export function computeTrackedProgress(
 /**
  * The plays a goal shows: its live assignments, or — once latched — its receipt.
  *
- * The receipt is the authority on credit for a latched goal, because in the
- * session it completed, its qualifying runs are *both* banked in the receipt and
- * still inside the counting window. Concatenating the two would double every
- * chip, so live plays already named in the receipt are dropped on the same
- * `ts|score` key the run history is deduped on.
+ * `computeTrackedProgress` has already kept banked plays out of `assigned`.
  */
 function goalPlays(
   goal: TrackerGoal,
@@ -845,12 +810,11 @@ function goalPlays(
   const banked = goal.achieved?.plays
   if (!latched || banked == null) return [...assigned]
 
-  const bankedKeys = new Set(banked.map(playKey))
   return [
     ...banked.slice(0, goal.required).map(p => ({ ...p, overflow: false })),
     // Only reachable when the requirement was lowered after the goal was latched.
     ...banked.slice(goal.required).map(p => ({ ...p, overflow: true })),
-    ...assigned.filter(p => !bankedKeys.has(playKey(p))).map(p => ({ ...p, overflow: true })),
+    ...assigned.map(p => ({ ...p, overflow: true })),
   ].sort((a, b) => a.ts - b.ts)
 }
 

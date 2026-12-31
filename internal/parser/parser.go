@@ -1,11 +1,9 @@
 package parser
 
 import (
-	"bufio"
 	"encoding/csv"
-	"errors"
 	"fmt"
-	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,92 +52,52 @@ func ParseFilename(filename string) (FilenameInfo, error) {
 // ParseStatsFile parses a Kovaak's CSV stats file into events and stats map.
 // The file format contains a CSV section (events/kill rows) followed by a key-value section separated by ":,".
 func ParseStatsFile(path string) (events [][]string, stats map[string]any, err error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer f.Close()
-
-	wrapped, werr := WrapReaderWithUTF8(f)
-	if werr != nil {
-		return nil, nil, werr
+	text, err := decodeText(data)
+	if err != nil {
+		return nil, nil, err
 	}
-
-	// We'll read line by line to detect the transition from CSV to key-value section.
-	r := bufio.NewReader(wrapped)
-	var csvLines [][]string
-	var kvLines []string
-	isKV := false
-
-	for {
-		line, readErr := r.ReadString('\n')
-		if errors.Is(readErr, io.EOF) {
-			if len(line) == 0 {
-				break
-			}
-			// otherwise, process last line then break after loop
-		} else if readErr != nil {
-			return nil, nil, readErr
-		}
-		trimmed := strings.TrimRight(line, "\r\n")
-		if len(trimmed) == 0 {
-			// skip pure empty lines but preserve section state
-			if errors.Is(readErr, io.EOF) {
-				break
-			}
+	stats = make(map[string]any)
+	inStats := false
+	for line := range strings.Lines(text) {
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" {
 			continue
 		}
-
-		// Heuristic: key-value lines contain ":," separator; CSV lines are comma-separated values
-		if !isKV && strings.Contains(trimmed, ":,") {
-			isKV = true
+		// Every line from the first ":," on is a key and a value.
+		key, value, isPair := strings.Cut(line, ":,")
+		inStats = inStats || isPair
+		if isPair {
+			stats[strings.TrimSpace(key)] = coerce(strings.TrimSpace(value))
 		}
-		if isKV {
-			kvLines = append(kvLines, trimmed)
-		} else {
-			// Accumulate CSV raw line to be parsed via encoding/csv for robustness
-			// Use a temporary csv.Reader
-			rec, perr := parseCSVLine(trimmed)
-			if perr != nil {
-				return nil, nil, perr
-			}
-			// Only keep per-kill event rows. Kovaak's files may contain additional CSV tables
-			// (e.g., weapon summary) that should not be included in the events. We treat a row
-			// as an event when the first column is a numeric kill index and (optionally) the
-			// second column looks like a time-of-day.
-			if isKillEventRow(rec) {
-				csvLines = append(csvLines, rec)
-			}
-			// Otherwise, ignore non-event CSV rows (headers, summaries, etc.).
+		if inStats {
+			continue
 		}
-
-		if errors.Is(readErr, io.EOF) {
-			break
+		rec, err := parseCSVLine(line)
+		if err != nil {
+			return nil, nil, err
+		}
+		// Files hold other tables too (e.g. a weapon summary); keep only kills.
+		if isKillEventRow(rec) {
+			events = append(events, rec)
 		}
 	}
+	return events, stats, nil
+}
 
-	// Parse kv lines into a map[string]any
-	statsMap := make(map[string]any, len(kvLines))
-	for _, l := range kvLines {
-		parts := strings.SplitN(l, ":,", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		key := strings.TrimSpace(parts[0])
-		val := strings.TrimSpace(parts[1])
-		// Try to coerce to int or float if applicable; otherwise keep as string
-		if i, ierr := strconv.Atoi(val); ierr == nil {
-			statsMap[key] = i
-			continue
-		}
-		if fval, ferr := strconv.ParseFloat(val, 64); ferr == nil {
-			statsMap[key] = fval
-			continue
-		}
-		statsMap[key] = val
+// coerce returns val as an int or float64 when it is one. "NaN" and "Infinity" stay
+// text: JSON has no such numbers, so one would make every save that holds it fail.
+func coerce(val string) any {
+	if i, err := strconv.Atoi(val); err == nil {
+		return i
 	}
-
-	return csvLines, statsMap, nil
+	if f, err := strconv.ParseFloat(val, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+		return f
+	}
+	return val
 }
 
 func parseCSVLine(line string) ([]string, error) {

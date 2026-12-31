@@ -34,19 +34,15 @@ func writeLifecycleStats(t *testing.T, dir, name, score string) string {
 func TestRapidStartStopJoinsEveryRun(t *testing.T) {
 	w := lifecycleWatcher(t, models.WatcherConfig{Path: t.TempDir(), FallbackPollInterval: time.Hour})
 	for i := 0; i < 30; i++ {
-		if err := w.Start(); err != nil {
-			t.Fatal(err)
-		}
+		w.Start()
 		run := w.run
-		if err := w.Stop(); err != nil {
-			t.Fatal(err)
-		}
+		w.Stop()
 		select {
 		case <-run.done:
 		default:
 			t.Fatal("Stop returned before loop completion")
 		}
-		if w.IsRunning() || w.run != nil {
+		if w.run != nil {
 			t.Fatal("stopped run remains active")
 		}
 	}
@@ -56,7 +52,7 @@ func TestStopJoinsInFlightStartupAndPreventsObsoleteApplication(t *testing.T) {
 	oldDir, newDir := t.TempDir(), t.TempDir()
 	writeLifecycleStats(t, oldDir, "Old", "1")
 	newPath := writeLifecycleStats(t, newDir, "New", "2")
-	w := lifecycleWatcher(t, models.WatcherConfig{Path: oldDir, ParseExistingOnStart: true, FallbackPollInterval: time.Hour})
+	w := lifecycleWatcher(t, models.WatcherConfig{Path: oldDir, FallbackPollInterval: time.Hour})
 	entered, release := blockParsing(t, w)
 	parsed := make(chan string, 4)
 	w.SetOnScenarioParsed(func(rec models.ScenarioRecord) { parsed <- rec.FilePath })
@@ -78,10 +74,6 @@ func TestStopJoinsInFlightStartupAndPreventsObsoleteApplication(t *testing.T) {
 		t.Fatal("Stop did not join in-flight parse")
 	default:
 	}
-	updated := make(chan error, 1)
-	go func() {
-		updated <- w.UpdateConfig(models.WatcherConfig{Path: newDir, ParseExistingOnStart: true, FallbackPollInterval: time.Hour})
-	}()
 	release()
 	select {
 	case <-stopped:
@@ -89,9 +81,6 @@ func TestStopJoinsInFlightStartupAndPreventsObsoleteApplication(t *testing.T) {
 		t.Fatal("Stop failed to finish")
 	}
 	<-startDone
-	if err := <-updated; err != nil {
-		t.Fatal(err)
-	}
 	if len(w.GetRecent(0)) != 0 {
 		t.Fatal("cancelled parse applied old record")
 	}
@@ -100,8 +89,7 @@ func TestStopJoinsInFlightStartupAndPreventsObsoleteApplication(t *testing.T) {
 		t.Fatalf("cancelled parse emitted %s", old)
 	default:
 	}
-	w.Clear()
-	w.Start()
+	w.Reconfigure(models.WatcherConfig{Path: newDir, FallbackPollInterval: time.Hour})
 	select {
 	case got := <-parsed:
 		if got != newPath {
@@ -119,7 +107,7 @@ func TestStopJoinsInFlightStartupAndPreventsObsoleteApplication(t *testing.T) {
 func TestConcurrentStartsShareTheInitialScan(t *testing.T) {
 	dir := t.TempDir()
 	writeLifecycleStats(t, dir, "Startup", "1")
-	w := lifecycleWatcher(t, models.WatcherConfig{Path: dir, ParseExistingOnStart: true, FallbackPollInterval: time.Hour})
+	w := lifecycleWatcher(t, models.WatcherConfig{Path: dir, FallbackPollInterval: time.Hour})
 	entered, release := blockParsing(t, w)
 	firstDone, secondDone := make(chan struct{}), make(chan struct{})
 	go func() { w.Start(); close(firstDone) }()
@@ -159,10 +147,7 @@ func TestStopDiscardsPendingDebounceAndOldResources(t *testing.T) {
 	w.Start()
 	old := w.run
 	writeLifecycleStats(t, dir, "Pending", "1")
-	w.Stop()
-	w.Clear()
-	w.UpdateConfig(models.WatcherConfig{Path: t.TempDir(), FallbackPollInterval: time.Hour})
-	w.Start()
+	w.Reconfigure(models.WatcherConfig{Path: t.TempDir(), FallbackPollInterval: time.Hour})
 	next := w.run
 	if next == old || next.fs == old.fs {
 		t.Fatal("run resources reused")
@@ -182,14 +167,8 @@ func TestStopDiscardsPendingDebounceAndOldResources(t *testing.T) {
 	}
 }
 
-func TestCloneRecordAndRecentSnapshotsAreIsolated(t *testing.T) {
-	input := models.ScenarioRecord{FilePath: "play", Stats: map[string]any{"Score": 1}, Events: [][]string{{"1", "time"}}}
-	copy := cloneRecord(input)
-	copy.Stats["Score"] = 2
-	copy.Events[0][0] = "changed"
-	if input.Stats["Score"] != 1 || input.Events[0][0] != "1" {
-		t.Fatal("clone shares input")
-	}
+func TestRecentSnapshotsAreIsolated(t *testing.T) {
+	input := playCacheEntry{FilePath: "play", Stats: map[string]any{"Score": 1}}
 	w := lifecycleWatcher(t, models.WatcherConfig{})
 	if !w.applyParsedContext(context.Background(), input) {
 		t.Fatal("record not applied")
@@ -197,8 +176,7 @@ func TestCloneRecordAndRecentSnapshotsAreIsolated(t *testing.T) {
 	input.Stats["Score"] = 3
 	got := w.GetRecent(1)
 	got[0].Stats["Score"] = 4
-	got[0].Events[0][0] = "outside"
-	if recent := w.GetRecent(1)[0]; recent.Stats["Score"] != 1 || recent.Events[0][0] != "1" {
+	if recent := w.GetRecent(1)[0]; recent.Stats["Score"] != 1 {
 		t.Fatal("recent ownership leaked")
 	}
 	if w.applyParsedContext(context.Background(), input) {
@@ -206,7 +184,7 @@ func TestCloneRecordAndRecentSnapshotsAreIsolated(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if w.applyParsedContext(ctx, models.ScenarioRecord{FilePath: "cancelled"}) {
+	if w.applyParsedContext(ctx, playCacheEntry{FilePath: "cancelled"}) {
 		t.Fatal("cancelled record applied")
 	}
 }
@@ -222,7 +200,7 @@ func TestConcurrentPlayCacheSnapshotsRetainEveryAddition(t *testing.T) {
 		wg.Add(1)
 		go func(i int, path string) {
 			defer wg.Done()
-			w.cachePut(path, models.ScenarioRecord{FilePath: path, FileName: filepath.Base(path), Stats: map[string]any{"Score": i}})
+			w.cachePut(playCacheEntry{FilePath: path, FileName: filepath.Base(path), Stats: map[string]any{"Score": i}, ModTime: modTimeOf(path)})
 		}(i, path)
 	}
 	wg.Wait()
@@ -288,7 +266,7 @@ func blockParsing(t *testing.T, w *Watcher) (<-chan struct{}, func()) {
 	notify := sync.OnceFunc(func() { close(entered) })
 	release := sync.OnceFunc(func() { close(resume) })
 	t.Cleanup(release)
-	w.parseFile = func(path string) (models.ScenarioRecord, error) {
+	w.parseFile = func(path string) (playCacheEntry, error) {
 		notify()
 		<-resume
 		return parseFile(path)

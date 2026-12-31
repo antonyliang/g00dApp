@@ -7,6 +7,7 @@ import type { Session } from '../../types/domain';
 import type { ScenarioRecord } from '../../types/ipc';
 import { Toggle } from '../shared/Toggle';
 import { PlayWindowDropdown, sliceMetricsWindow, type PlayWindow } from './playWindow';
+import { RanksUnavailableNote } from './RanksUnavailableNote';
 import { SessionMetricsChart } from './SessionMetricsChart';
 
 const PANEL_HEIGHT = 560
@@ -77,13 +78,7 @@ export function ScenarioMetricsPanel({
   return (
     <>
       {selector}
-      {ranksUnavailable && (
-        <div className="text-xs text-secondary">
-          {benchName
-            ? `"${scenarioName}" isn't part of the currently open benchmark (${benchName}).`
-            : 'Open a benchmark on the Benchmarks tab to overlay its rank zones.'}
-        </div>
-      )}
+      {ranksUnavailable && <RanksUnavailableNote scenarioName={scenarioName} benchName={benchName} />}
       <SessionMetricsChart
         metrics={metrics}
         title={title}
@@ -92,9 +87,8 @@ export function ScenarioMetricsPanel({
         showTrend
         scoreRanks={scoreRanks}
         height={PANEL_HEIGHT}
-        showPointsLimit={false}
         modalControls={modalControls}
-        extraActions={
+        actions={
           <>
             <Toggle size="sm" label="Benchmark ranks" checked={showRanks} onChange={setShowRanks} />
             <PlayWindowDropdown value={playWindow} onChange={setPlayWindow} />

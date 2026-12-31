@@ -173,11 +173,10 @@ describe('initial snapshot and live event ordering', () => {
     const old = run(10); old.filePath = 'same'
     const fresh = { ...old, stats: { ...old.stats, Score: 20 } }
     const added = run(30, NOW + 60000)
-    emit('scenario:updated', fresh)
+    emit('scenario:added', fresh)
     emit('scenario:added', added)
     await act(async () => { pending.resolve([old, run(5, NOW - 60000)]); await pending.promise })
     expect(result.current.scenarios.map(record => record.stats.Score)).toEqual([30, 20, 5])
-    expect(result.current.newScenarios).toBe(1)
   })
   it('does not publish delayed settings after its initializer unmounts', async () => {
     const pending = deferred<{ sessionGapMinutes: number }>()
@@ -199,7 +198,6 @@ describe('initial snapshot and live event ordering', () => {
     emit('scenario:added', run(2, NOW + 60000))
     await act(async () => { pending.resolve([run(999)]); await pending.promise })
     expect(result.current.scenarios.map(record => record.stats.Score)).toEqual([2])
-    expect(result.current.newScenarios).toBe(1)
     unmount()
     expect(api.events.size).toBe(0)
   })
@@ -248,7 +246,7 @@ describe('history selection and request generations', () => {
     api.getScenarioHistory.mockReturnValueOnce(old.promise).mockReturnValueOnce(middle.promise).mockReturnValueOnce(fresh.promise)
     const view = renderHook(() => { useAppInitialization(); return useScenarioHistory('A') }, { wrapper })
     emit('scenario:added', run(20))
-    emit('scenario:updated', run(30))
+    emit('scenario:added', run(30))
     await act(async () => { fresh.resolve([run(30)]); await fresh.promise })
     await act(async () => { middle.resolve([run(20)]); old.resolve([run(10)]); await old.promise })
     expect(view.result.current.records[0].stats.Score).toBe(30)
@@ -353,7 +351,7 @@ describe('opened benchmark states', () => {
     const { result } = renderHook(() => useOpenedBenchmarkProgress({ bench }))
     emit('benchmark:progress:1', progress(50))
     emit('scenario:added', run(1))
-    emit('scenario:updated', run(2))
+    emit('scenario:added', run(2))
     await act(async () => { old.resolve(progress(10)); await old.promise })
     expect(result.current.progress?.benchmarkProgress).toBe(50)
     act(() => vi.advanceTimersByTime(700))

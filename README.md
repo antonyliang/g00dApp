@@ -8,7 +8,7 @@ A Windows desktop training companion for KovaaK’s. Track qualifying plays at d
 2. In **Settings → General**, select your KovaaK’s stats directory, enter your 17-digit SteamID64 under **Steam ID override**, and click **Save**. The other tabs unlock once the ID is saved.
 3. Open Train to set targets. A qualifying play counts toward one goal. Specific sensitivities take priority, then additional runs count toward Any.
 
-Configuration lives under `%USERPROFILE%\.g00dApp`. See [.env.example](.env.example) for optional overrides. Trainer and interface state use local WebView2 storage.
+Configuration lives under `%USERPROFILE%\.g00dApp`. See [.env.example](.env.example) for an optional default stats directory. Trainer and interface state use local WebView2 storage.
 
 ## Updating the Windows app
 

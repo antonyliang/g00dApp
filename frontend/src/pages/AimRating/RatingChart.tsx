@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { Line } from 'react-chartjs-2'
 import '../../components/shared/ChartBox' // Register the shared chart scales, elements and app typeface.
 import { useChartTheme } from '../../hooks/useChartTheme'
+import { tooltipColors } from '../../lib/chartOptions'
 import { colorWithAlpha } from '../../lib/theme'
 import { formatDate, formatNumber } from '../../lib/utils'
 import { performancePercent, signed } from './comparison'
@@ -37,11 +38,7 @@ export function RatingChart({ days }: RatingChartProps) {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: colors.tooltipBg,
-        titleColor: colors.textPrimary,
-        bodyColor: colors.textSecondary,
-        borderColor: colors.tooltipBorder,
-        borderWidth: 1,
+        ...tooltipColors(colors),
         displayColors: false,
         padding: 10,
         callbacks: {

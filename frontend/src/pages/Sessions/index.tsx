@@ -107,5 +107,3 @@ export function SessionsPage() {
     />
   )
 }
-
-export default SessionsPage

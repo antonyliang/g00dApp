@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { filterAndSortOptions, type SearchDropdownOption } from './searchOptions'
-const options: SearchDropdownOption[] = [
+import { filterAndSortOptions, type SearchOption } from './searchOptions'
+const options: SearchOption[] = [
   { label: 'Static Wide', value: 1 }, { label: 'Wide Static', value: 2 }, { label: 'Static', value: 3 },
   { label: 'Statical Small', value: 4 }, { label: 'Antistatic', value: 5 }, { label: 'Other', value: 6 },
 ]

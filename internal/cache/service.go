@@ -109,16 +109,3 @@ func (s *Service) Delete(filename string) error {
 	}
 	return nil
 }
-
-// Exists checks if a cache file exists.
-func (s *Service) Exists(filename string) bool {
-	s.diskMu.RLock()
-	defer s.diskMu.RUnlock()
-	dir, err := settings.GetConfigDir()
-	if err != nil {
-		return false
-	}
-	path := filepath.Join(dir, "cache", filename)
-	_, err = os.Stat(path)
-	return err == nil
-}

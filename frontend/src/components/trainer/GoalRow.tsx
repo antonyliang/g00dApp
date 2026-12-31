@@ -6,7 +6,8 @@ import {
   type GoalPatch,
   type GoalProgress,
 } from '../../lib/trainer/tracker'
-import { formatNumber } from '../../lib/utils'
+import { formatNumber, pluralize } from '../../lib/utils'
+import { formatClockTime } from './formatClockTime'
 import { PlayChip } from './PlayChip'
 
 const inputStyle = 'block mt-1 px-2 py-1.5 rounded-md border border-primary bg-surface text-sm text-primary tabular-nums'
@@ -93,9 +94,9 @@ export function GoalRow({ goal, canRemove, onRemove, onUpdate, onReopen }: GoalR
             <>
               <span
                 className="shrink-0 inline-flex items-center gap-1 text-success text-xs"
-                title={`Completed at ${formatAchievedAt(achievedAt)}. Stays complete until this session ends or you reopen it.`}
+                title={`Completed at ${formatClockTime(achievedAt)}. Stays complete until this session ends or you reopen it.`}
               >
-                <Check size={12} />{formatAchievedAt(achievedAt)}
+                <Check size={12} />{formatClockTime(achievedAt)}
               </span>
               <button
                 className="shrink-0 p-1 rounded hover:bg-surface-3 text-secondary hover:text-primary"
@@ -111,7 +112,7 @@ export function GoalRow({ goal, canRemove, onRemove, onUpdate, onReopen }: GoalR
           {pbCount > 0 && (
             <span
               className="shrink-0 inline-flex items-center gap-1 text-warning text-xs"
-              title={`${pbCount} qualifying personal best${pbCount === 1 ? '' : 's'}`}
+              title={pluralize(pbCount, 'qualifying personal best')}
             >
               <Trophy size={12} />{pbCount}
             </span>
@@ -120,7 +121,7 @@ export function GoalRow({ goal, canRemove, onRemove, onUpdate, onReopen }: GoalR
           {overflowCount > 0 && (
             <span
               className="shrink-0 text-secondary text-xs"
-              title={`${overflowCount} extra play${overflowCount === 1 ? '' : 's'} beyond this goal, with no looser goal left to count for`}
+              title={`${pluralize(overflowCount, 'extra play')} beyond this goal, with no looser goal left to count for`}
             >
               +{overflowCount}
             </span>
@@ -130,9 +131,4 @@ export function GoalRow({ goal, canRemove, onRemove, onUpdate, onReopen }: GoalR
       )}
     </div>
   )
-}
-
-/** Wall-clock time a goal was completed; the date is rarely what you want here. */
-function formatAchievedAt(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }

@@ -46,25 +46,20 @@ export function useUIState<T>(key: string | undefined | null, initial: T, { pers
   const persisted = key != null && persist
   const effectiveKey = key ?? fallbackKeyRef.current
 
+  // Entries are never removed, so each key keeps one entry and the callbacks
+  // below stay stable. `initial` only matters to the first reader of a key.
+  const entry = getEntry(effectiveKey, initial, persisted)
+
   const subscribe = useCallback((onChange: () => void) => {
-    const entry = getEntry(effectiveKey, initial, persisted)
     entry.listeners.add(onChange)
     return () => { entry.listeners.delete(onChange) }
-    // `initial` is intentionally omitted: the entry is created once (first reader
-    // wins); re-subscribing on every `initial` identity change would thrash it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveKey, persisted])
+  }, [entry])
 
-  const getSnapshot = useCallback(
-    (): T => getEntry(effectiveKey, initial, persisted).value as T,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [effectiveKey, persisted],
-  )
+  const getSnapshot = useCallback((): T => entry.value as T, [entry])
 
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
   const setState = useCallback((value: T | ((prev: T) => T)) => {
-    const entry = getEntry(effectiveKey, initial, persisted)
     const prev = entry.value as T
     const next = typeof value === 'function' ? (value as (p: T) => T)(prev) : value
     if (Object.is(prev, next)) return
@@ -75,8 +70,7 @@ export function useUIState<T>(key: string | undefined | null, initial: T, { pers
       } catch { /* ignore */ }
     }
     entry.listeners.forEach(l => l())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveKey, persisted])
+  }, [entry, effectiveKey, persisted])
 
   return [state, setState] as const
 }

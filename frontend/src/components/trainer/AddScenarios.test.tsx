@@ -32,7 +32,7 @@ function Picker(props: Omit<ComponentProps<typeof AddScenarios>, 'open' | 'setOp
   return <AddScenarios {...props} open={open} setOpen={setOpen} />
 }
 
-function openBuilder(defaultRatio?: number) {
+function openBuilder(defaultRatio = 0.95) {
   const onAdd = vi.fn<(scenarios: TrackedScenario[]) => void>()
   render(<Picker defaultRatio={defaultRatio} tracked={[{ name: 'already', goals: [] }]} benchmarks={[benchmark]} progresses={{ 7: progress }} onAdd={onAdd} />)
   fireEvent.click(screen.getByRole('button', { name: 'Add scenarios' }))
@@ -102,7 +102,7 @@ it('blocks invalid targets and keeps malformed sensitivities from silently becom
 })
 
 it('filters known gauntlets without discarding unknown scenarios', () => {
-  render(<Picker overrides={new Map([['Pasu', 'decay']])} tracked={[]} benchmarks={[]} progresses={{}} onAdd={vi.fn()} />)
+  render(<Picker defaultRatio={0.95} overrides={new Map([['Pasu', 'decay']])} tracked={[]} benchmarks={[]} progresses={{}} onAdd={vi.fn()} />)
   click('Add scenarios')
   change('Scoring type', 'hide')
   expect(screen.queryByText('✦ Pasu')).toBeNull()

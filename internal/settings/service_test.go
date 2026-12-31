@@ -15,6 +15,11 @@ func populatedSettings() models.Settings {
 	return models.Settings{SteamIDOverride: "123", Theme: "light", FavoriteBenchmarks: []string{"one"}, ScenarioNotes: map[string]models.ScenarioNote{"a": {Notes: "before"}}}
 }
 
+// replaceSettings commits next whole, notes and favorites included.
+func replaceSettings(s *Service, next models.Settings) error {
+	return s.modify(func(models.Settings) models.Settings { return cloneSettings(next) })
+}
+
 func TestCloneSettingsIsolation(t *testing.T) {
 	original := populatedSettings()
 	copy := cloneSettings(original)
@@ -32,7 +37,7 @@ func TestSettingsSnapshotsAndInputsAreIsolated(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := NewService()
 	input := populatedSettings()
-	if err := s.Update(input); err != nil {
+	if err := replaceSettings(s, input); err != nil {
 		t.Fatal(err)
 	}
 	input.FavoriteBenchmarks[0] = "outside"
@@ -59,7 +64,7 @@ func TestFailedSettingsSavePreservesMemoryAndFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	s := NewService()
-	if err := s.Update(populatedSettings()); err != nil {
+	if err := replaceSettings(s, populatedSettings()); err != nil {
 		t.Fatal(err)
 	}
 	path, _ := Path()
@@ -77,7 +82,7 @@ func TestFailedSettingsSavePreservesMemoryAndFile(t *testing.T) {
 	}
 	next := s.Get()
 	next.Theme = "new"
-	if err := s.Update(next); err == nil {
+	if err := replaceSettings(s, next); err == nil {
 		t.Fatal("expected blocked destination")
 	}
 	if s.Get().Theme != "light" {
@@ -263,7 +268,7 @@ func TestStaleConfigurationSavePreservesNewNotesAndFavorites(t *testing.T) {
 func TestTransactionalResetPreservesLatestUnselectedCollections(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := NewService()
-	if err := s.Update(populatedSettings()); err != nil {
+	if err := replaceSettings(s, populatedSettings()); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SaveScenarioNote("latest", models.ScenarioNote{Notes: "preserve"}); err != nil {
@@ -297,13 +302,13 @@ func TestScalarTransactionsRetainConcurrentIndependentEdits(t *testing.T) {
 	}()
 	go func() {
 		defer writers.Done()
-		if err := s.SetStatsDir("selected-path"); err != nil {
+		if err := s.SetFavoriteBenchmarks([]string{"selected"}); err != nil {
 			t.Error(err)
 		}
 	}()
 	writers.Wait()
 	got := s.Get()
-	if got.StatsDir != "selected-path" || !got.AutostartEnabled || got.ScenarioNotes["latest"].Notes != "retain" {
+	if !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"selected"}) || !got.AutostartEnabled || got.ScenarioNotes["latest"].Notes != "retain" {
 		t.Fatalf("scalar transaction lost another edit: %+v", got)
 	}
 }

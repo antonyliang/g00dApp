@@ -58,6 +58,22 @@ describe('Settings page request outcomes', () => {
     expect(api.updateSettings).not.toHaveBeenCalled()
     expect(screen.getByTestId('session-gap').textContent).toBe('20')
   })
+  it('shows that the cache is being cleared, then reports a failure', async () => {
+    let fail = (_reason: Error) => {}
+    api.clearCache.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject }))
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    page()
+    await screen.findByLabelText('Stats directory')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Cache' }))
+    expect(api.clearCache).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Clear Cache' })).getByRole('button', { name: 'Clear Cache' }))
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Clearing...' }).disabled).toBe(true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fail(new Error('disk busy'))
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Clear Cache' }).disabled).toBe(false))
+    expect(alert).toHaveBeenCalledWith('Failed to clear cache: disk busy')
+  })
   it('keeps failed reset visible and allows a successful retry in the same dialog', async () => {
     api.resetSettings.mockRejectedValueOnce(new Error('disk full')).mockResolvedValueOnce(undefined)
     page()

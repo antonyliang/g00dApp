@@ -8,6 +8,14 @@ import (
 	"g00dApp/internal/util"
 )
 
+// orEmpty copies items, giving an empty slice and never nil: the frontend iterates
+// these lists, and JSON encodes nil as null.
+func orEmpty[T any](items []T) []T {
+	return append([]T{}, items...)
+}
+
+// cloneProgress isolates a snapshot. Everything sent to the frontend passes through
+// it, so it also fills in the null lists that caches saved by v1.4.0 can hold.
 func cloneProgress(progress models.BenchmarkProgress) models.BenchmarkProgress {
 	progress.Ranks = slices.Clone(progress.Ranks)
 	progress.Categories = cloneCategories(progress.Categories)
@@ -20,9 +28,9 @@ func cloneCategories(categories []models.ProgressCategory) []models.ProgressCate
 		out[i].Groups = slices.Clone(out[i].Groups)
 		for j := range out[i].Groups {
 			group := &out[i].Groups[j]
-			group.Scenarios = slices.Clone(group.Scenarios)
+			group.Scenarios = orEmpty(group.Scenarios)
 			for k := range group.Scenarios {
-				group.Scenarios[k].Thresholds = slices.Clone(group.Scenarios[k].Thresholds)
+				group.Scenarios[k].Thresholds = orEmpty(group.Scenarios[k].Thresholds)
 			}
 		}
 	}

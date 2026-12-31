@@ -1,11 +1,10 @@
 import { Copy, Save } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { TARGET_MODE_LABELS, TARGET_MODES } from '../../lib/benchmarks/target'
 import { Button } from '../shared/Button'
 import { Modal } from '../shared/Modal'
 
 type ScenarioNotesModalProps = {
-  isOpen: boolean
   onClose: () => void
   scenarioName: string
   initialNotes: string
@@ -14,19 +13,12 @@ type ScenarioNotesModalProps = {
   onSave: (notes: string, sens: string, formula: string) => Promise<void>
 }
 
-export function ScenarioNotesModal({ isOpen, onClose, scenarioName, initialNotes, initialSens, initialFormula, onSave }: ScenarioNotesModalProps) {
+/** Mount it only while open: the fields start from the initial values once. */
+export function ScenarioNotesModal({ onClose, scenarioName, initialNotes, initialSens, initialFormula, onSave }: ScenarioNotesModalProps) {
   const [notes, setNotes] = useState(initialNotes)
   const [sens, setSens] = useState(initialSens)
-  const [mode, setMode] = useState(initialFormula || '')
+  const [mode, setMode] = useState(initialFormula)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (isOpen) {
-      setNotes(initialNotes)
-      setSens(initialSens)
-      setMode(initialFormula || '')
-    }
-  }, [isOpen, initialNotes, initialSens, initialFormula])
 
   const handleSave = async () => {
     setSaving(true)
@@ -47,7 +39,7 @@ export function ScenarioNotesModal({ isOpen, onClose, scenarioName, initialNotes
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={scenarioName} width={520} height="auto">
+    <Modal isOpen onClose={onClose} title={scenarioName} width={520} height="auto">
       <div className="flex flex-col">
         <div className="p-6 space-y-6">
           <div className="space-y-2">

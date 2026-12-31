@@ -8,8 +8,9 @@ import type { BenchmarkRowActions } from '../../hooks/useBenchmarkRowActions'
 import { useFittedScenarioWidth } from '../../hooks/useResizableScenarioColumn'
 import { benchmarkColumnsTemplate, type BenchmarkColumnFlags } from '../../lib/benchmarks/columns'
 import type { BenchmarkRowRef } from '../../lib/trainer/benchmarkRefs'
+import { BenchmarkHeaderCells } from '../benchmarks/BenchmarkHeaderCells'
 import { BenchmarkScenarioRow } from '../benchmarks/BenchmarkScenarioRow'
-import { CompactBenchmarkHeader } from './CompactBenchmarkHeader'
+import type { Settings } from '../../types/ipc'
 
 type InlineBenchmarkRowsProps = {
   /** All menu rows, or the matches for one untracked scenario. */
@@ -17,7 +18,7 @@ type InlineBenchmarkRowsProps = {
   columns: BenchmarkColumnFlags
   activeKey?: string
   /** App settings, for the per-scenario target formula. Fetched once per page. */
-  settings: any
+  settings: Settings | null
   /** Play counts keyed by `normalizeScenarioKey`. */
   playCounts: Map<string, number>
   /** Target fraction of the high score, e.g. 0.95. */
@@ -76,7 +77,9 @@ function BenchmarkGroup({
           <Settings2 size={16} />
         </button>
       </div>
-      <CompactBenchmarkHeader template={template} columns={columns} visibleRanks={visibility.visibleRanks} />
+      <div className="grid gap-1" style={{ gridTemplateColumns: template }}>
+        <BenchmarkHeaderCells columns={columns} visibleRanks={visibility.visibleRanks} hasEnergy={false} />
+      </div>
       {refs.map(row => (
         <div key={row.key} aria-current={activeKey === row.scenarioKey || undefined}
           className="training-rank-row grid gap-1 py-1 rounded"

@@ -11,7 +11,6 @@ import { rankLabel } from '../../lib/benchmarks/standing'
 import { formatDate, formatDuration } from '../../lib/utils'
 import type { Benchmark, RankDef, TrainingStats } from '../../types/ipc'
 import { Dropdown } from '../shared/Dropdown'
-import { SearchDropdown } from '../shared/SearchDropdown'
 import { SegmentedControl } from '../shared/SegmentedControl'
 
 type Props = { stats: TrainingStats; totalSeconds: number }
@@ -38,7 +37,7 @@ export function RankProgression({ stats, totalSeconds }: Props) {
     <section className="bg-surface-2 rounded border border-primary p-3 space-y-3 text-xs text-secondary">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-sm font-medium text-primary mr-auto">Rank progression</h2>
-        {id && <SearchDropdown ariaLabel="Rank benchmark" value={id} onChange={selectBenchmark}
+        {id && <Dropdown searchable ariaLabel="Rank benchmark" value={id} onChange={selectBenchmark}
           options={options} className="min-w-48 max-w-xs" />}
         {id && <SegmentedControl<View> value={view} onChange={setView}
           options={[{ label: 'Summary', value: 'summary' }, { label: 'Timeline', value: 'timeline' }]} />}

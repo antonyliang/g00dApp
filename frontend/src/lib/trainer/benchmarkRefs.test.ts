@@ -4,7 +4,6 @@ import {
   excludeScenarioKeys,
   filterProgressByScenarioKeys,
   playedKeysSince,
-  scenarioKeysOf,
   type BuildBenchmarkRowIndexArgs,
 } from './benchmarkRefs'
 import { scenarioRanksIn } from '../benchmarks/visibility'
@@ -161,7 +160,7 @@ describe('filterProgressByScenarioKeys', () => {
   })
 })
 
-describe('excludeScenarioKeys / scenarioKeysOf', () => {
+describe('excludeScenarioKeys', () => {
   it('keeps only the refs for scenarios that are not tracked', () => {
     const { refs } = build()
     const out = excludeScenarioKeys(refs, new Set(['pasu voltaic']))
@@ -171,10 +170,6 @@ describe('excludeScenarioKeys / scenarioKeysOf', () => {
   it('keeps everything for an empty exclusion set', () => {
     const { refs } = build()
     expect(excludeScenarioKeys(refs, new Set())).toEqual(refs)
-  })
-
-  it('lists distinct scenario keys in first-seen order', () => {
-    expect(scenarioKeysOf(build().refs)).toEqual(['pasu voltaic', '1w4ts'])
   })
 })
 

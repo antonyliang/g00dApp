@@ -13,5 +13,4 @@ export type BenchmarkListItem = {
   abbreviation: string
   subtitle?: string
   color?: string
-  dateAdded?: string
 }

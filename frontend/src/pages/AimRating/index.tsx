@@ -7,6 +7,7 @@ import { useScenarioModifiers } from '../../hooks/useScenarioModifiers'
 import { useRatingRuns } from '../../hooks/useRatingRuns'
 import { aimRating, RATING_START_FAMILIES, RATING_WINDOW, type RatingHistory } from '../../lib/analysis/aimRating'
 import { localDateKey } from '../../lib/analysis/training'
+import { scenariosScenarioPath } from '../../lib/routes'
 import { formatDate, formatNumber, pluralize } from '../../lib/utils'
 import { compareRating, signed, type Comparison, type Period } from './comparison'
 import { RatingChart } from './RatingChart'
@@ -160,7 +161,7 @@ function Contributions({ result }: { result: Comparison }) {
               {scenarios.map(({name, before, after, mode, percent, points}) => (
                 <tr key={name} className="h-10 hover:bg-hover [&>*]:border-t [&>*]:border-primary">
                   <th scope="row" className="text-left font-medium">
-                    <Link title={name} className="block max-w-[max(15rem,38vw)] truncate hover:text-accent-light hover:underline" to={'/scenarios?scenario=' + encodeURIComponent(name)}>
+                    <Link title={name} className="block max-w-[max(15rem,38vw)] truncate hover:text-accent-light hover:underline" to={scenariosScenarioPath(name)}>
                       {name} <ArrowUpRight aria-hidden size={14} className="inline text-secondary" />
                     </Link>
                   </th>

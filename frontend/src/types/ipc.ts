@@ -1,9 +1,7 @@
-export interface ScenarioRecord {
-  filePath: string
-  fileName: string
-  stats: Record<string, any>
-  events: string[][]
-}
+import type { models } from '../../wailsjs/go/models'
+import type { Font, Theme } from '../lib/theme'
+
+export type ScenarioRecord = models.ScenarioRecord
 
 export interface BenchmarkDifficulty {
   rankColors?: Record<string, string>
@@ -18,7 +16,6 @@ export interface Benchmark {
   abbreviation: string
   color: string
   spreadsheetURL: string
-  dateAdded?: string
   difficulties: BenchmarkDifficulty[]
 }
 
@@ -31,18 +28,9 @@ export interface CatalogStatus {
 }
 
 /** What a sync from evxl.app changed, by benchmarkName. */
-export interface CatalogSyncResult {
-  added: string[]
-  changed: string[]
-  removed: string[]
-  count: number
-  syncedAt: string
-}
+export type CatalogSyncResult = models.CatalogSyncResult
 
-export interface RankDef {
-  name: string
-  color: string
-}
+export type RankDef = models.RankDef
 
 export interface ProgressScenario {
   name: string
@@ -70,10 +58,7 @@ export interface BenchmarkProgress {
   categories: ProgressCategory[]
 }
 
-import type { Font, Theme } from '../lib/theme'
-
 export interface Settings {
-  steamInstallDir?: string
   steamIdOverride?: string
   statsDir: string
   sessionGapMinutes: number
@@ -85,43 +70,18 @@ export interface Settings {
   scenarioNotes?: Record<string, ScenarioNote>
 }
 
-export interface ScenarioNote {
-  notes: string
-  sens: string
-  /** Target mode, either raw or decay. */
-  formula?: string
-}
+export type ScenarioNote = models.ScenarioNote
 
-export interface ScenarioScore {
-  score: number
-  datePlayed: string
-}
+export type ScenarioScore = models.ScenarioScore
 
 /** All-time training volume and scores of one scenario. */
-export interface ScenarioTraining {
-  name: string
-  runs: number
-  seconds: number
-  /** Absent when no run recorded a score. */
-  avgScore?: number
-  bestScore?: number
-}
+export type ScenarioTraining = models.ScenarioTraining
 
 /** Training volume of one local calendar day (YYYY-MM-DD). */
-export interface TrainingDay {
-  date: string
-  runs: number
-  seconds: number
-}
+export type TrainingDay = models.TrainingDay
 
 /** A personal best from a local stats file. */
-export interface TrainingRecord {
-  scenario: string
-  date: string
-  score: number
-  /** Lifetime active playtime through this personal best. */
-  seconds: number
-}
+export type TrainingRecord = models.TrainingRecord
 
 /** Summary of every run in the stats folder. Days without runs are omitted; the rest are oldest first. */
 export interface TrainingStats {

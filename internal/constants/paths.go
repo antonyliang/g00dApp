@@ -8,13 +8,7 @@ const (
 	// Default Kovaak's stats directory on Windows
 	DefaultWindowsKovaaksStatsDir = `C:\\Program Files (x86)\\Steam\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\stats`
 
-	// Default Steam install directory (used to locate config/loginusers.vdf)
-	DefaultWindowsSteamInstallDir = `C:\\Program Files (x86)\\Steam`
-
-	// Environment variable names
-	// If set, this overrides SteamID detection from loginusers.vdf
-	EnvSteamIDVar = "G00DAPP_STEAM_ID"
-	// If set, this overrides the default stats directory (useful in dev containers)
+	// Environment variable that overrides the default stats directory (useful in dev containers)
 	EnvStatsDirVar = "G00DAPP_STATS_DIR"
 
 	// Cache file names

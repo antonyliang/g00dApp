@@ -64,25 +64,27 @@ func (s *Service) Get() models.Settings {
 	return cloneSettings(s.current)
 }
 
-func (s *Service) Update(next models.Settings) error {
+// modify commits what change makes of the latest settings. change gets its own copy
+// and holds the lock, so unrelated concurrent edits are retained.
+func (s *Service) modify(change func(models.Settings) models.Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.commitLocked(Sanitize(cloneSettings(next)))
+	return s.commitLocked(Sanitize(change(cloneSettings(s.current))))
 }
 
 // UpdateConfig applies only configuration, keeping notes and favorites from the
 // current transaction rather than from a possibly stale frontend snapshot.
 func (s *Service) UpdateConfig(configuration models.Settings) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.commitLocked(Sanitize(WithConfig(s.current, configuration)))
+	return s.modify(func(current models.Settings) models.Settings {
+		return WithConfig(current, configuration)
+	})
 }
 
 // ResetSelected computes selected resets against the latest state while locked.
 func (s *Service) ResetSelected(defaults models.Settings, selection ResetSelection) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.commitLocked(Sanitize(Reset(s.current, defaults, selection)))
+	return s.modify(func(current models.Settings) models.Settings {
+		return Reset(current, defaults, selection)
+	})
 }
 
 func (s *Service) commitLocked(next models.Settings) error {
@@ -144,38 +146,23 @@ func (s *Service) GetFavoriteBenchmarks() []string {
 }
 
 func (s *Service) SetFavoriteBenchmarks(ids []string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	next := cloneSettings(s.current)
-	next.FavoriteBenchmarks = append([]string(nil), ids...)
-	return s.commitLocked(next)
-}
-
-// SetStatsDir changes only the watcher path, retaining unrelated concurrent edits.
-func (s *Service) SetStatsDir(path string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	next := cloneSettings(s.current)
-	next.StatsDir = path
-	return s.commitLocked(Sanitize(next))
+	return s.modify(func(next models.Settings) models.Settings {
+		next.FavoriteBenchmarks = slices.Clone(ids)
+		return next
+	})
 }
 
 // SetAutostartEnabled changes only the independently controlled autostart flag.
 func (s *Service) SetAutostartEnabled(enabled bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	next := cloneSettings(s.current)
-	next.AutostartEnabled = enabled
-	return s.commitLocked(next)
+	return s.modify(func(next models.Settings) models.Settings {
+		next.AutostartEnabled = enabled
+		return next
+	})
 }
 
 func (s *Service) SaveScenarioNote(scenario string, note models.ScenarioNote) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	next := cloneSettings(s.current)
-	if next.ScenarioNotes == nil {
-		next.ScenarioNotes = make(map[string]models.ScenarioNote)
-	}
-	next.ScenarioNotes[scenario] = note
-	return s.commitLocked(next)
+	return s.modify(func(next models.Settings) models.Settings {
+		next.ScenarioNotes[scenario] = note // Sanitize never leaves the map nil
+		return next
+	})
 }

@@ -1,4 +1,5 @@
 import type { BenchmarkProgress, ProgressScenario } from '../../types/ipc'
+import { scenariosIn, scenariosInCategory } from './progress'
 import { normalizedRankProgress } from './ui'
 
 export type StrengthLevel = 'category' | 'subcategory' | 'scenario'
@@ -13,14 +14,14 @@ export function buildStrengthRows(
 ): StrengthRow[] {
   const categories = progress.categories ?? []
   const groups: StrengthGroup[] = level === 'category'
-    ? categories.map(category => ({ label: category.name, scenarios: category.groups.flatMap(group => group.scenarios), fallback: category.color || colors.neutral }))
+    ? categories.map(category => ({ label: category.name, scenarios: scenariosInCategory(category), fallback: category.color || colors.neutral }))
     : level === 'subcategory'
       ? categories.flatMap(category => category.groups.map(group => ({
         label: group.name ? `${category.name}: ${group.name}` : category.name,
-        scenarios: group.scenarios,
+        scenarios: group.scenarios ?? [],
         fallback: group.color || category.color || colors.neutral,
       })))
-      : categories.flatMap(category => category.groups.flatMap(group => group.scenarios.map(scenario => ({ label: scenario.name, scenarios: [scenario], fallback: colors.accent }))))
+      : scenariosIn(progress).map(scenario => ({ label: scenario.name, scenarios: [scenario], fallback: colors.accent }))
 
   return groups.map(({ label, scenarios, fallback }) => {
     const values = scenarios.map(scenario => normalizedRankProgress(scenario.scenarioRank, scenario.score, scenario.thresholds))

@@ -1,6 +1,8 @@
 package cache
 
 import (
+	"errors"
+	"io/fs"
 	"testing"
 )
 
@@ -9,23 +11,20 @@ type payload struct {
 	Count int    `json:"count"`
 }
 
-// TestSaveLoadExistsDelete exercises the cache file lifecycle against an isolated
+// TestSaveLoadDelete exercises the cache file lifecycle against an isolated
 // HOME so it never touches the developer's real ~/.g00dApp directory.
-func TestSaveLoadExistsDelete(t *testing.T) {
+func TestSaveLoadDelete(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := NewService()
 
 	const name = "test.json"
-	if s.Exists(name) {
-		t.Fatal("file should not exist before save")
+	if err := s.Load(name, new(payload)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Load before save = %v, want not-exist", err)
 	}
 
 	want := payload{Name: "hello", Count: 7}
 	if err := s.Save(name, want); err != nil {
 		t.Fatalf("Save: %v", err)
-	}
-	if !s.Exists(name) {
-		t.Fatal("file should exist after save")
 	}
 
 	var got payload
@@ -39,8 +38,8 @@ func TestSaveLoadExistsDelete(t *testing.T) {
 	if err := s.Delete(name); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if s.Exists(name) {
-		t.Fatal("file should not exist after delete")
+	if err := s.Load(name, new(payload)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Load after delete = %v, want not-exist", err)
 	}
 
 	// Deleting a missing file is a no-op, not an error.
@@ -63,7 +62,7 @@ func TestClearCallbacksCanUseCacheAndRegisterCallbacks(t *testing.T) {
 	if err := s.ClearAll(); err != nil {
 		t.Fatal(err)
 	}
-	if called != 1 || !s.Exists("after.json") {
+	if called != 1 || s.Load("after.json", new(payload)) != nil {
 		t.Fatal("callback did not run after clear")
 	}
 	if err := s.ClearAll(); err != nil {

@@ -1,15 +1,14 @@
 package watcher
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -34,13 +33,12 @@ type Watcher struct {
 	ctx         context.Context
 	cfg         models.WatcherConfig
 	mu          sync.RWMutex
-	running     bool
 	run         *watchRun
 	lifecycleMu sync.Mutex
 	seen        map[string]struct{} // full file path set
 
 	recent    []models.ScenarioRecord
-	parseFile func(string) (models.ScenarioRecord, error)
+	parseFile func(string) (playCacheEntry, error)
 
 	// Runtime effects are injected at construction, keeping lifecycle tests
 	// independent of a running Wails frontend.
@@ -54,10 +52,9 @@ type Watcher struct {
 	// playCache is the on-disk summary cache (plays.json). It lets warm starts
 	// skip re-parsing files whose modtime is unchanged. cacheSvc handles the
 	// actual disk read/write and dir resolution (shared with benchmarks.json).
-	cacheSvc        *cache.Service
-	playCache       map[string]playCacheEntry
-	playCacheMu     sync.Mutex
-	playCacheLoaded bool
+	cacheSvc    *cache.Service
+	playCache   map[string]playCacheEntry // nil until loaded
+	playCacheMu sync.Mutex
 
 	// training summarizes every stats file for GetTrainingStats (training.json).
 	training   trainingCache
@@ -73,7 +70,6 @@ func New(ctx context.Context, fx effects.Effects, cfg models.WatcherConfig, cach
 		ctx:       ctx,
 		cfg:       cfg,
 		seen:      make(map[string]struct{}),
-		playCache: make(map[string]playCacheEntry),
 		parseFile: parseFile,
 		cacheSvc:  cacheSvc,
 		emit:      fx.Emit,
@@ -101,22 +97,41 @@ type watchRun struct {
 
 // Start begins watching and waits for the initial ordered scan. Stop can cancel
 // and join that scan even before startup completes.
-func (w *Watcher) Start() error {
+func (w *Watcher) Start() {
 	w.lifecycleMu.Lock()
+	run := w.startLocked()
+	w.lifecycleMu.Unlock()
+	<-run.initialized
+}
+
+// Reconfigure drops everything read so far and starts over with cfg. It waits for
+// the new initial scan as Start does.
+func (w *Watcher) Reconfigure(cfg models.WatcherConfig) {
+	w.lifecycleMu.Lock()
+	w.stopLocked()
 	w.mu.Lock()
-	if w.run != nil {
-		run := w.run
+	w.cfg = cfg
+	w.seen = make(map[string]struct{})
+	w.recent = nil
+	w.mu.Unlock()
+	w.forgetPlays()
+	run := w.startLocked()
+	w.lifecycleMu.Unlock()
+	<-run.initialized
+}
+
+// startLocked returns the current run, starting one if there is none.
+func (w *Watcher) startLocked() *watchRun {
+	w.mu.Lock()
+	if run := w.run; run != nil {
 		w.mu.Unlock()
-		w.lifecycleMu.Unlock()
-		<-run.initialized
-		return nil
+		return run
 	}
-	cfg := w.cfg
 	ctx, cancel := context.WithCancel(w.ctx)
-	run := &watchRun{ctx: ctx, cancel: cancel, done: make(chan struct{}), initialized: make(chan struct{}), cfg: cfg}
+	run := &watchRun{ctx: ctx, cancel: cancel, done: make(chan struct{}), initialized: make(chan struct{}), cfg: w.cfg}
 	fw, err := fsnotify.NewWatcher()
 	if err == nil {
-		if err = fw.Add(cfg.Path); err != nil {
+		if err = fw.Add(w.cfg.Path); err != nil {
 			_ = fw.Close()
 		} else {
 			run.fs = fw
@@ -126,34 +141,28 @@ func (w *Watcher) Start() error {
 		w.warnf("fsnotify setup failed, falling back to polling: %v", err)
 	}
 	w.run = run
-	w.running = true
 	w.mu.Unlock()
-	w.emit(constants.EventWatcherStarted, map[string]string{"path": cfg.Path})
+	w.emit(constants.EventWatcherStarted, map[string]string{"path": run.cfg.Path})
 	go w.watch(run)
-	w.lifecycleMu.Unlock()
-	<-run.initialized
-	return nil
+	return run
 }
 
-func (w *Watcher) Stop() error {
+func (w *Watcher) Stop() {
 	w.lifecycleMu.Lock()
 	defer w.lifecycleMu.Unlock()
 	w.stopLocked()
-	return nil
 }
 
 // stopLocked is called with lifecycleMu held, never with mu held. Joining here
 // ensures config, clear, and the next start cannot overlap old parsing/events.
 func (w *Watcher) stopLocked() {
-	w.mu.Lock()
+	w.mu.RLock()
 	run := w.run
+	w.mu.RUnlock()
 	if run == nil {
-		w.mu.Unlock()
 		return
 	}
-	w.running = false
 	run.cancel()
-	w.mu.Unlock()
 	<-run.done
 	w.mu.Lock()
 	w.run = nil
@@ -166,25 +175,13 @@ func (w *Watcher) SetOnScenarioParsed(fn func(models.ScenarioRecord)) {
 	w.onScenarioParsed = fn
 }
 
-func (w *Watcher) Clear() {
-	w.lifecycleMu.Lock()
-	defer w.lifecycleMu.Unlock()
-	w.stopLocked()
-	w.mu.Lock()
-	w.seen = make(map[string]struct{})
-	w.recent = nil
-	w.mu.Unlock()
-	w.forgetPlays()
-}
-
 func (w *Watcher) forgetPlays() {
 	w.historyMu.Lock()
 	defer w.historyMu.Unlock()
 	w.playCacheMu.Lock()
-	w.playCache = make(map[string]playCacheEntry)
-	w.playCacheLoaded = false
+	defer w.playCacheMu.Unlock()
+	w.playCache = nil
 	w.histories = nil
-	w.playCacheMu.Unlock()
 }
 
 func (w *Watcher) watch(run *watchRun) {
@@ -194,13 +191,8 @@ func (w *Watcher) watch(run *watchRun) {
 		if run.fs != nil {
 			_ = run.fs.Close()
 		}
-		w.mu.Lock()
-		w.running = false
-		w.mu.Unlock()
 	}()
-	if run.cfg.ParseExistingOnStart {
-		_ = w.scanOnceContext(run.ctx, true)
-	}
+	_ = w.scanOnceContext(run.ctx, true)
 	close(run.initialized)
 	if run.ctx.Err() != nil {
 		return
@@ -222,29 +214,12 @@ func (w *Watcher) watch(run *watchRun) {
 		failures = run.fs.Errors
 	}
 	pending := make(map[string]time.Time)
-	timer := time.NewTimer(time.Hour)
-	if !timer.Stop() {
-		<-timer.C
-	}
-	defer timer.Stop()
 	var ready <-chan time.Time
 	arm := func() {
-		if !timer.Stop() {
-			select {
-			case <-timer.C:
-			default:
-			}
-		}
 		ready = nil
-		var next time.Time
-		for _, deadline := range pending {
-			if next.IsZero() || deadline.Before(next) {
-				next = deadline
-			}
-		}
-		if !next.IsZero() {
-			timer.Reset(time.Until(next))
-			ready = timer.C
+		if len(pending) > 0 {
+			next := slices.MinFunc(slices.Collect(maps.Values(pending)), time.Time.Compare)
+			ready = time.After(time.Until(next))
 		}
 	}
 	for {
@@ -259,10 +234,7 @@ func (w *Watcher) watch(run *watchRun) {
 			if event.Op&(fsnotify.Create|fsnotify.Write) == 0 || !isKovaaksStatsFile(filepath.Base(event.Name)) {
 				continue
 			}
-			w.mu.RLock()
-			_, known := w.seen[event.Name]
-			w.mu.RUnlock()
-			if !known {
+			if !w.known(event.Name) {
 				pending[event.Name] = time.Now().Add(debounce)
 				arm()
 			}
@@ -287,26 +259,26 @@ func (w *Watcher) watch(run *watchRun) {
 }
 
 func (w *Watcher) processNewFileContext(ctx context.Context, fullPath string) {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || w.known(fullPath) {
 		return
 	}
-	w.mu.RLock()
-	_, known := w.seen[fullPath]
-	w.mu.RUnlock()
-	if known {
-		return
-	}
-	rec, err := w.parseFile(fullPath)
-	if err != nil {
-		w.errorf("parse error for %s: %v", fullPath, err)
-		return
-	}
-	if w.applyParsedContext(ctx, rec) {
-		w.cachePut(fullPath, rec)
+	plays := w.parsePlays(ctx, []statsPath{{fullPath, modTimeOf(fullPath)}})
+	if plays[0] != nil && w.applyParsedContext(ctx, *plays[0]) {
+		w.cachePut(*plays[0])
 	}
 }
 
-func (w *Watcher) applyParsedContext(ctx context.Context, rec models.ScenarioRecord) bool {
+// modTimeOf returns a file's modtime in unix nanos, or 0 when it cannot be read.
+func modTimeOf(path string) int64 {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return info.ModTime().UnixNano()
+}
+
+func (w *Watcher) applyParsedContext(ctx context.Context, play playCacheEntry) bool {
+	rec := play.record()
 	w.mu.Lock()
 	if ctx.Err() != nil {
 		w.mu.Unlock()
@@ -331,6 +303,14 @@ func (w *Watcher) applyParsedContext(ctx context.Context, rec models.ScenarioRec
 	return true
 }
 
+// known reports whether a file was already applied, or skipped by the startup limit.
+func (w *Watcher) known(path string) bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	_, ok := w.seen[path]
+	return ok
+}
+
 func (w *Watcher) config() models.WatcherConfig {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -339,61 +319,31 @@ func (w *Watcher) config() models.WatcherConfig {
 
 // --- helpers ---
 
-// fileRec pairs a stats file path with its play timestamp, used to sort a scan
-// batch by play date (not filename) before applying the parse limit.
-type fileRec struct {
-	path string
-	t    time.Time
-}
-
-// scanOnce lists directory and emits events for newly discovered files.
+// scanOnceContext lists the folder and applies newly discovered files in play order.
 func (w *Watcher) scanOnceContext(ctx context.Context, includeAll bool) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	cfg := w.config()
-	entries, err := os.ReadDir(cfg.Path)
+	// Unless a full scan is forced, skip files we've already processed. This avoids
+	// expensive regex parsing on thousands of files every poll interval.
+	skip := w.known
+	if includeAll {
+		skip = nil
+	}
+	files, err := listScenarioFiles(cfg.Path, skip)
 	if err != nil {
 		return err
 	}
-	// Build list with parsed timestamps so we can sort by date, not filename
-	var files []fileRec
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		if !isKovaaksStatsFile(name) {
-			continue
-		}
-		full := filepath.Join(cfg.Path, name)
-
-		// Optimization: If we're not forcing a re-scan, skip files we've already processed.
-		// This avoids expensive regex parsing on thousands of files every poll interval.
-		if !includeAll {
-			w.mu.RLock()
-			_, known := w.seen[full]
-			w.mu.RUnlock()
-			if known {
-				continue
-			}
-		}
-
-		info, err := parser.ParseFilename(name)
-		if err != nil {
-			continue
-		}
-		files = append(files, fileRec{path: full, t: info.DatePlayed})
-	}
-	// Sort by time ascending (oldest first)
-	sort.Slice(files, func(i, j int) bool { return files[i].t.Before(files[j].t) })
+	// Oldest first, by play date and not filename.
+	slices.SortStableFunc(files, func(a, b scenarioFile) int { return a.info.DatePlayed.Compare(b.info.DatePlayed) })
 	// If includeAll with a limit, restrict to last N files
 	if includeAll && cfg.ParseExistingLimit > 0 && len(files) > cfg.ParseExistingLimit {
 		// mark older files as seen so we don't parse them later
 		older := files[:len(files)-cfg.ParseExistingLimit]
 		w.mu.Lock()
-		for _, fr := range older {
-			w.seen[fr.path] = struct{}{}
+		for _, f := range older {
+			w.seen[f.path] = struct{}{}
 		}
 		w.mu.Unlock()
 		// keep only the last N files for parsing now
@@ -404,282 +354,157 @@ func (w *Watcher) scanOnceContext(ctx context.Context, includeAll bool) error {
 	// and apply results in the original sorted order. Only this path is
 	// parallelized; the live fsnotify path stays one-at-a-time.
 	if includeAll {
-		w.scanBatchContext(ctx, pathsOf(files))
+		w.scanBatchContext(ctx, files)
 		return nil
 	}
 
 	// Incremental poll: surface newly discovered files one at a time.
-	for _, fr := range files {
-		full := fr.path
-		w.mu.RLock()
-		_, known := w.seen[full]
-		w.mu.RUnlock()
-		if known {
-			continue
-		}
-		w.processNewFileContext(ctx, full)
+	for _, f := range files {
+		w.processNewFileContext(ctx, f.path)
 	}
 	return nil
 }
 
-// pathsOf projects the sorted file list to its paths, preserving order.
-func pathsOf(files []fileRec) []string {
-	paths := make([]string, len(files))
-	for i, fr := range files {
-		paths[i] = fr.path
-	}
-	return paths
-}
-
-// parseJob names a single file to parse and the slot its result belongs in, so
-// concurrent workers can write results back in the original sorted order.
-type parseJob struct {
-	idx  int
-	path string
-}
-
-// scanBatch parses a sorted batch of stats files concurrently and applies the
-// results in order. Files whose modtime matches a fresh play-cache entry are
-// reconstructed without parsing; the rest are parsed by a bounded worker pool.
-// State application (recent/seen/emit) stays sequential and in sorted order, so
-// observable behavior matches the old one-at-a-time scan — only faster.
-func (w *Watcher) scanBatchContext(ctx context.Context, paths []string) {
-	w.ensurePlayCacheLoaded()
-
-	n := len(paths)
-	if n == 0 {
+// scanBatchContext reads a sorted batch of stats files, taking unchanged ones from
+// the caches, and applies them sequentially in that order.
+func (w *Watcher) scanBatchContext(ctx context.Context, files []scenarioFile) {
+	if len(files) == 0 {
 		return
 	}
-
-	recs := make([]*models.ScenarioRecord, n)
-	modTimes := make([]int64, n)
-	var jobs []parseJob
-	hits := make(map[int]playCacheEntry)
+	plays := make(map[string]playCacheEntry, len(files))
 	archives := make(map[string]map[string]playCacheEntry)
-
-	// Partition into cache hits (reconstruct, no parse) and misses (parse pool).
-	for i, path := range paths {
-		if fi, err := os.Stat(path); err == nil {
-			modTimes[i] = fi.ModTime().UnixNano()
-		}
-		e, ok := w.cachedPlay(path, modTimes[i])
-		if !ok && w.cacheSvc != nil {
-			if info, err := parser.ParseFilename(filepath.Base(path)); err == nil {
-				file := historyFile(filepath.Dir(path), info.ScenarioName)
-				if archives[file] == nil {
-					w.historyMu.Lock()
-					archives[file] = maps.Clone(w.loadHistory(file))
-					w.historyMu.Unlock()
-				}
-				e, ok = archives[file][path]
-				ok = ok && e.Stats != nil && entryFresh(e, modTimes[i])
+	var missing []statsPath
+	for _, f := range files {
+		modTime := modTimeOf(f.path)
+		e, ok := w.cachedPlay(f.path, modTime)
+		if !ok {
+			file := historyFile(filepath.Dir(f.path), f.info.ScenarioName)
+			if archives[file] == nil {
+				w.historyMu.Lock()
+				archives[file] = maps.Clone(w.loadHistory(file))
+				w.historyMu.Unlock()
 			}
+			e, ok = archives[file][f.path]
+			ok = ok && entryFresh(e, modTime)
 		}
 		if ok {
-			hits[i] = e
-			recs[i] = &models.ScenarioRecord{FilePath: path, FileName: e.FileName, Stats: cloneStats(e.Stats)}
-			continue
+			plays[f.path] = e
+		} else {
+			missing = append(missing, statsPath{f.path, modTime})
 		}
-		jobs = append(jobs, parseJob{idx: i, path: path})
 	}
-
-	w.parseInParallelContext(ctx, jobs, recs)
-
-	// Apply sequentially in sorted order and rebuild the cache from exactly the
-	// set this scan processed (which prunes it to the same newest-N bound).
-	entries := make([]playCacheEntry, 0, n)
-	for i := range paths {
-		rec := recs[i]
-		if rec == nil {
-			continue // parse failed or file vanished; it will be retried next scan
-		}
-		if w.applyParsedContext(ctx, *rec) {
-			if e, ok := hits[i]; ok {
-				entries = append(entries, e)
-			} else {
-				entries = append(entries, recordToEntry(*rec, modTimes[i]))
-			}
+	for _, play := range w.parsePlays(ctx, missing) {
+		if play != nil { // else it failed or vanished; the next scan retries it
+			plays[play.FilePath] = *play
 		}
 	}
 
-	if ctx.Err() == nil && (len(hits) != n || len(archives) > 0 || len(entries) != w.playCount()) {
-		w.replacePlayCache(entries)
+	// Keep exactly what this scan applied, which prunes the cache to the same
+	// newest-N bound.
+	applied := make(map[string]playCacheEntry, len(files))
+	for _, f := range files {
+		if play, ok := plays[f.path]; ok && w.applyParsedContext(ctx, play) {
+			applied[f.path] = play
+		}
+	}
+	w.playCacheMu.Lock()
+	defer w.playCacheMu.Unlock()
+	if ctx.Err() == nil && (len(archives) > 0 || len(applied) != len(w.playCache)) {
+		w.playCache = applied
+		w.savePlaysLocked()
 	}
 }
 
-// parseInParallel runs parseFile for each job on a bounded worker pool, writing
-// each result into a distinct reserved slot without additional locking.
-func (w *Watcher) parseInParallel(jobs []parseJob, out []*models.ScenarioRecord) {
-	w.parseInParallelContext(context.Background(), jobs, out)
-}
-
-func (w *Watcher) parseInParallelContext(ctx context.Context, jobs []parseJob, out []*models.ScenarioRecord) {
-	if len(jobs) == 0 {
-		return
-	}
-
-	workers := goruntime.NumCPU()
-	if workers > maxScanWorkers {
-		workers = maxScanWorkers
-	}
-	if workers > len(jobs) {
-		workers = len(jobs)
-	}
-	if workers < 1 {
-		workers = 1
-	}
-
-	ch := make(chan parseJob)
+// parsePlays parses files on a bounded worker pool. Results line up with files; nil
+// marks one that could not be parsed.
+func (w *Watcher) parsePlays(ctx context.Context, files []statsPath) []*playCacheEntry {
+	out := make([]*playCacheEntry, len(files))
+	next := make(chan int)
 	var wg sync.WaitGroup
-	for i := 0; i < workers; i++ {
+	for range min(goruntime.NumCPU(), maxScanWorkers, len(files)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for j := range ch {
-				if ctx.Err() != nil {
-					return
-				}
-				rec, err := w.parseFile(j.path)
+			for i := range next {
+				play, err := w.parseFile(files[i].path)
 				if err != nil {
-					w.errorf("parse error for %s: %v", j.path, err)
+					w.errorf("parse error for %s: %v", files[i].path, err)
 					continue
 				}
-				out[j.idx] = &rec
+				play.ModTime = files[i].modTime
+				out[i] = &play
 			}
 		}()
 	}
-sendJobs:
-	for _, j := range jobs {
-		select {
-		case <-ctx.Done():
-			break sendJobs
-		case ch <- j:
+	for i := range files {
+		if ctx.Err() != nil {
+			break
 		}
+		next <- i
 	}
-	close(ch)
+	close(next)
 	wg.Wait()
-}
-
-func (w *Watcher) playCount() int {
-	w.playCacheMu.Lock()
-	defer w.playCacheMu.Unlock()
-	return len(w.playCache)
+	return out
 }
 
 func (w *Watcher) cachedPlay(path string, modNanos int64) (playCacheEntry, bool) {
 	w.playCacheMu.Lock()
 	defer w.playCacheMu.Unlock()
+	w.ensurePlaysLocked()
 	e, ok := w.playCache[path]
-	return e, ok && e.Stats != nil && entryFresh(e, modNanos)
+	return e, ok && entryFresh(e, modNanos)
 }
 
-// ensurePlayCacheLoaded lazily loads plays.json once. On any problem (missing,
-// unreadable, malformed JSON, or schema-version mismatch) it treats the cache as
-// empty, deletes the file, and lets the scan re-parse from raw files. That is the
-// entire invalidation story — there is deliberately no repair logic.
-func (w *Watcher) ensurePlayCacheLoaded() {
+func (w *Watcher) ensurePlaysLocked() {
+	if w.playCache == nil {
+		w.playCache = w.readPlays(playCacheFileName)
+	}
+}
+
+// cachePut upserts a single freshly-parsed play (live path) and saves.
+func (w *Watcher) cachePut(play playCacheEntry) {
 	w.playCacheMu.Lock()
 	defer w.playCacheMu.Unlock()
-	if w.playCacheLoaded {
-		return
-	}
-	w.playCacheLoaded = true
-	w.playCache = make(map[string]playCacheEntry)
-
-	if w.cacheSvc == nil || !w.cacheSvc.Exists(playCacheFileName) {
-		return
-	}
-
-	var pf playCacheFile
-	if err := w.cacheSvc.Load(playCacheFileName, &pf); err != nil {
-		w.discardPlayCacheFileLocked("unreadable or malformed: %v", err)
-		return
-	}
-	m, ok := mapFromFile(pf)
-	if !ok {
-		w.discardPlayCacheFileLocked("schema version mismatch (have %d, want %d)", pf.SchemaVersion, playCacheSchemaVersion)
-		return
-	}
-	w.playCache = m
+	w.ensurePlaysLocked()
+	w.playCache[play.FilePath] = play
+	w.savePlaysLocked()
 }
 
-// discardPlayCacheFileLocked logs why the cache is being dropped and deletes it.
-// Must be called with playCacheMu held.
-func (w *Watcher) discardPlayCacheFileLocked(reason string, args ...any) {
-	w.warnf("play cache discarded ("+reason+"); re-parsing from raw files", args...)
+// savePlaysLocked prunes the cache to the same newest-N set the startup scan uses,
+// so memory stays bounded too, and rewrites plays.json.
+func (w *Watcher) savePlaysLocked() {
+	entries := boundedEntries(w.playCache, w.config().ParseExistingLimit)
+	w.playCache = byPath(entries)
+	w.writePlays(playCacheFileName, entries)
+}
+
+// readPlays loads a file of cached plays. Anything unusable (missing, malformed or
+// from another schema version) is empty, so the plays are parsed again.
+func (w *Watcher) readPlays(file string) map[string]playCacheEntry {
+	var data playCacheFile
 	if w.cacheSvc != nil {
-		if err := w.cacheSvc.Delete(playCacheFileName); err != nil {
-			w.warnf("failed to delete stale play cache: %v", err)
+		if err := w.cacheSvc.Load(file, &data); err != nil && !os.IsNotExist(err) {
+			w.warnf("%s unreadable, re-parsing its stats files: %v", file, err)
 		}
 	}
-}
-
-// replacePlayCache swaps the in-memory cache for exactly the entries a full scan
-// produced, then flushes to disk. Because the scan already selected the newest-N
-// files, this prunes the persisted cache to the same bound.
-func (w *Watcher) replacePlayCache(entries []playCacheEntry) {
-	w.playCacheMu.Lock()
-	m := make(map[string]playCacheEntry, len(entries))
-	for _, e := range entries {
-		m[e.FilePath] = e
+	if data.SchemaVersion != playCacheSchemaVersion {
+		return make(map[string]playCacheEntry)
 	}
-	w.playCache = m
-	w.playCacheLoaded = true
-	w.playCacheMu.Unlock()
-	w.flushPlayCache()
+	return byPath(data.Entries)
 }
 
-// cachePut upserts a single freshly-parsed record (live path) and flushes. It
-// keeps the cache bounded to the same newest-N set the startup scan uses.
-func (w *Watcher) cachePut(fullPath string, rec models.ScenarioRecord) {
+func (w *Watcher) writePlays(file string, entries []playCacheEntry) {
 	if w.cacheSvc == nil {
 		return
 	}
-	w.ensurePlayCacheLoaded()
-
-	var modNanos int64
-	if fi, err := os.Stat(fullPath); err == nil {
-		modNanos = fi.ModTime().UnixNano()
-	}
-
-	w.playCacheMu.Lock()
-	if w.playCache == nil {
-		w.playCache = make(map[string]playCacheEntry)
-	}
-	w.playCache[fullPath] = recordToEntry(rec, modNanos)
-	w.playCacheMu.Unlock()
-
-	w.flushPlayCache()
-}
-
-// flushPlayCache writes the whole cache to plays.json (a full rewrite — the file
-// is small). It also prunes the in-memory map to the persisted newest-N set so
-// memory stays bounded across a long session of live adds.
-func (w *Watcher) flushPlayCache() {
-	if w.cacheSvc == nil {
-		return
-	}
-	w.playCacheMu.Lock()
-	defer w.playCacheMu.Unlock()
-	entries := boundedEntries(w.playCache, w.config().ParseExistingLimit)
-	m := make(map[string]playCacheEntry, len(entries))
-	for _, e := range entries {
-		m[e.FilePath] = e
-	}
-	w.playCache = m
-
-	if err := w.cacheSvc.Save(playCacheFileName, playCacheFile{
-		SchemaVersion: playCacheSchemaVersion,
-		Entries:       entries,
-	}); err != nil {
-		w.warnf("failed to write play cache: %v", err)
+	if err := w.cacheSvc.Save(file, playCacheFile{playCacheSchemaVersion, entries}); err != nil {
+		w.warnf("failed to write %s: %v", file, err)
 	}
 }
 
 // augmentStats derives and normalizes additional fields on a parsed stats map
 // (Accuracy, Real Avg TTK, cm/360, Date Played, Duration) using the filename
-// info and per-kill events. It mutates stats in place. Both parseFile and
-// GetScenarioHistory rely on this so derived values stay identical.
+// info and per-kill events. It mutates stats in place.
 func augmentStats(info parser.FilenameInfo, stats map[string]any, events [][]string) {
 	// Augment stats with derived fields
 	stats["Date Played"] = info.DatePlayed.Format(time.RFC3339)
@@ -745,25 +570,18 @@ func cm360(scale string, horizSens float64) float64 {
 	return horizSens
 }
 
-func parseFile(fullPath string) (models.ScenarioRecord, error) {
-	info, err := parser.ParseFilename(filepath.Base(fullPath))
+func parseFile(fullPath string) (playCacheEntry, error) {
+	name := filepath.Base(fullPath)
+	info, err := parser.ParseFilename(name)
 	if err != nil {
-		return models.ScenarioRecord{}, err
+		return playCacheEntry{}, err
 	}
 	events, stats, err := parser.ParseStatsFile(fullPath)
 	if err != nil {
-		return models.ScenarioRecord{}, err
+		return playCacheEntry{}, err
 	}
-
 	augmentStats(info, stats, events)
-
-	rec := models.ScenarioRecord{
-		FilePath: fullPath,
-		FileName: filepath.Base(fullPath),
-		Stats:    stats,
-		Events:   events,
-	}
-	return rec, nil
+	return playCacheEntry{FilePath: fullPath, FileName: name, Stats: stats, Training: summarizeRun(info, stats, events)}, nil
 }
 
 // deriveScenarioWindow attempts to compute the [start, end] timespan of a scenario.
@@ -817,21 +635,13 @@ func parseTODOnDate(s string, date time.Time) (time.Time, bool) {
 // GetPlayCounts returns a map of scenario name -> total play count
 // by scanning all filenames in the stats directory (no CSV parsing).
 func (w *Watcher) GetPlayCounts() map[string]int {
-	cfg := w.config()
-	entries, err := os.ReadDir(cfg.Path)
+	files, err := listScenarioFiles(w.config().Path, nil)
 	if err != nil {
 		return nil
 	}
 	counts := make(map[string]int)
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		info, err := parser.ParseFilename(e.Name())
-		if err != nil {
-			continue
-		}
-		counts[info.ScenarioName]++
+	for _, f := range files {
+		counts[f.info.ScenarioName]++
 	}
 	return counts
 }
@@ -842,29 +652,37 @@ type scenarioFile struct {
 	info parser.FilenameInfo
 }
 
-// matchingScenarioFiles discovers only filenames; callers apply their limit
-// before opening CSV data. Equal play timestamps have a deterministic path tie.
-func matchingScenarioFiles(dir, scenarioName string) ([]scenarioFile, error) {
+// listScenarioFiles returns the stats files directly in dir, in filename order,
+// without those skip reports. A nil skip keeps every file; otherwise it is asked
+// before the filename is parsed.
+func listScenarioFiles(dir string, skip func(path string) bool) ([]scenarioFile, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
 	var files []scenarioFile
-	for _, entry := range entries {
-		if entry.IsDir() {
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if e.IsDir() || (skip != nil && skip(path)) {
 			continue
 		}
-		info, err := parser.ParseFilename(entry.Name())
-		if err == nil {
-			files = append(files, scenarioFile{path: filepath.Join(dir, entry.Name()), info: info})
+		if info, err := parser.ParseFilename(e.Name()); err == nil {
+			files = append(files, scenarioFile{path: path, info: info})
 		}
 	}
+	return files, nil
+}
+
+// matchingScenarioFiles discovers only filenames; callers apply their limit
+// before opening CSV data. Equal play timestamps have a deterministic path tie.
+func matchingScenarioFiles(dir, scenarioName string) ([]scenarioFile, error) {
+	files, err := listScenarioFiles(dir, nil)
+	if err != nil {
+		return nil, err
+	}
 	matches := filesForScenario(files, scenarioName)
-	sort.Slice(matches, func(i, j int) bool {
-		if matches[i].info.DatePlayed.Equal(matches[j].info.DatePlayed) {
-			return matches[i].path < matches[j].path
-		}
-		return matches[i].info.DatePlayed.After(matches[j].info.DatePlayed)
+	slices.SortFunc(matches, func(a, b scenarioFile) int {
+		return cmp.Or(b.info.DatePlayed.Compare(a.info.DatePlayed), cmp.Compare(a.path, b.path))
 	})
 	return matches, nil
 }
@@ -911,21 +729,10 @@ func (w *Watcher) GetLastScores(scenarioName string, limit int) []models.Scenari
 	return scores
 }
 
-// cloneStats returns a shallow copy of a stats map. Values are primitives
-// (numbers/strings) so a shallow copy fully isolates the caller from the cache.
-func cloneStats(stats map[string]any) map[string]any {
-	out := make(map[string]any, len(stats))
-	for k, v := range stats {
-		out[k] = v
-	}
-	return out
-}
-
 // GetScenarioHistory returns the full play history for a specific scenario by
 // scanning the stats directory for matching filenames, sorting newest-first, and
 // parsing each match. Unlike GetRecent it is not bounded by ParseExistingLimit,
-// so play counts agree with GetPlayCounts. Records omit Events (to keep the IPC
-// payload small) but populate the derived stats identically to parseFile.
+// so play counts agree with GetPlayCounts. Derived stats are those of parseFile.
 func (w *Watcher) GetScenarioHistory(scenarioName string) []models.ScenarioRecord {
 	matches, err := matchingScenarioFiles(w.config().Path, scenarioName)
 	if err != nil {
@@ -936,11 +743,7 @@ func (w *Watcher) GetScenarioHistory(scenarioName string) []models.ScenarioRecor
 }
 
 func cloneRecord(rec models.ScenarioRecord) models.ScenarioRecord {
-	rec.Stats = cloneStats(rec.Stats)
-	rec.Events = slices.Clone(rec.Events)
-	for i := range rec.Events {
-		rec.Events[i] = slices.Clone(rec.Events[i])
-	}
+	rec.Stats = maps.Clone(rec.Stats)
 	return rec
 }
 
@@ -961,26 +764,6 @@ func (w *Watcher) GetRecent(limit int) []models.ScenarioRecord {
 		out[i] = cloneRecord(w.recent[total-1-i])
 	}
 	return out
-}
-
-// IsRunning indicates if the watcher loop is active.
-func (w *Watcher) IsRunning() bool {
-	w.mu.RLock()
-	defer w.mu.RUnlock()
-	return w.running
-}
-
-// UpdateConfig safely updates the watcher configuration while stopped.
-func (w *Watcher) UpdateConfig(cfg models.WatcherConfig) error {
-	w.lifecycleMu.Lock()
-	defer w.lifecycleMu.Unlock()
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.running {
-		return errors.New("cannot update config while running")
-	}
-	w.cfg = cfg
-	return nil
 }
 
 // isKovaaksStatsFile reports whether a filename looks like a Kovaak's exported stats csv.

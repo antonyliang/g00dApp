@@ -3,11 +3,12 @@ import { useState } from 'react'
 import product from '../../../../../product.json'
 import { BrowserOpenURL } from '../../../../wailsjs/runtime'
 import { Button } from '../../../components/shared/Button'
-import { checkForUpdate, installUpdate, type AppRelease } from '../../../lib/internal'
+import { checkForUpdate, installUpdate } from '../../../lib/internal'
+import type { updater } from '../../../../wailsjs/go/models'
 
 type UpdateState =
   | { phase: 'idle' | 'checking' | 'current' | 'installing' }
-  | { phase: 'available'; release: AppRelease }
+  | { phase: 'available'; release: updater.Release }
   | { phase: 'error'; message: string }
 
 type Props = { unsaved: boolean; saving: boolean }

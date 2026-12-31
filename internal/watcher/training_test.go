@@ -60,15 +60,15 @@ func TestTrainingTime(t *testing.T) {
 func TestSummarizeRun(t *testing.T) {
 	info := parser.FilenameInfo{ScenarioName: "From Filename", DatePlayed: at(t, "2025-10-28 00:00:30")}
 
-	got := summarizeRun(info, 7, map[string]any{"Scenario": "✦ Named", "Score": 12, "Challenge Start": "23:59:30"}, nil)
-	want := trainingRun{ModTime: 7, Scenario: "✦ Named", Day: "2025-10-27", Seconds: 60, Score: ptr(12)}
+	got := summarizeRun(info, map[string]any{"Scenario": "✦ Named", "Score": 12, "Challenge Start": "23:59:30"}, nil)
+	want := trainingRun{Scenario: "✦ Named", Day: "2025-10-27", Seconds: 60, Score: ptr(12), Completed: "2025-10-28 00:00:30"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 
 	// A numeric scenario name is coerced by the parser, so the filename is used.
 	// NaN cannot be sent as JSON, so it must not count as a score.
-	got = summarizeRun(info, 7, map[string]any{"Scenario": 1234, "Score": math.NaN()}, nil)
+	got = summarizeRun(info, map[string]any{"Scenario": 1234, "Score": math.NaN()}, nil)
 	if got.Scenario != "From Filename" || got.Score != nil {
 		t.Fatalf("got %+v", got)
 	}
@@ -227,9 +227,8 @@ func TestGetTrainingStats_CacheBelongsToOneFolder(t *testing.T) {
 	}
 	w := trainingWatcher(dirs[0], cache.NewService())
 	totals(t, w)
-	if err := w.UpdateConfig(models.WatcherConfig{Path: dirs[1]}); err != nil {
-		t.Fatal(err)
-	}
+	w.Reconfigure(models.WatcherConfig{Path: dirs[1]})
+	t.Cleanup(w.Stop)
 	if _, seconds, _ := totals(t, w); seconds != 30 {
 		t.Fatalf("second folder reported %v s, want 30", seconds)
 	}

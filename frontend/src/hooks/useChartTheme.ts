@@ -41,23 +41,8 @@ const FALLBACK: ChartTheme = {
 
 let cachedTheme: ChartTheme = FALLBACK
 
-function isSameTheme(a: ChartTheme, b: ChartTheme) {
-  return a.textPrimary === b.textPrimary
-    && a.textSecondary === b.textSecondary
-    && a.grid === b.grid
-    && a.tooltipBg === b.tooltipBg
-    && a.tooltipBorder === b.tooltipBorder
-    && a.accent === b.accent
-    && a.accentSoft === b.accentSoft
-    && a.success === b.success
-    && a.successSoft === b.successSoft
-    && a.warning === b.warning
-    && a.warningSoft === b.warningSoft
-    && a.danger === b.danger
-    && a.dangerSoft === b.dangerSoft
-    && a.neutral === b.neutral
-    && a.neutralSoft === b.neutralSoft
-    && a.contrast === b.contrast
+function isSameTheme(a: ChartTheme, b: ChartTheme): boolean {
+  return (Object.keys(FALLBACK) as (keyof ChartTheme)[]).every(key => a[key] === b[key])
 }
 
 function resolve(): ChartTheme {
@@ -99,20 +84,13 @@ function resolve(): ChartTheme {
 }
 
 function subscribe(cb: () => void) {
-  if (typeof window === 'undefined') return () => { }
-  const handler = () => cb()
-  window.addEventListener(THEME_CHANGED_EVENT, handler)
-  // Also refresh when storage theme changes (e.g., another tab)
-  window.addEventListener('storage', handler)
-  return () => {
-    window.removeEventListener(THEME_CHANGED_EVENT, handler)
-    window.removeEventListener('storage', handler)
-  }
+  window.addEventListener(THEME_CHANGED_EVENT, cb)
+  return () => window.removeEventListener(THEME_CHANGED_EVENT, cb)
 }
 
 /**
  * Resolve chart theme colors from CSS variables with live updates when the
- * theme changes. Safe for SSR via a fallback snapshot.
+ * theme changes. Tests that render to static markup use the fallback snapshot.
  */
 export function useChartTheme(): ChartTheme {
   return useSyncExternalStore(subscribe, resolve, () => FALLBACK)

@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { Bar } from 'react-chartjs-2'
 import { useChartTheme } from '../../hooks/useChartTheme'
 import type { TrainingWeek } from '../../lib/analysis/training'
+import { tooltipColors } from '../../lib/chartOptions'
 import { formatDate, formatDuration, pluralize } from '../../lib/utils'
 import { ChartBox } from '../shared/ChartBox'
 
@@ -28,11 +29,7 @@ export function WeeklyPlaytimeChart({ weeks }: { weeks: TrainingWeek[] }) {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: colors.tooltipBg,
-        titleColor: colors.textPrimary,
-        bodyColor: colors.textSecondary,
-        borderColor: colors.tooltipBorder,
-        borderWidth: 1,
+        ...tooltipColors(colors),
         displayColors: false,
         callbacks: {
           title: ([item]) => `Week of ${item.label}`,

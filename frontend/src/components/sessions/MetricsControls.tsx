@@ -1,4 +1,4 @@
-import { SearchDropdown } from '../shared/SearchDropdown';
+import { Dropdown } from '../shared/Dropdown';
 import { SegmentedControl } from '../shared/SegmentedControl';
 import { Toggle } from '../shared/Toggle';
 
@@ -25,7 +25,8 @@ export function MetricsControls({
 }: MetricsControlsProps) {
   return (
     <div className="flex items-center gap-3 flex-wrap">
-      <SearchDropdown
+      <Dropdown
+        searchable
         label="Scenario"
         value={selectedName}
         onChange={(v: string) => onSelect(v)}
@@ -52,7 +53,6 @@ export function MetricsControls({
         checked={autoSelectLast}
         onChange={(v: boolean) => onToggleAuto(v)}
       />
-      {/* compare controls moved to the summary header for clearer placement */}
     </div>
   )
 }

@@ -70,5 +70,3 @@ function TrainingOverview({ stats }: { stats: TrainingStats }) {
     </div>
   )
 }
-
-export default StatsPage

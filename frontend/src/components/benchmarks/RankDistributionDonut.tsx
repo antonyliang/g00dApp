@@ -1,8 +1,11 @@
+import type { ChartOptions } from 'chart.js';
 import { useMemo } from 'react';
 import { Doughnut } from 'react-chartjs-2';
+import { scenariosIn, scenariosInCategory } from '../../lib/benchmarks/progress'
 import { rankCounts } from '../../lib/benchmarks/rankAnalysis'
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { usePageState } from '../../hooks/usePageState';
+import { tooltipColors } from '../../lib/chartOptions';
 import { CHART_DECIMALS } from '../../lib/constants';
 import { formatNumber } from '../../lib/utils';
 import type { Benchmark, BenchmarkProgress } from '../../types/ipc';
@@ -13,10 +16,9 @@ type RankDistributionDonutProps = {
   bench: Benchmark
   progress: BenchmarkProgress
   difficultyIndex: number
-  height?: number
 }
 
-export function RankDistributionDonut({ bench, progress, difficultyIndex, height = 360 }: RankDistributionDonutProps) {
+export function RankDistributionDonut({ bench, progress, difficultyIndex }: RankDistributionDonutProps) {
   const rankDefs = progress?.ranks || []
   const theme = useChartTheme()
 
@@ -32,11 +34,11 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex, height
   const cat = categories[categoryIndex]
   const groupIndex = cat?.groups?.[subIdx] ? subIdx : 0
   const scopeScenarios = useMemo(() => {
-    if (level === 'all') return categories.flatMap(c => c.groups.flatMap(g => g.scenarios))
+    if (level === 'all') return scenariosIn(progress)
     if (!cat) return []
-    if (level === 'category') return cat.groups.flatMap(g => g.scenarios)
+    if (level === 'category') return scenariosInCategory(cat)
     return cat.groups?.[groupIndex]?.scenarios ?? []
-  }, [categories, level, cat, groupIndex])
+  }, [progress, level, cat, groupIndex])
 
   const counts = useMemo(() => rankCounts(scopeScenarios, rankDefs.length), [scopeScenarios, rankDefs.length])
   const labels = useMemo(() => ['Unranked', ...rankDefs.map(r => r.name)], [rankDefs])
@@ -55,22 +57,15 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex, height
     ]
   }), [labels, counts, bgColors])
 
-  const options = useMemo(() => ({
+  const options = useMemo<ChartOptions<'doughnut'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: theme.tooltipBg,
-        titleColor: theme.textPrimary,
-        bodyColor: theme.textSecondary,
-        borderColor: theme.tooltipBorder,
-        borderWidth: 1,
+        ...tooltipColors(theme),
         callbacks: {
-          label: (ctx: any) => {
-            const v = ctx.parsed ?? ctx.raw ?? ctx.raw?.y ?? 0
-            return `${ctx.label}: ${formatNumber(Number(v ?? 0), CHART_DECIMALS.numTooltip)}`
-          }
+          label: ctx => `${ctx.label}: ${formatNumber(ctx.parsed, CHART_DECIMALS.numTooltip)}`,
         }
       },
     },
@@ -108,7 +103,7 @@ export function RankDistributionDonut({ bench, progress, difficultyIndex, height
           ]}
         />
       }
-      height={height}
+      height={360}
     >
       <div className="h-full flex flex-col">
         {/* Reserve fixed space for secondary selectors to avoid layout shift */}

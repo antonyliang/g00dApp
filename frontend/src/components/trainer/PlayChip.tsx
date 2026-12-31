@@ -14,7 +14,7 @@ export function PlayChip({ play }: { play: TrackedPlay }) {
   const cls = isPB
     ? 'bg-amber-400/20 text-warning border-amber-400 ring-1 ring-amber-400/60'
     : overflow
-      ? 'bg-surface-3 text-secondary border-border-secondary'
+      ? 'bg-surface-3 text-secondary border-secondary'
       : 'bg-emerald-500/15 text-success border-emerald-500/60'
 
   const title = [
