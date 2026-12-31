@@ -1,14 +1,14 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { useNow } from '../../hooks/useNow'
 import { usePageState } from '../../hooks/usePageState'
 import { useScenarioModifiers } from '../../hooks/useScenarioModifiers'
 import { useRatingRuns } from '../../hooks/useRatingRuns'
-import { aimRating, RATING_START_FAMILIES, RATING_WINDOW, type RatingHistory } from '../../lib/analysis/aimRating'
+import { aimRating, PROVISIONAL_START_FAMILIES, RATING_START_FAMILIES, RATING_WINDOW, type RatingHistory } from '../../lib/analysis/aimRating'
 import { localDateKey } from '../../lib/analysis/training'
 import { scenariosScenarioPath } from '../../lib/routes'
-import { formatDate, formatNumber, pluralize } from '../../lib/utils'
+import { formatDate, formatNumber, normalizeScenarioKey, pluralize } from '../../lib/utils'
 import { compareRating, signed, type Comparison, type Period } from './comparison'
 import { RatingChart } from './RatingChart'
 
@@ -19,18 +19,28 @@ const tone = (value: number) => value > 0 ? 'text-success' : value < 0 ? 'text-d
 export function AimRatingPage() {
   const { runs, error } = useRatingRuns()
   const today = localDateKey(useNow())
-  const { modifiers } = useScenarioModifiers()
-  const history = useMemo(() => runs && aimRating(runs, today, modifiers), [runs, today, modifiers])
+  const { modifiers, overrides } = useScenarioModifiers()
+  const history = useMemo(() => runs && aimRating(runs, today, modifiers, overrides), [runs, today, modifiers, overrides])
   const [period, setPeriod] = usePageState<Period>('period', 14)
+  const [includeEarly, setIncludeEarly] = usePageState('includeProvisional', false)
   if (error) return <p role="alert" className="p-6 text-center">Couldn’t read your rating history. Check the stats directory in Settings. {error}</p>
   if (!history) return <p role="status" className="p-6 text-center text-secondary">Reading your full training history…</p>
-  const comparison = compareRating(history.days, period)
+  const calibrationDate = history.days[0]?.date
+  const canIncludeEarly = calibrationDate && history.provisional.length > 1 &&
+    (period === 'all' || history.days.length <= period)
+  // Keep the provisional close on calibration day for its final contribution.
+  const days = !calibrationDate ? history.provisional
+    : canIncludeEarly && includeEarly ? history.provisional.concat(history.days.slice(1)) : history.days
+  const comparison = compareRating(days, period)
   return (
     <div className="h-full space-y-4 overflow-y-auto pr-1 text-sm">
       {comparison ? (
         <section className={panel} aria-label="Aim Rating history">
           <header className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
-            <h2 className="text-lg font-semibold">Aim Rating</h2>
+            <h2 className="flex items-center gap-2 text-lg font-semibold">
+              Aim Rating
+              {!calibrationDate && <span className="rounded bg-surface-3 px-2 py-1 text-xs text-accent-light">Provisional</span>}
+            </h2>
             <div role="group" aria-label="Comparison period" className="flex rounded-lg bg-surface p-1">
               {periods.map(p => (
                 <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}
@@ -47,26 +57,33 @@ export function AimRatingPage() {
                 <span className={'text-lg font-semibold ' + tone(comparison.points)}>{signed(comparison.points, 1)} pts</span>
                 <span className="text-xs text-secondary">{formatDate(comparison.first.date)} – {formatDate(comparison.last.date)}</span>
               </div>
-              <div className="relative h-[220px]">
-                <RatingChart days={comparison.days} />
+              <div className="relative h-[clamp(320px,42vh,520px)]">
+                <RatingChart days={comparison.days} calibrationDate={calibrationDate} />
               </div>
             </div>
             <Interpretation result={comparison} />
           </div>
           <div className="flex flex-wrap justify-between gap-2 border-t border-primary px-5 py-3 text-xs text-secondary">
-            <span>Personal baseline of 1,000 on {formatDate(history.days[0].date)} · {history.qualified} qualified families</span>
+            {calibrationDate
+              ? <span>Personal baseline of 1,000 on {formatDate(calibrationDate)} · {history.qualified} qualified families</span>
+              : <span>Early estimates can fluctuate. When you calibrate, the whole curve shifts so that day lands at 1,000.</span>}
+            {canIncludeEarly && <label className="flex cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={includeEarly} onChange={event => setIncludeEarly(event.target.checked)} />
+              Include provisional history
+            </label>}
             <span>Updates after midnight, local time</span>
           </div>
         </section>
-      ) : <Calibration history={history} />}
-      {comparison && <Contributions result={comparison} />}
+      ) : null}
+      {!calibrationDate && <Calibration history={history} />}
+      {comparison && <Contributions result={comparison} progress={history.progress} />}
       <RatingGuide />
     </div>
   )
 }
 
 function Interpretation({ result }: { result: Comparison }) {
-  const { percent, points, days, first, scenarios, improved, previousPoints } = result
+  const { percent, points, days, first, families, improved, previousPoints } = result
   const span = days.length - 1
   return (
     <aside className="space-y-3 rounded-lg bg-surface-3 p-4" aria-live="polite">
@@ -76,13 +93,13 @@ function Interpretation({ result }: { result: Comparison }) {
         <p className="mt-1 text-secondary">Change in measured performance{span > 0 && ' over ' + pluralize(span, 'day')}</p>
       </div>
       {points !== 0 ? <p className="leading-relaxed">
-        Across your rated scenarios, that’s equivalent to a typical score moving from <b>1,000</b> to <b>{formatNumber(1000 * (1 + percent / 100))}</b>.
+        Across your rated families, that’s equivalent to a typical score moving from <b>1,000</b> to <b>{formatNumber(1000 * (1 + percent / 100))}</b>.
         Individual results vary.
-      </p> : <p>{span === 0 ? 'Your baseline is set. Future changes will appear here.' : 'Your overall rating held steady.'}</p>}
+      </p> : <p>{span === 0 ? 'Future changes will appear here.' : 'Your overall rating held steady.'}</p>}
       <dl className="space-y-2 border-t border-secondary pt-3 text-xs">
         <div className="flex justify-between"><dt>Starting rating</dt><dd>{formatNumber(first.rating, 1)}</dd></div>
         {previousPoints !== null && <div className="flex justify-between"><dt>Previous {span} days</dt><dd>{signed(previousPoints, 1)} pts</dd></div>}
-        <div className="flex justify-between"><dt>Scenarios improved</dt><dd>{scenarios.length ? improved + ' of ' + scenarios.length + ' updated' : 'None updated'}</dd></div>
+        <div className="flex justify-between"><dt>Families improved</dt><dd>{families.length ? improved + ' of ' + families.length + ' updated' : 'None updated'}</dd></div>
       </dl>
     </aside>
   )
@@ -99,7 +116,12 @@ function RatingGuide() {
         </div>
         <div>
           <h3 className="mb-1 font-semibold text-primary">Which runs count?</h3>
-          <p>A new scenario takes 40 practice runs. Once its family has 40 plays on completed days, a variant needs only 24 practice runs. Each variant then establishes its own baseline over 40 effective runs. All sensitivities count together. Your rating starts at 1,000 when ten families qualify.</p>
+          <p>A new scenario takes 40 practice runs. Once its family has 40 plays on completed days, a variant needs only 24 practice runs. Each variant then establishes its own baseline over 40 effective runs. All sensitivities count together. Your calibrated rating starts at 1,000 when ten families qualify.</p>
+        </div>
+        <div>
+          <h3 className="mb-1 font-semibold text-primary">What does the dashed line mean?</h3>
+          <p>Provisional ratings start at 1,000 with three families. Each variant needs two training days, five practice runs (three for a familiar family) and eight effective runs. Its influence grows from 20% confidence at eight effective runs to 100% at 40.</p>
+          <p className="mt-2">The calibration marker anchors the earlier curve at 1,000 without changing its point gains. Select All time and include provisional history to see both stages together.</p>
         </div>
         <div>
           <h3 className="mb-1 font-semibold text-primary">How is performance measured?</h3>
@@ -107,7 +129,7 @@ function RatingGuide() {
         </div>
         <div>
           <h3 className="mb-1 font-semibold text-primary">How do families affect the total?</h3>
-          <p>We compare each variant with its own prior performance. Variants like BeanTS and BeanTS Larger share one family’s influence in proportion to their confidence. The strongest confidence sets the family’s total weight. Adjust grouping under Settings → Aim Rating.</p>
+          <p>We compare each variant with its own prior performance. Variants like BeanTS and BeanTS Larger share one family’s influence in proportion to their confidence. The strongest confidence sets the family’s total weight. Adjust grouping under Settings → Advanced → Aim Rating.</p>
           <p className="mt-2">We average proportional changes on a logarithmic scale. New baselines and unplayed scenarios contribute zero change. After 28 days away, their weight halves every 30 days. Each return run restores five percentage points for future updates, up to full weight. Time off alone never changes your rating.</p>
         </div>
       </div>
@@ -126,9 +148,13 @@ function Calibration({ history }: { history: RatingHistory }) {
   }
   return (
     <section className={panel + ' space-y-3 p-5'}>
-      <h2 className="text-lg font-semibold">Aim Rating</h2>
+      {history.provisional.length === 0 ? <>
+        <h2 className="text-lg font-semibold">Aim Rating</h2>
+        <p className="text-secondary">Provisional rating · {history.provisionalQualified} of {PROVISIONAL_START_FAMILIES} families ready. Train one variant per family on at least two days, with five practice runs followed by eight effective runs.</p>
+      </> : <h2 className="text-lg font-semibold">Calibration progress</h2>}
       <p className="text-2xl font-semibold">{history.qualified} of {RATING_START_FAMILIES} families qualified</p>
-      <p className="text-secondary">Your personal rating starts at 1,000. One variant qualifies a family. Each scenario needs 40 practice runs, or 24 once its family is familiar, then 40 effective runs at up to eight per day. Today’s runs count after midnight.</p>
+      <progress className="block h-1.5 w-full" aria-label="Families qualified for calibration" value={history.qualified} max={RATING_START_FAMILIES} />
+      <p className="text-secondary">Your calibrated rating starts at 1,000. One variant qualifies a family. Each scenario needs 40 practice runs, or 24 once its family is familiar, then 40 effective runs at up to eight per day. Today’s runs count after midnight.</p>
       {pending.length > 0 && <div>
         <h3 className="mb-2 font-semibold">Closest to qualifying</h3>
         {pending.map(p => <div key={p.name} className="flex flex-wrap justify-between gap-2 border-t border-primary py-2">
@@ -142,45 +168,91 @@ function Calibration({ history }: { history: RatingHistory }) {
   )
 }
 
-function Contributions({ result }: { result: Comparison }) {
-  const { scenarios } = result
-  const peak = Math.abs(scenarios[0]?.points ?? 0)
+function Contributions({ result, progress }: { result: Comparison; progress: RatingHistory['progress'] }) {
+  const { families } = result
+  const peak = Math.abs(families[0]?.points ?? 0)
+  const members = new Map<string, string[]>()
+  for (const { family, name } of progress) {
+    const names = members.get(family) ?? []
+    names.push(name)
+    members.set(family, names)
+  }
   return (
     <section className={panel + ' p-5'}>
-      <h2 className="text-lg font-semibold">Scenario contributions</h2>
-      {!scenarios.length ? <p className="mt-2 text-secondary">No qualified scenarios updated in this period. A new baseline starts contributing on its next training day.</p> : <>
-        <p className="mt-1 text-xs text-secondary">Start and end show estimated scores or gauntlet times. Performance compares those estimates. Points use each day’s weights, so the two can move in different directions.</p>
-        {/* One 2rem heading and up to ten 2.5rem rows. Reset the scroll on a period change. */}
-        <div key={result.first.date} className="mt-3 max-h-[27rem] overflow-auto" role="region" aria-label="Scenario contributions" tabIndex={0}>
+      <h2 className="text-lg font-semibold">Family contributions</h2>
+      {!families.length ? <p className="mt-2 text-secondary">No qualified families updated in this period. A new baseline starts contributing on its next training day.</p> : <>
+        <p className="mt-1 text-xs text-secondary">Family performance weights each variant by its daily confidence. Rating points also reflect the family’s share of your rating. Expand a family to see estimated scores or gauntlet times.</p>
+        <div key={result.first.date} className="mt-3 max-h-[27rem] overflow-auto" role="region" aria-label="Family contributions" tabIndex={0}>
           <table className="w-full border-separate border-spacing-0 whitespace-nowrap text-right text-sm">
             <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-secondary">
-              <tr>{['Scenario', 'Start', 'End', 'Performance', 'Rating points'].map(label =>
+              <tr>{['Scenario family', 'Variants', 'Start', 'End', 'Performance', 'Rating points'].map(label =>
                 <th key={label} className="h-8 pl-4 font-medium first:pl-0 first:text-left">{label}</th>)}</tr>
             </thead>
-            <tbody>
-              {scenarios.map(({name, before, after, mode, percent, points}) => (
-                <tr key={name} className="h-10 hover:bg-hover [&>*]:border-t [&>*]:border-primary">
-                  <th scope="row" className="text-left font-medium">
-                    <Link title={name} className="block max-w-[max(15rem,38vw)] truncate hover:text-accent-light hover:underline" to={scenariosScenarioPath(name)}>
-                      {name} <ArrowUpRight aria-hidden size={14} className="inline text-secondary" />
-                    </Link>
-                  </th>
-                  {[before, after].map((v, i) => <td key={i} className="pl-4">{formatNumber(v)}{mode === 'decay' && 's'}</td>)}
-                  <td className={'pl-4 ' + tone(percent)}>{signed(percent)}%</td>
-                  <td className={'w-44 pl-4 font-semibold ' + tone(points)}>
-                    <div className="flex items-center justify-end gap-2">
-                      <div aria-hidden className="hidden h-1.5 flex-1 justify-end sm:flex">
-                        <span className="rounded-full bg-current" style={{width: peak ? Math.abs(points) / peak * 100 + '%' : 0}} />
-                      </div>
-                      <span className="min-w-[4rem]">{signed(points)}</span>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {families.map(entry => <FamilyRows key={entry.family} entry={entry} peak={peak}
+              names={members.get(entry.family) ?? []} />)}
           </table>
         </div>
       </>}
     </section>
   )
+}
+
+type Family = Comparison['families'][number]
+const rowStyle = 'h-10 hover:bg-hover [&>*]:border-t [&>*]:border-primary'
+
+function FamilyRows({ entry, names, peak }: { entry: Family; names: string[]; peak: number }) {
+  const [expanded, setExpanded] = useState(false)
+  const { family, scenarios, percent, points } = entry
+  const grouped = names.length > 1
+  const label = names.find(name => normalizeScenarioKey(name) === family) ?? family
+  const updated = new Set(scenarios.map(s => s.name))
+  return <tbody>
+    <tr className={rowStyle}>
+      <th scope="row" className="text-left font-medium">
+        {grouped ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+          className="flex w-full items-center gap-2 text-left hover:text-accent-light">
+          <ChevronRight aria-hidden size={16} className={expanded ? 'rotate-90' : ''} />
+          <span className="max-w-[max(15rem,32vw)] truncate" title={label}>{label}</span>
+        </button> : <ScenarioLink name={scenarios[0].name} />}
+      </th>
+      <td className="pl-4 text-secondary">{names.length}</td>
+      {grouped ? <td colSpan={2} /> : <Estimates scenarios={scenarios} />}
+      <td className={'pl-4 ' + tone(percent)}>{signed(percent)}%</td>
+      <td className={'w-44 pl-4 font-semibold ' + tone(points)}>
+        <div className="flex items-center justify-end gap-2">
+          <div aria-hidden className="hidden h-1.5 flex-1 justify-end sm:flex">
+            <span className="rounded-full bg-current" style={{width: peak ? Math.abs(points) / peak * 100 + '%' : 0}} />
+          </div>
+          <span className="min-w-[4rem]">{signed(points)}</span>
+        </div>
+      </td>
+    </tr>
+    {expanded && grouped && <>
+      {scenarios.map(scenario => <tr key={scenario.mode + scenario.name} className={rowStyle + ' bg-surface'}>
+        <th scope="row" className="pl-6 text-left font-normal"><ScenarioLink name={scenario.name} /></th>
+        <td />
+        <Estimates scenarios={[scenario]} />
+        <td className={'pl-4 ' + tone(scenario.percent)}>{signed(scenario.percent)}%</td>
+        <td className={'pl-4 ' + tone(scenario.points)}>{signed(scenario.points)}</td>
+      </tr>)}
+      {names.filter(name => !updated.has(name)).map(name => <tr key={'idle' + name} className={rowStyle + ' bg-surface text-secondary'}>
+        <th scope="row" className="pl-6 text-left font-normal"><ScenarioLink name={name} /></th>
+        <td colSpan={5} className="pl-4 text-xs">No rating update</td>
+      </tr>)}
+    </>}
+  </tbody>
+}
+
+function ScenarioLink({ name }: { name: string }) {
+  return <Link title={name} className="block max-w-[max(15rem,32vw)] truncate hover:text-accent-light hover:underline"
+    to={scenariosScenarioPath(name)}>
+    {name} <ArrowUpRight aria-hidden size={14} className="inline text-secondary" />
+  </Link>
+}
+
+function Estimates({ scenarios }: { scenarios: Family['scenarios'] }) {
+  // An independent scenario may have both score and time estimates across calibration.
+  return <>{(['before', 'after'] as const).map(field => <td key={field} className="pl-4">
+    {scenarios.map(s => <div key={s.mode}>{formatNumber(s[field])}{s.mode === 'decay' && 's'}</div>)}
+  </td>)}</>
 }

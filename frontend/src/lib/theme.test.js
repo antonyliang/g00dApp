@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { applyTheme, getSavedTheme, resolveTheme, THEMES } from './theme'
 
 const style = document.createElement('style')
 beforeAll(() => {
@@ -10,7 +9,6 @@ beforeAll(() => {
 })
 afterAll(() => {
   style.remove()
-  document.documentElement.className = ''
 })
 
 // jsdom exposes unresolved aliases for custom properties. Resolve the palette's
@@ -34,28 +32,20 @@ function readable(text, background) {
   expect(ratio, text + ' on ' + background).toBeGreaterThanOrEqual(4.5)
 }
 
-it.each(THEMES)('keeps navigation and launch text readable with %s selected', theme => {
-  applyTheme(theme)
+it('keeps navigation and launch text readable', () => {
   readable('shell-text', 'shell-bg')
   readable('shell-muted', 'shell-bg')
   readable('shell-on-accent', 'shell-accent')
   expect(getComputedStyle(document.documentElement).getPropertyValue('--shell-border')).toBeTruthy()
 })
 
-it.each(['light', 'gruvbox-light', 'ocean', 'solarized-light'])('opens saved %s preferences in dark mode', theme => {
-  localStorage.setItem('g00dApp.theme', theme)
-  expect(getSavedTheme()).toBe('dark')
-  localStorage.removeItem('g00dApp.theme')
-})
-
-it('preserves supported palettes and defaults missing or unknown settings to dark', () => {
-  expect(resolveTheme('Nord')).toBe('nord')
-  expect(resolveTheme(null)).toBe('dark')
-  expect(resolveTheme('unknown')).toBe('dark')
+it('uses dark mode and Montserrat before any settings load', () => {
+  const root = getComputedStyle(document.documentElement)
+  expect(root.colorScheme).toBe('dark')
+  expect(root.getPropertyValue('--font-body')).toMatch(/^"Montserrat",/)
 })
 
 it('keeps goal status, labels and controls legible in dark mode', () => {
-  applyTheme('dark')
   for (const surface of ['bg-primary', 'bg-secondary', 'bg-tertiary']) {
     readable('text-primary', surface)
     readable('text-secondary', surface)

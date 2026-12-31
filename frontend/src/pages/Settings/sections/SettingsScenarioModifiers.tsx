@@ -1,22 +1,24 @@
+import { ScenarioFamilies } from './ScenarioFamilies'
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../../../components/shared/Button'
 import { useScenarioModifiers } from '../../../hooks/useScenarioModifiers'
-import { DEFAULT_MODIFIERS, discoverModifiers, scenarioFamilyKey } from '../../../lib/analysis/scenarioModifiers'
+import { DEFAULT_MODIFIERS, discoverModifiers, resolvedFamilyKey } from '../../../lib/analysis/scenarioModifiers'
 import { getRatingRuns } from '../../../lib/internal'
 import { formatNumber, normalizeScenarioKey, pluralize } from '../../../lib/utils'
 
 type Scan =
-  | { phase: 'idle' | 'scanning' | 'saved' }
+  | { phase: 'idle' | 'scanning' | 'saved' | 'regrouped' }
+  | { phase: 'families'; names: string[] }
   | { phase: 'failed'; message: string }
   | { phase: 'preview'; names: string[]; candidates: ReturnType<typeof discoverModifiers>; selected: readonly string[]; error?: string }
 
 export function SettingsScenarioModifiers({ unsavedFolder }: { unsavedFolder: boolean }) {
-  const { modifiers, extras, updatedAt, save } = useScenarioModifiers()
+  const { modifiers, extras, updatedAt, save, overrides, saveOverrides } = useScenarioModifiers()
   const [scan, setScan] = useState<Scan>({ phase: 'idle' })
   const scanning = scan.phase === 'scanning'
 
-  const refresh = async () => {
+  const scanNames = async (view: 'families' | 'dictionary') => {
     setScan({ phase: 'scanning' })
     try {
       const runs = await getRatingRuns()
@@ -25,6 +27,10 @@ export function SettingsScenarioModifiers({ unsavedFolder }: { unsavedFolder: bo
       const names = Array.from(distinct.values())
       if (!names.length) {
         setScan({ phase: 'failed', message: 'No scenarios found. Check your stats directory and try again.' })
+        return
+      }
+      if (view === 'families') {
+        setScan({ phase: 'families', names })
         return
       }
       const candidates = discoverModifiers(names)
@@ -53,7 +59,7 @@ export function SettingsScenarioModifiers({ unsavedFolder }: { unsavedFolder: bo
   const proposed = [...DEFAULT_MODIFIERS, ...(preview?.selected ?? [])]
   const families = new Map<string, string[]>()
   for (const name of preview?.names ?? []) {
-    const key = scenarioFamilyKey(name, proposed)
+    const key = resolvedFamilyKey(name, proposed, overrides)
     const variants = families.get(key) ?? []
     variants.push(name)
     families.set(key, variants)
@@ -64,18 +70,22 @@ export function SettingsScenarioModifiers({ unsavedFolder }: { unsavedFolder: bo
 
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold text-secondary uppercase tracking-wider">Aim Rating</h3>
-      <div className="space-y-3 p-3 rounded border border-primary bg-surface-2 text-sm">
+      <h3 className="text-sm font-semibold">Aim Rating</h3>
+      <div className="space-y-3 rounded-lg border border-primary bg-surface p-4 text-sm">
         <div className="flex flex-wrap items-center gap-3">
           <span className="w-48">Scenario modifiers</span>
           <span className="flex-1 text-secondary" role="status">
+            {scan.phase === 'regrouped' && 'Scenario families saved. '}
             {scan.phase === 'saved' && 'Dictionary saved. '}
             {updatedAt ? 'Last refreshed ' + new Date(updatedAt).toLocaleString() : 'Built-in dictionary'}
           </span>
-          {!preview && <Button variant="primary" onClick={refresh} disabled={scanning || unsavedFolder}>
-            <RefreshCw size={14} className={scanning ? 'animate-spin' : ''} />
-            {scanning ? 'Scanning…' : updatedAt ? 'Refresh dictionary' : 'Build dictionary'}
-          </Button>}
+          {!preview && scan.phase !== 'families' && <div className="flex flex-col gap-2">
+            <Button variant="primary" onClick={() => scanNames('dictionary')} disabled={scanning || unsavedFolder}>
+              <RefreshCw size={14} className={scanning ? 'animate-spin' : ''} />
+              {scanning ? 'Scanning…' : updatedAt ? 'Refresh dictionary' : 'Build dictionary'}
+            </Button>
+            <Button onClick={() => scanNames('families')} disabled={scanning || unsavedFolder}>Show scenario families</Button>
+          </div>}
         </div>
         <p className="text-xs text-secondary">
           Aim Rating ignores modifiers like “Easy” when grouping scenarios into families. Scan local scenario names to find more.
@@ -88,6 +98,12 @@ export function SettingsScenarioModifiers({ unsavedFolder }: { unsavedFolder: bo
         </details>
         {unsavedFolder && <p className="text-xs text-secondary">Save the stats directory before updating the dictionary.</p>}
         {scan.phase === 'failed' && <p role="alert" className="text-danger">{scan.message}</p>}
+        {scan.phase === 'families' && <ScenarioFamilies names={scan.names} modifiers={modifiers}
+          overrides={overrides} disabled={unsavedFolder} onClose={() => setScan({ phase: 'idle' })}
+          onSave={next => {
+            saveOverrides(next)
+            setScan({ phase: 'regrouped' })
+          }} />}
         {preview && <div className="space-y-3 border-t border-primary pt-3">
           {preview.candidates.some(({ term }) => !extras.includes(term))
             ? <p>Choose modifiers to ignore across all scenario names.</p>

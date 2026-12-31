@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReviewLayout } from '../../components/layout/ReviewLayout'
@@ -56,7 +56,7 @@ it('shows the meaning of a 40-point fortnight, changes periods and opens the con
   expect(screen.getByText('1 of 10 updated')).toBeTruthy()
   fireEvent.click(screen.getByText('7 days'))
   expect(screen.getByText('0 pts')).toBeTruthy()
-  expect(screen.getByText(/No qualified scenarios updated/)).toBeTruthy()
+  expect(screen.getByText(/No qualified families updated/)).toBeTruthy()
   fireEvent.click(screen.getByText('All time'))
   fireEvent.click(screen.getByRole('link', { name: 'Aim + A&B' }))
   expect(screen.getByRole('heading', { name: 'Aim + A&B' })).toBeTruthy()
@@ -78,4 +78,63 @@ it('uses the saved dictionary when counting families and excludes their other va
   } finally {
     localStorage.clear()
   }
+})
+
+it('shows provisional progress alongside the strict qualification breakdown', () => {
+  const runs = ['Click', 'Track', 'Switch'].flatMap(name =>
+    Array.from({ length: 13 }, (_, i) => ({
+      name, score: 100, date: i < 5 ? '2026-01-19 11:00:00' : '2026-01-20 11:00:00',
+    })))
+  vi.mocked(useRatingRuns).mockReturnValue({ runs, error: null })
+  openRating()
+  expect(screen.getByText('Provisional')).toBeTruthy()
+  expect(screen.getByText('0 of 10 families qualified')).toBeTruthy()
+  expect(screen.getByText('Closest to qualifying')).toBeTruthy()
+  expect(screen.queryByText(/Personal baseline of/)).toBeNull()
+})
+
+it('includes gains through calibration exactly once when early history is selected', () => {
+  const runs = Array.from({ length: 10 }, (_, i) => Array.from({ length: 80 }, (_, j) => ({
+    name: 'Family ' + i,
+    date: '2026-01-0' + (j < 40 ? 1 : 2 + Math.floor((j - 40) / 8)) + ' 12:00:00',
+    score: j >= 72 ? 200 : 100,
+  }))).flat()
+  vi.mocked(useRatingRuns).mockReturnValue({ runs, error: null })
+  openRating()
+  fireEvent.click(screen.getByText('All time'))
+  expect(screen.getByText('0 pts')).toBeTruthy()
+  const toggle = screen.getByLabelText('Include provisional history')
+  fireEvent.click(toggle)
+  expect(screen.getByText('10 of 10 updated')).toBeTruthy()
+  expect(screen.getByText(/Personal baseline of 1,000 on/)).toBeTruthy()
+  fireEvent.click(toggle)
+  expect(screen.getByText('0 pts')).toBeTruthy()
+})
+
+it('counts a family once and expands it into updated and idle variants while singletons link directly', () => {
+  const runs = ['BeanTS', 'BeanTS Larger', 'Pasu', 'Track'].flatMap(name =>
+    Array.from({ length: 21 }, (_, i) => ({
+      name, date: '2026-01-' + (i < 5 ? 18 : i < 13 ? 19 : 20) + ' 11:00:00',
+      score: i >= 13 && name.startsWith('BeanTS') ? 200 : 100,
+    })))
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: [...runs,
+    { name: 'BeanTS Small', date: '2026-01-20 11:00:00', score: 110 },
+  ], error: null })
+  openRating()
+  expect(screen.getByText('Families improved')).toBeTruthy()
+  expect(screen.getByText('1 of 3 updated')).toBeTruthy()
+  const table = within(screen.getByRole('region', { name: 'Family contributions' }))
+  const toggle = table.getByRole('button', { name: 'BeanTS' })
+  expect(table.getAllByRole('button')).toHaveLength(1)
+  expect(table.getByRole('link', { name: 'Pasu' })).toBeTruthy()
+  expect(table.queryByRole('link', { name: 'BeanTS Larger' })).toBeNull()
+  expect(table.getAllByRole('row')[1].textContent).toContain('BeanTS3')
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(table.getByRole('link', { name: 'BeanTS Small' }).closest('tr')?.textContent).toContain('No rating update')
+  const detail = table.getByRole('link', { name: 'BeanTS Larger' }).closest('tr')!
+  expect(within(detail).getByText('100')).toBeTruthy()
+  expect(within(detail).getByText('150.58')).toBeTruthy()
+  fireEvent.click(toggle)
+  expect(table.queryByRole('link', { name: 'BeanTS Larger' })).toBeNull()
 })

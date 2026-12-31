@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { SCENARIO_MAX_WIDTH, SCENARIO_MIN_WIDTH } from '../lib/benchmarks/layout'
-import { FONT_CHANGED_EVENT } from '../lib/theme'
 import type { BenchmarkProgress } from '../types/ipc'
 import { useUIState } from './useUIState'
 
@@ -23,10 +22,8 @@ export function useFittedScenarioWidth(container: RefObject<HTMLElement> | null,
     }
     measure()
     document.fonts?.addEventListener('loadingdone', measure)
-    window.addEventListener(FONT_CHANGED_EVENT, measure)
     return () => {
       document.fonts?.removeEventListener('loadingdone', measure)
-      window.removeEventListener(FONT_CHANGED_EVENT, measure)
     }
   }, [container, labels])
 

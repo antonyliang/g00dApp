@@ -36,3 +36,32 @@ it.each(['bad json', '{"extras":[13],"updatedAt":"2026-01-01"}'])('ignores an in
   localStorage.setItem('aimRating:scenarioModifiers:v1', raw)
   expect(renderHook(useScenarioModifiers).result.current.modifiers).toEqual(DEFAULT_MODIFIERS)
 })
+
+it('shares overrides independently of dictionary updates, including across mounts and resets', () => {
+  const settings = renderHook(useScenarioModifiers)
+  const rating = renderHook(useScenarioModifiers)
+  const overrides = { focus: null, 'focus hard': 'tracking' }
+  act(() => settings.result.current.saveOverrides(overrides))
+  expect(rating.result.current.overrides).toEqual(overrides)
+  expect(rating.result.current.updatedAt).toBeNull()
+  act(() => settings.result.current.save(['giant']))
+  cleanup()
+  const { result } = renderHook(useScenarioModifiers)
+  expect(result.current.overrides).toEqual(overrides)
+  act(() => result.current.saveOverrides({}))
+  expect(result.current.overrides).toEqual({})
+  expect(result.current.extras).toEqual(['giant'])
+})
+
+it('retains saved overrides after a failed edit', () => {
+  const { result } = renderHook(useScenarioModifiers)
+  act(() => result.current.saveOverrides({ focus: null }))
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+  expect(() => result.current.saveOverrides({})).toThrow('full')
+  expect(result.current.overrides).toEqual({ focus: null })
+})
+
+it('ignores malformed saved assignments without discarding valid entries', () => {
+  localStorage.setItem('aimRating:familyOverrides:v1', JSON.stringify({ focus: null, bad: [], blank: ' ', another: 123 }))
+  expect(renderHook(useScenarioModifiers).result.current.overrides).toEqual({ focus: null })
+})

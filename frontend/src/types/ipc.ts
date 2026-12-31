@@ -1,5 +1,4 @@
 import type { models } from '../../wailsjs/go/models'
-import type { Font, Theme } from '../lib/theme'
 
 export type ScenarioRecord = models.ScenarioRecord
 
@@ -62,11 +61,8 @@ export interface Settings {
   steamIdOverride?: string
   statsDir: string
   sessionGapMinutes: number
-  theme: Theme
-  font: Font
   favoriteBenchmarks?: string[]
   maxExistingOnStart?: number
-  autostartEnabled?: boolean
   scenarioNotes?: Record<string, ScenarioNote>
 }
 

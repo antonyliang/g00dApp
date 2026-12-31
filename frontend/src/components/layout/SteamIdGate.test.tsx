@@ -15,8 +15,6 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../../lib/internal', () => api)
 vi.mock('../../../wailsjs/runtime', () => ({ EventsOn: () => () => {} }))
-vi.mock('../../lib/theme', () => ({ setTheme: vi.fn(), setFont: vi.fn() }))
-vi.mock('../../pages/Settings/sections/SettingsAppearance', () => ({ SettingsAppearance: () => null }))
 vi.mock('../../pages/Settings/sections/SettingsBenchmarkCatalog', () => ({ SettingsBenchmarkCatalog: () => null }))
 vi.mock('../../pages/Settings/sections/SettingsUpdates', () => ({ SettingsUpdates: () => null }))
 
@@ -25,7 +23,7 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-const defaults: Settings = { statsDir: '/stats', sessionGapMinutes: 20, theme: 'dark', font: 'montserrat', maxExistingOnStart: 500 }
+const defaults: Settings = { statsDir: '/stats', sessionGapMinutes: 20, maxExistingOnStart: 500 }
 const steamId = '76561198000000000'
 
 function Location() {
@@ -66,7 +64,7 @@ it('opens a direct benchmark link when a Steam ID is already saved', async () =>
 
 it.each([undefined, '   ', 'not-an-id'])('redirects a missing or invalid Steam ID (%j) before rendering a protected page', async value => {
   const benchmarks = openBenchmarks(value)
-  const field = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Steam ID override' })
+  const field = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Steam ID' })
   expect(screen.getByLabelText('Path').textContent).toBe('/settings')
   expect(benchmarks).not.toHaveBeenCalled()
   expect(field.required).toBe(true)
@@ -78,7 +76,7 @@ it.each([undefined, '   ', 'not-an-id'])('redirects a missing or invalid Steam I
 
 it('unlocks only after a successful save and locks again when settings are reset', async () => {
   openBenchmarks()
-  const field = await screen.findByRole('textbox', { name: 'Steam ID override' })
+  const field = await screen.findByRole('textbox', { name: 'Steam ID' })
   fireEvent.change(field, { target: { value: steamId } })
   expect(screen.queryByRole('link', { name: 'Train' })).toBeNull()
 
@@ -93,6 +91,6 @@ it('unlocks only after a successful save and locks again when settings are reset
   fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }))
   fireEvent.click(screen.getByRole('button', { name: 'Reset Selected' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(screen.getByRole('textbox', { name: 'Steam ID override' }).getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getByRole('textbox', { name: 'Steam ID' }).getAttribute('aria-invalid')).toBe('true')
   expect(screen.queryByRole('link', { name: 'Train' })).toBeNull()
 })

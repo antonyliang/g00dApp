@@ -28,10 +28,7 @@ func Default() models.Settings {
 	return models.Settings{
 		StatsDir:           DefaultStatsDir(),
 		SessionGapMinutes:  constants.DefaultSessionGapMinutes,
-		Theme:              constants.DefaultTheme,
-		Font:               constants.DefaultFont,
 		MaxExistingOnStart: constants.DefaultMaxExistingOnStart,
-		AutostartEnabled:   false,
 	}
 }
 
@@ -40,14 +37,13 @@ func Sanitize(s models.Settings) models.Settings {
 	if s.StatsDir == "" {
 		s.StatsDir = DefaultStatsDir()
 	}
+	// Older builds saved the doubled separators from the Windows default.
+	// Restrict repairs to drive paths so UNC and device prefixes survive.
+	if len(s.StatsDir) >= 3 && s.StatsDir[1:3] == `:\` {
+		s.StatsDir = strings.ReplaceAll(s.StatsDir, `\\`, `\`)
+	}
 	if s.SessionGapMinutes <= 0 {
 		s.SessionGapMinutes = constants.DefaultSessionGapMinutes
-	}
-	if strings.TrimSpace(s.Theme) == "" {
-		s.Theme = constants.DefaultTheme
-	}
-	if strings.TrimSpace(s.Font) == "" {
-		s.Font = constants.DefaultFont
 	}
 	if s.MaxExistingOnStart < 0 {
 		s.MaxExistingOnStart = constants.DefaultMaxExistingOnStart

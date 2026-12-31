@@ -60,9 +60,9 @@ export function SettingsBenchmarkCatalog() {
 
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold text-secondary uppercase tracking-wider">Benchmarks</h3>
-      <div className="space-y-3 p-3 rounded border border-primary bg-surface-2">
-        <div className="flex items-center gap-3">
+      <h3 className="text-sm font-semibold">Benchmarks</h3>
+      <div className="space-y-3 rounded-lg border border-primary bg-surface p-4">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="w-48 text-sm text-primary">Benchmark catalog</div>
           <div className="flex-1 min-w-0 text-sm text-secondary">
             {status ? describeCatalogStatus(status, formatInstant) : '—'}

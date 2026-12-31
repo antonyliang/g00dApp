@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { FONT_CHANGED_EVENT } from '../../lib/theme'
 import { BenchmarkProgress } from './BenchmarkProgress'
 
 vi.mock('../../lib/internal', () => ({
@@ -14,6 +13,7 @@ vi.mock('../../../wailsjs/runtime', () => ({ EventsOn: () => () => {} }))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  Reflect.deleteProperty(document, 'fonts')
   localStorage.clear()
 })
 
@@ -35,6 +35,8 @@ async function openTable(id: number) {
 }
 
 it('fits the widest rendered label, persists a manual width per difficulty, and can return to automatic sizing', async () => {
+  const fonts = new EventTarget()
+  Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
   let wide = 310
   vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
     return this.textContent === 'Wide' ? wide : 170
@@ -44,7 +46,7 @@ it('fits the widest rendered label, persists a manual width per difficulty, and 
   await openTable(101)
   expect(width()).toBeGreaterThanOrEqual(wide)
   wide = 340
-  fireEvent(window, new Event(FONT_CHANGED_EVENT))
+  act(() => { fonts.dispatchEvent(new Event('loadingdone')) })
   expect(width()).toBeGreaterThanOrEqual(wide)
   const fitted = width()
   fireEvent.mouseDown(handle(), { clientX: 200 })

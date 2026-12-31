@@ -4,6 +4,9 @@ import (
 	"context"
 	"embed"
 	"flag"
+	"log"
+	"strings"
+
 	"g00dApp/internal/constants"
 	"g00dApp/internal/updater"
 
@@ -17,10 +20,23 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// A custom command or another installation must retain its own login entry.
+func isLegacyLoginCommand(command, exe string) bool {
+	return strings.EqualFold(command, `"`+exe+`" --monitor`)
+}
+
 func main() {
-	monitor := flag.Bool("monitor", false, "Start in monitor mode (hidden)")
+	monitor := flag.Bool("monitor", false, "Retired login entry, clean up and exit")
 	afterUpdate := flag.Bool("after-update", false, "Wait for the previous app instance to exit")
 	flag.Parse()
+	// Earlier app versions registered this executable at Windows login. Never open
+	// a window from a leftover --monitor command, even if cleanup fails.
+	if err := removeLegacyLoginEntry(); err != nil {
+		log.Printf("Could not remove legacy login entry: %v", err)
+	}
+	if *monitor {
+		return
+	}
 	if *afterUpdate {
 		updater.WaitForParent()
 	}
@@ -38,7 +54,6 @@ func main() {
 		},
 		BackgroundColour: &options.RGBA{R: 0, G: 0, B: 0, A: 1},
 		OnStartup:        app.startup,
-		StartHidden:      *monitor,
 		LogLevel:         logger.ERROR,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: constants.ApplicationID,
@@ -47,14 +62,7 @@ func main() {
 			},
 		},
 		OnBeforeClose: func(ctx context.Context) (prevent bool) {
-			if app.installing.Load() && !app.isQuitting.Load() {
-				return true
-			}
-			if app.shouldRunInBackground() {
-				app.hideWindow()
-				return true
-			}
-			return false
+			return app.installing.Load() && !app.isQuitting.Load()
 		},
 		Windows: &windows.Options{
 			Theme:                windows.Dark,

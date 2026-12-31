@@ -1,4 +1,3 @@
-import { resolveTheme } from './theme'
 import {
   GetAllBenchmarkProgresses, GetBenchmarkCatalogStatus, GetBenchmarks, GetFavoriteBenchmarks,
   GetLastScenarioScores, GetRatingRuns, GetRecentScenarios, GetScenarioHistory, GetScenarioPlayCounts,
@@ -13,11 +12,9 @@ export {
   ClearCache as clearCache,
   GetBenchmarkProgress as getBenchmarkProgress,
   InstallUpdate as installUpdate,
-  QuitApp as quitApp,
   ResetBenchmarkCatalog as resetBenchmarkCatalog,
   ResetSettings as resetSettings,
   SaveScenarioNote as saveScenarioNote,
-  SetAutostart as setAutostart,
   SetFavoriteBenchmarks as setFavoriteBenchmarks,
 } from '../../wailsjs/go/main/App'
 
@@ -50,8 +47,7 @@ export async function getLastScenarioScores(scenarioName: string): Promise<Scena
 }
 
 export async function getSettings(): Promise<Settings> {
-  const settings = await GetSettings()
-  return { ...settings, theme: resolveTheme(settings.theme), font: settings.font as Settings['font'] }
+  return GetSettings()
 }
 
 export async function updateSettings(payload: Settings): Promise<void> {

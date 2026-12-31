@@ -21,24 +21,37 @@ export function compareRating(history: readonly RatingDay[], period: Period) {
   const first = days[0]
   const last = days[days.length - 1]
   const previous = period === 'all' ? undefined : history[history.length - 1 - 2 * period]
-  const totals = new Map<string, RatingChange>()
+  const totals = new Map<string, Map<string, RatingChange>>()
   for (const day of days.slice(1)) {
     for (const change of day.changes) {
-      const prior = totals.get(change.name)
-      totals.set(change.name, prior ? {
+      const members = totals.get(change.family) ?? new Map<string, RatingChange>()
+      // Early scoring evidence can differ from the final classification.
+      // Keep scores and seconds in separate rows across calibration.
+      const key = change.mode + change.name
+      const prior = members.get(key)
+      members.set(key, prior ? {
         ...change, before: prior.before, points: prior.points + change.points,
+        familyPoints: prior.familyPoints + change.familyPoints,
       } : change)
+      totals.set(change.family, members)
     }
   }
-  const scenarios = [...totals.values()].map(change => {
-    const { before, after, mode } = change
-    const percent = 100 * ((mode === 'decay' ? before / after : after / before) - 1)
-    return { ...change, percent }
+  const families = Array.from(totals, ([family, members]) => {
+    const scenarios = Array.from(members.values(), change => {
+      const { before, after, mode } = change
+      const percent = 100 * ((mode === 'decay' ? before / after : after / before) - 1)
+      return { ...change, percent }
+    }).sort((a, b) => Math.abs(b.points) - Math.abs(a.points))
+    // Opening shares can change every day, including for inactive siblings.
+    // Compound the within-family changes and keep the actual rating impact separate.
+    const percent = performancePercent(scenarios.reduce((sum, s) => sum + s.familyPoints, 0))
+    const points = scenarios.reduce((sum, s) => sum + s.points, 0)
+    return { family, percent, points, scenarios }
   }).sort((a, b) => Math.abs(b.points) - Math.abs(a.points))
   const points = last.rating - first.rating
   return {
-    first, last, days, points, percent: performancePercent(points), scenarios,
-    improved: scenarios.filter(s => s.percent > 0).length,
+    first, last, days, points, percent: performancePercent(points), families,
+    improved: families.filter(f => f.percent > 0).length,
     previousPoints: previous ? first.rating - previous.rating : null,
   }
 }

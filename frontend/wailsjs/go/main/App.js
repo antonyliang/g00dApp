@@ -70,10 +70,6 @@ export function LaunchScenario(arg1) {
   return window['go']['main']['App']['LaunchScenario'](arg1);
 }
 
-export function QuitApp() {
-  return window['go']['main']['App']['QuitApp']();
-}
-
 export function ResetBenchmarkCatalog() {
   return window['go']['main']['App']['ResetBenchmarkCatalog']();
 }
@@ -84,10 +80,6 @@ export function ResetSettings(arg1, arg2, arg3) {
 
 export function SaveScenarioNote(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SaveScenarioNote'](arg1, arg2, arg3, arg4);
-}
-
-export function SetAutostart(arg1) {
-  return window['go']['main']['App']['SetAutostart'](arg1);
 }
 
 export function SetFavoriteBenchmarks(arg1) {

@@ -1,12 +1,15 @@
-import type { ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 
-type FieldProps = { label: string; children: ReactNode }
+type FieldProps = { label: string; icon: LucideIcon; children: ReactNode }
 
-export function Field({ label, children }: FieldProps) {
+export function Field({ label, icon: Icon, children }: FieldProps) {
   return (
-    <label className="flex items-center gap-3">
-      <div className="w-48 text-sm text-primary">{label}</div>
-      <div className="flex-1">{children}</div>
+    <label className="grid min-w-0 gap-2">
+      <span className="flex items-center gap-2 text-sm font-semibold">
+        <Icon size={16} className="text-accent-light" aria-hidden="true" /> {label}
+      </span>
+      {children}
     </label>
   )
 }

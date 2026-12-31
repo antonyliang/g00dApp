@@ -1,32 +1,114 @@
 # g00dApp
 
-A Windows desktop training companion for KovaaK’s. Track qualifying plays at different sensitivities, follow benchmark progress and review sessions from your local stats files.
+g00dApp is a Windows training companion for KovaaK’s. Build a practice menu, track goals as you play and use your local run history to decide what to work on next.
 
-## Getting started
+**[Download the latest release](https://github.com/antonyliang/g00dApp/releases/latest)** · [Training Menu](#your-first-training-menu) · [Aim Rating](#read-your-aim-rating) · [Training Insights](#choose-what-to-practice) · [Troubleshooting](#troubleshooting)
 
-1. Extract the portable ZIP and run `g00dApp.exe` on Windows x64 with WebView2 installed.
-2. In **Settings → General**, select your KovaaK’s stats directory, enter your 17-digit SteamID64 under **Steam ID override**, and click **Save**. The other tabs unlock once the ID is saved.
-3. Open Train to set targets. A qualifying play counts toward one goal. Specific sensitivities take priority, then additional runs count toward Any.
+## Get started
 
-Configuration lives under `%USERPROFILE%\.g00dApp`. See [.env.example](.env.example) for an optional default stats directory. Trainer and interface state use local WebView2 storage.
+1. **Install.** Extract the portable ZIP to a writable folder on Windows x64 and run `g00dApp.exe`. The app uses Microsoft Edge WebView2. Open g00dApp manually when you want to train.
+2. **Connect your benchmark progress.** Paste the 17-digit SteamID64 from [Steam account details](https://store.steampowered.com/account/) into **Settings → Steam ID**. You only need the number.
+3. **Check your stats directory.** In your Steam library, right-click KovaaK’s and choose **Manage → Browse local files**. Open `FPSAimTrainer\stats` and copy its full path into **Stats directory**. The folder should contain your run CSV files. Choose **Save** to unlock the other tabs.
+4. **Verify the connection.** Complete a challenge in KovaaK’s. Open **Review → Sessions** and look for the new run. You can start training immediately, even with no previous history.
+
+A typical Windows stats directory is `C:\Program Files (x86)\Steam\steamapps\common\FPSAimTrainer\FPSAimTrainer\stats`. Your Steam library may be on a different drive.
+
+## Your first training menu
+
+Use **Train** to turn a list of scenarios into a session with a clear stopping point. The screenshots in this guide use sample training data.
+
+![Daily fundamentals training menu with two of six scenarios complete, BeanTS selected, and two goals beside the recent score chart](docs/screenshots/training-menu.png)
+
+1. **Build a routine.** Choose **Add scenarios** to build on the current list, or **New menu** to start a separate routine. Pick a few scenarios and set a percentage of your personal best (PB) and a required play count. Leave sensitivity at **Any** to start. Drag the grips on the left to change the order.
+2. **Select a scenario on the left.** The right side shows its last 20 runs and goals. The dotted lines mark saved targets. **Target preview** shows what the current percentage of your latest PB would be. In the example the preview is 1,358.5, but the first saved target is still 1,350.
+3. **Choose Play** to open the challenge through Steam. Watch **Qualifying runs** as you train. BeanTS has four plays, but only 1,365 and 1,390 cleared the first target. That leaves one more run at 1,350 or better and a separate run at 1,400 or better at 40 cm/360. Each play counts once.
+4. **Move to the next scenario** when its goals turn green. Use **History** to investigate a sticking point, or **Add goal** to practice at another sensitivity. Change sensitivity inside KovaaK’s.
+
+### Save a routine and resume it
+
+![My menus showing Daily fundamentals as current and Select buttons for Tracking warmup and Click timing](docs/screenshots/my-menus.png)
+
+Open **My menus**, enter a name and choose **Save current menu**. Use **Select** to switch routines and resume the working list where you left off. Use **Update** only when you want to replace a saved plan with the current list and goals.
+
+To repeat the saved routine from scratch, expand **Scenarios and menu actions** on the current menu and choose **Start fresh**. Percentage targets refresh against your latest PBs. Manually entered scores stay fixed.
+
+## Read your Aim Rating
+
+Open **Review → Aim Rating** to answer “Am I improving across the scenarios I practice?” Your baseline is personal. Two players with the same rating can have very different scores. Compare a few weeks at a time and check whether improvement spans several families.
+
+![All-time Aim Rating graph with dashed provisional history, the November 11 calibration marker at 1,000 and a solid line ending at 1,026.3](docs/screenshots/aim-rating.png)
+
+- **Find the baseline.** The dashed line starts once three families meet the provisional requirements. When ten families fully qualify, the marker anchors that day at 1,000. Earlier estimates shift together, preserving the gains and losses between them.
+- **Check the date range.** The example ends at 1,026.3, up **26.3 points since calibration**. With **All time** and **Include provisional history** selected, the comparison starts at 981. That explains the larger **+45.3 points**, equivalent to a 3.19% improvement in measured performance.
+- **Look beyond the last dip.** The line fell from its December peak, yet nine of ten updated families improved across the full period. Switch to **14 days** or **28 days** to see which skills changed recently. Today’s runs enter the rating after local midnight.
+
+### Decide what to practice next
+
+![Family contributions with BeanTS expanded into three variants that contributed 24.27 points together, and Pasu down 5.04 points](docs/screenshots/family-contributions.png)
+
+Scroll to **Family contributions** and expand a family. Each variant compares against its own history, and related variants share one family’s influence. Here, all three BeanTS variants improved and together contributed **+24.27 points**. **Performance** measures the family’s change. **Rating points** also account for its daily weight in the overall rating.
+
+Pasu fell 2.45% in the same period. Select its name to inspect recent runs. If the decline persists across sessions, add it to your next menu and try one technique change. Use the rating to spot patterns, then choose practice based on what you want to improve.
+
+Under **Settings → Advanced → Aim Rating**, use **Build dictionary** to review additional words to ignore when matching names. **Show scenario families** lets you move scenarios to an existing or new family, separate them, or restore automatic grouping. Changes recalculate history without editing your CSVs. See [how families and ratings are calculated](docs/aim-rating-families.md).
+
+## Choose what to practice
+
+Open **Review → Training Insights**. The recommended view mixes up to six families. **All** shows every current suggestion. Open **Why this recommendation?** to see the evidence, or **Inspect** to check your history before acting. Suggestions prioritize practice needs and evidence, with no reward for projected rating gains.
+
+| Insight | What to try |
+| --- | --- |
+| Recent regression | Review technique after several training days below your usual range. |
+| Recalibrate | Revisit a previously established family after more than 28 idle days. |
+| Plateau | Try a different technique cue when frequent practice has produced little change. |
+| Momentum | Repeat a recent improvement to see whether it holds. |
+| Consistency | Work on reproducing your stronger runs more often. |
+| Establish a baseline | Finish collecting evidence for a family close to qualifying. |
+| Training imbalance | Check whether a smaller share of practice was intentional. |
+| Transfer validation | Test a related variant to see whether a gain carries over. |
+
+A trend needs at least six completed training days in the last four weeks with three or more usable runs per day and recent practice in the last week. Other insights have their own criteria. A suggestion is a reason to investigate. It cannot tell you why your performance changed.
+
+- **Pick scenarios yourself.** Choose a variant on a card and select **Add to menu**, or check several cards across filters and add them together. **More** lets you snooze a suggestion for seven days or dismiss it. Use **Hidden** to restore it while the signal is present.
+- **Build a menu.** Choose the destination under **Add to**, then select **Build recommended menu**. Choose a focus and size, preview the selection, swap or remove scenarios, and confirm. The default skips scenarios trained today and limits each family to one slot. If too few suggestions qualify, the preview shows the smaller set.
+- **Keep your progress.** The default destination is your active training list. Adding to another saved menu changes its paused working list. Select it in **Train → My menus** to resume. Use **Update** to make those edits part of the saved plan. Creating a new menu saves it separately and leaves the current session open.
+
+## Explore benchmarks and review runs
+
+**Benchmarks** opens the catalog. Pin benchmarks for quick access, then drag pins or focus one and press **Alt + Left** or **Alt + Right** to reorder. Choose **Explore** to return to the catalog. Stars control favorites independently of pins. Favorites also appear in Train.
+
+Click a scenario to open **Review → Scenarios** and compare scores across sensitivities. Right-click a benchmark scenario for training, notes and history. **Review → Sessions** groups runs by time and **Statistics** summarizes your practice.
+
+In Train, use the gear next to a benchmark to hide earlier ranks automatically or choose visible columns. These preferences also apply to that difficulty in Benchmarks.
+
+## Goals, menus and exports
+
+- **Add scenarios** lets you select multiple scenarios, apply a percentage of PB and save a set of sensitivity requirements. Search skips selected scenarios. Clear the search to review or uncheck them. Use cm/360 as your in-game sensitivity scale for specific goals. Other recorded scales count only toward Any.
+- **Session progress.** Only runs from the current session count toward goals. The session ends after the inactivity gap in Settings (20 minutes by default). Use Clear progress in training settings to count from now.
+- **Auto** checks the latest run for each scenario. Raw matches 59–61 seconds of unpaused play. Gauntlet matches when the score plus unpaused seconds is within 1 of 1,000. If both match, Auto uses the most recent earlier run that matches just one rule. If there’s no such run, or the latest run matches neither rule, Auto shows Unknown and uses raw scoring. Existing goal scores stay fixed until you edit or recalibrate them.
+- **My menus → Scenarios and menu actions → Export** writes an ordered collection with one play per scenario under the game's Saved/SaveGames/Playlists directory. Export requires the original stats directory next to Saved. Exporting again replaces the matching `g00dApp - <menu>.json`, including in-game edits. If the game still shows an older playlist, click a scenario in the expanded menu to launch it through Steam without switching your active menu.
+
+## Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| Only Settings is available | Enter all 17 digits of your Steam ID and choose **Save**. |
+| Runs are missing | Check the stats folder for a new CSV after a challenge. Verify its full path in Settings. Under **Advanced**, set **Stats files to read at startup** to 0 to load all existing files at startup. |
+| Today’s practice is missing from Aim Rating or Training Insights | Both use completed local days. Look in Sessions for current runs. |
+| An expected benchmark is missing | Try **Settings → Advanced → Benchmarks → Sync now**. If sync fails, the last saved or built-in catalog stays available. |
+| Old summaries look incorrect | **Settings → Local data → Clear Cache** removes cached summaries. Opening history again can take longer while the app reads older files. |
+
+## Data and network access
+
+Settings and cached summaries live in `%USERPROFILE%\.g00dApp`. Menus, pins, family assignments and other interface preferences use local WebView2 storage. An optional [environment setting](.env.example) changes the default stats directory.
+
+Aim Rating and Training Insights are calculated locally. The app requests benchmark progress from KovaaK’s using your Steam ID, syncs the benchmark catalog from evxl.app at startup and contacts GitHub when you check for updates.
 
 ## Updating the Windows app
 
 Open **Settings → App updates → Check for updates**. Save any settings edits, then choose **Update and restart**. The app downloads the latest stable Windows x64 executable from this repository, checks its size and SHA-256 digest against GitHub release metadata, and restarts from the same path. The app folder must be writable. The previous executable stays beside it with a `.previous` suffix for recovery.
 
 If your build lacks this button, download and extract a newer portable ZIP from [GitHub releases](https://github.com/antonyliang/g00dApp/releases/latest) once.
-
-## Workspace
-
-- **Train** keeps your menu beside the selected scenario. Select a scenario to edit targets, sensitivity and play counts directly. The trash icon removes it from the active menu and leaves your score history intact. The chart shows your last 20 runs with a dotted line for each distinct goal score.
-- **Benchmarks** syncs the catalog from evxl.app in the background at startup. If sync fails, the last saved or built-in catalog stays available. Use **Settings → Benchmarks → Sync now** to retry. Click a scenario name to open **Review → Scenarios**. There, click **Play** beside its name to launch challenge mode in KovaaK’s. Right-click a scenario for training, notes and history.
-- Use the gear beside a benchmark name in **Train** to hide earlier ranks automatically or choose individual columns. Preferences are shared with **Benchmarks** for that difficulty. The menu groups all matching scenarios by benchmark and difficulty, with favorites first. Auto-hide considers every menu scenario in that difficulty, including ones you have yet to play.
-- **Review** groups Sessions, Scenarios, Aim Rating and Statistics. Open a session to see what you played, or choose a scenario to compare performance across sensitivities. Collapse the search list to give the chart more space.
-- **Review → Aim Rating** tracks your personal progress. Your rating starts at 1,000 when ten scenario families qualify. Each variant maintains its own performance baseline. Related variants share the influence of one family. A gain of 40 points represents about 2.81% improvement on this scale.
-- **Settings → Aim Rating → Build dictionary** scans local scenario names for additional modifiers. Review the suggested matches and choose **Apply dictionary** to save your selections on this device. **Refresh dictionary** lets you add or remove terms later. Changing the dictionary recalculates your rating history without editing any scores.
-- The training bar on Train shows the first unfinished goal for the selected scenario. Progress continues to count while you browse other tabs.
-
-The first time you open a history, the app may read older CSVs missing from the recent-play cache. It saves those results under `%USERPROFILE%\.g00dApp\cache` and checks modification times on later launches. **Clear Cache** removes these summaries.
 
 ## Development
 
@@ -45,11 +127,3 @@ bash scripts/build_portable_zip.sh
 Packaging requires Bash, zip and sha256sum. Output goes to `build/bin`. Edit `product.json` and run `node scripts/product.mjs` to refresh build metadata. For a version change, run `bash scripts/bump_version.sh 1.0.1`.
 
 See [contributing](CONTRIBUTING.md), [attribution](ATTRIBUTION.md) and the [GNU GPL v3.0](LICENSE).
-
-## Training
-
-- **Add scenarios** lets you select multiple scenarios, apply a percentage of PB and save a set of sensitivity requirements. Search skips selected scenarios. Clear the search to review or uncheck them. Use cm/360 as your in-game sensitivity scale for specific goals. Other recorded scales count only toward Any.
-- **My menus** saves the active list. **Select** resumes a menu, including paused edits and progress. **Update** replaces the saved plan with your current scenarios and goals. **Start fresh** refreshes percentage goals against current PBs, while manually typed scores stay fixed. Only runs from the current session count toward goals. The session ends after the inactivity gap in Settings (20 minutes by default). Use Clear progress in training settings to count from now.
-- **Auto** checks the latest run for each scenario. Raw matches 59–61 seconds of unpaused play. Gauntlet matches when the score plus unpaused seconds is within 1 of 1,000. If both match, Auto uses the most recent earlier run that matches just one rule. If there’s no such run, or the latest run matches neither rule, Auto shows Unknown and uses raw scoring. Existing goal scores stay fixed until you edit or recalibrate them.
-- **Play** opens the selected scenario in challenge mode through Steam. Change sensitivity inside the game.
-- **My menus → Scenarios and menu actions → Export** writes an ordered collection with one play per scenario under the game's Saved/SaveGames/Playlists directory. Export requires the original stats directory next to Saved. Exporting again replaces the matching `g00dApp - <menu>.json`, including in-game edits. If the game still shows an older playlist, click a scenario in the expanded menu to launch it through Steam without switching your active menu.

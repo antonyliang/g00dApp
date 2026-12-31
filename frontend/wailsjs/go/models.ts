@@ -429,11 +429,8 @@ export namespace models {
 	    steamIdOverride?: string;
 	    statsDir: string;
 	    sessionGapMinutes: number;
-	    theme: string;
-	    font?: string;
 	    favoriteBenchmarks?: string[];
 	    maxExistingOnStart: number;
-	    autostartEnabled: boolean;
 	    scenarioNotes?: Record<string, ScenarioNote>;
 	
 	    static createFrom(source: any = {}) {
@@ -445,11 +442,8 @@ export namespace models {
 	        this.steamIdOverride = source["steamIdOverride"];
 	        this.statsDir = source["statsDir"];
 	        this.sessionGapMinutes = source["sessionGapMinutes"];
-	        this.theme = source["theme"];
-	        this.font = source["font"];
 	        this.favoriteBenchmarks = source["favoriteBenchmarks"];
 	        this.maxExistingOnStart = source["maxExistingOnStart"];
-	        this.autostartEnabled = source["autostartEnabled"];
 	        this.scenarioNotes = this.convertValues(source["scenarioNotes"], ScenarioNote, true);
 	    }
 	

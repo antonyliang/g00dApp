@@ -79,7 +79,7 @@ func TestUnparseableSettingsAreBackedUpOnceBeforeTheFirstSave(t *testing.T) {
 }
 
 func TestInaccessibleSettingsAreBackedUp(t *testing.T) {
-	const original = `{"theme":"light"}`
+	const original = `{"sessionGapMinutes":31}`
 	path := writeSettingsFile(t, original)
 	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestReadableSettingsAreNotBackedUp(t *testing.T) {
 	if err := s.Load(); err == nil {
 		t.Fatal("expected a parse error")
 	}
-	if err := os.WriteFile(path, []byte(`{"theme":"light"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"sessionGapMinutes":31}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Load(); err != nil {
@@ -164,7 +164,7 @@ func TestReadableSettingsAreNotBackedUp(t *testing.T) {
 	if err := saveNote(s, "one"); err != nil {
 		t.Fatal(err)
 	}
-	if len(backups(t, path)) != 0 || s.Get().Theme != "light" {
+	if len(backups(t, path)) != 0 || s.Get().SessionGapMinutes != 31 {
 		t.Fatal("a repaired file was treated as unreadable")
 	}
 }
@@ -192,12 +192,12 @@ func TestBackupNamesNeverReuseAnExistingFile(t *testing.T) {
 }
 
 func TestLoadIgnoresRemovedFields(t *testing.T) {
-	writeSettingsFile(t, `{"personaNameOverride":"player","steamInstallDir":"C:\\\\Steam","theme":"light","favoriteBenchmarks":["one"]}`)
+	writeSettingsFile(t, `{"personaNameOverride":"player","theme":"light","font":"inter","autostartEnabled":true,"steamInstallDir":"C:\\\\Steam","sessionGapMinutes":31,"favoriteBenchmarks":["one"]}`)
 	s := NewService()
 	if err := s.Load(); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Get(); got.Theme != "light" || len(got.FavoriteBenchmarks) != 1 {
+	if got := s.Get(); got.SessionGapMinutes != 31 || len(got.FavoriteBenchmarks) != 1 {
 		t.Fatalf("settings lost: %+v", got)
 	}
 }

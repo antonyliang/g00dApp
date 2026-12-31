@@ -29,6 +29,17 @@ export function scenarioFamilyKey(name: string, modifiers: readonly string[]): s
   return /[\p{L}\p{N}]/u.test(key) ? key : original
 }
 
+/** Normalized scenario key to an exact family key, or null to isolate it. */
+export type FamilyOverrides = Readonly<Record<string, string | null>>
+export const STANDALONE_PREFIX = '\u0000standalone:'
+
+export function resolvedFamilyKey(name: string, modifiers: readonly string[], overrides: FamilyOverrides): string {
+  const key = normalizeScenarioKey(name)
+  if (!Object.hasOwn(overrides, key)) return scenarioFamilyKey(key, modifiers)
+  const family = overrides[key]
+  return family === null ? STANDALONE_PREFIX + key : family
+}
+
 // Even repeated substitutions can be different mechanics, versions or editions.
 // The scan proposes terms for review. It never changes the active dictionary.
 const protectedTerms = new Set([

@@ -152,14 +152,6 @@ func (s *Service) SetFavoriteBenchmarks(ids []string) error {
 	})
 }
 
-// SetAutostartEnabled changes only the independently controlled autostart flag.
-func (s *Service) SetAutostartEnabled(enabled bool) error {
-	return s.modify(func(next models.Settings) models.Settings {
-		next.AutostartEnabled = enabled
-		return next
-	})
-}
-
 func (s *Service) SaveScenarioNote(scenario string, note models.ScenarioNote) error {
 	return s.modify(func(next models.Settings) models.Settings {
 		next.ScenarioNotes[scenario] = note // Sanitize never leaves the map nil

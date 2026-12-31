@@ -5,11 +5,8 @@ type Settings struct {
 	SteamIDOverride    string                  `json:"steamIdOverride,omitempty"`
 	StatsDir           string                  `json:"statsDir"`
 	SessionGapMinutes  int                     `json:"sessionGapMinutes"`
-	Theme              string                  `json:"theme"`
-	Font               string                  `json:"font,omitempty"`
 	FavoriteBenchmarks []string                `json:"favoriteBenchmarks,omitempty"`
 	MaxExistingOnStart int                     `json:"maxExistingOnStart"`
-	AutostartEnabled   bool                    `json:"autostartEnabled"`
 	ScenarioNotes      map[string]ScenarioNote `json:"scenarioNotes,omitempty"`
 }
 

@@ -4,15 +4,11 @@ import { ExportPlaylist } from '../../../wailsjs/go/main/App'
 import { useScenarioLaunch } from '../../hooks/useScenarioLaunch'
 import { useUIState } from '../../hooks/useUIState'
 import type { useThresholdTracker } from '../../hooks/useThresholdTracker'
-import { menuPlan } from '../../lib/trainer/menu'
-import type { TrackedScenario } from '../../lib/trainer/tracker'
+import { menuPlan, type Menu } from '../../lib/trainer/menu'
 import { Button } from '../shared/Button'
 import { Modal } from '../shared/Modal'
 import { ConfirmModal } from '../shared/ConfirmModal'
 
-// The saved plan stays separate from the in-progress copy parked while another menu is active.
-type WorkingMenu = { items: TrackedScenario[]; selection: string; cutoff: number }
-type Menu = { name: string; items: TrackedScenario[]; favorite: boolean; paused?: WorkingMenu }
 type Destination = { action: 'New' } | { action: 'Open'; menu: Menu }
 type Edit = { action: 'Rename' | 'Duplicate'; menu: Menu }
 type Confirmation = { action: 'Delete' | 'Update' | 'Start'; menu: Menu }

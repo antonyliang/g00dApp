@@ -34,7 +34,7 @@ We recommend using the VS Code Dev Container to get started quickly without inst
 
 The benchmarks bundled with the app live in `internal/benchmarks/benchmarks_data.json` and mirror the master list on [evxl.app](https://evxl.app). evxl.app is the source of truth: a sync takes its list as-is, so benchmarks it no longer lists are removed. The list has two parts: the one in the site's scripts, and the benchmarks users publish there, which come from `api.evxl.app`. A sync needs both.
 
-The app syncs evxl.app's benchmark list in the background at startup. **Settings → Benchmarks → Sync now** runs the same sync manually. The app saves a successful sync in `~/.g00dApp/benchmarks_evxl.json`. Clearing the cache leaves it alone. **Revert to built-in** restores the bundled catalog until the next successful sync. If the download fails or the list looks broken (empty, missing KovaaK's benchmark IDs, or under half the size of the built-in catalog), the current catalog stays in effect.
+The app syncs evxl.app's benchmark list in the background at startup. **Settings → Advanced → Benchmarks → Sync now** runs the same sync manually. The app saves a successful sync in `~/.g00dApp/benchmarks_evxl.json`. Clearing the cache leaves it alone. **Revert to built-in** restores the bundled catalog until the next successful sync. If the download fails or the list looks broken (empty, missing KovaaK's benchmark IDs, or under half the size of the built-in catalog), the current catalog stays in effect.
 
 To refresh the built-in catalog itself, run the same sync from the repository root:
 

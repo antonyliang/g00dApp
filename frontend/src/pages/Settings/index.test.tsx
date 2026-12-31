@@ -5,14 +5,14 @@ import { SettingsPage } from './index'
 import { StoreProvider, useStore } from '../../hooks/useStore'
 import type { Settings } from '../../types/ipc'
 
-const api = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn(), resetSettings: vi.fn(), clearCache: vi.fn(), quitApp: vi.fn(), setAutostart: vi.fn(), setTheme: vi.fn(), setFont: vi.fn() }))
+const api = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn(), resetSettings: vi.fn(), clearCache: vi.fn() }))
 vi.mock('../../lib/internal', () => api)
-vi.mock('../../lib/theme', () => ({ setTheme: api.setTheme, setFont: api.setFont }))
-vi.mock('./sections/SettingsAppearance', () => ({ SettingsAppearance: () => null }))
-vi.mock('./sections/SettingsBenchmarkCatalog', () => ({ SettingsBenchmarkCatalog: () => null }))
+const openURL = vi.hoisted(() => vi.fn())
+vi.mock('../../../wailsjs/runtime', () => ({ BrowserOpenURL: openURL }))
+vi.mock('./sections/SettingsBenchmarkCatalog', () => ({ SettingsBenchmarkCatalog: () => <h3>Benchmarks</h3> }))
 vi.mock('./sections/SettingsUpdates', () => ({ SettingsUpdates: () => null }))
 
-const settings: Settings = { steamIdOverride: '76561198000000000', statsDir: '/stats', sessionGapMinutes: 30, theme: 'dark', font: 'montserrat', maxExistingOnStart: 500 }
+const settings: Settings = { steamIdOverride: '76561198000000000', statsDir: '/stats', sessionGapMinutes: 30, maxExistingOnStart: 500 }
 const StoreStatus = () => <output data-testid="session-gap">{useStore(state => state.sessionGapMinutes)}</output>
 const page = () => render(<StoreProvider><SettingsPage /><StoreStatus /></StoreProvider>)
 beforeEach(() => {
@@ -34,7 +34,7 @@ describe('Settings page request outcomes', () => {
     expect(api.getSettings).toHaveBeenCalledTimes(2)
   })
   it('uses the saved, sanitized settings in both the form and active application state', async () => {
-    const sanitized: Settings = { ...settings, statsDir: '/resolved-stats', sessionGapMinutes: 45, theme: 'nord', font: 'inter' }
+    const sanitized: Settings = { ...settings, statsDir: '/resolved-stats', sessionGapMinutes: 45 }
     api.getSettings.mockResolvedValueOnce(settings).mockResolvedValueOnce(sanitized)
     page()
     const gap = await screen.findByRole<HTMLInputElement>('spinbutton', { name: 'Session gap (minutes)' })
@@ -46,8 +46,6 @@ describe('Settings page request outcomes', () => {
     await waitFor(() => expect((screen.getByLabelText('Session gap (minutes)') as HTMLInputElement).value).toBe('45'))
     expect((screen.getByLabelText('Stats directory') as HTMLInputElement).value).toBe('/resolved-stats')
     expect(screen.getByTestId('session-gap').textContent).toBe('45')
-    expect(api.setTheme).toHaveBeenCalledWith('nord')
-    expect(api.setFont).toHaveBeenCalledWith('inter')
   })
   it.each(['', '0', '4.5'])('requires a positive whole-number session gap before saving %j', async (value) => {
     page()
@@ -88,4 +86,45 @@ describe('Settings page request outcomes', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reset Settings' })).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
   })
+})
+
+it('reveals both catalog and family controls only under Advanced', async () => {
+  page()
+  const toggle = await screen.findByRole('button', { name: 'Show advanced' })
+  expect(screen.queryByRole('heading', { name: 'Benchmarks' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Show scenario families' })).toBeNull()
+  fireEvent.click(toggle)
+  expect(screen.getByRole('heading', { name: 'Benchmarks' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Show scenario families' })).toBeTruthy()
+  fireEvent.click(toggle)
+  expect(screen.queryByRole('button', { name: 'Build dictionary' })).toBeNull()
+})
+
+it('guides setup until the Steam ID is saved and keeps typed paths intact', async () => {
+  const statsDir = String.raw`D:\Steam Library\FPSAimTrainer\stats`
+  api.getSettings.mockResolvedValueOnce({ ...settings, steamIdOverride: '', statsDir })
+  page()
+  const guide = await screen.findByRole('heading', { name: 'Set up your training history' })
+  expect((screen.getByLabelText('Stats directory') as HTMLInputElement).value).toBe(statsDir)
+  expect(screen.getByText('Manage → Browse local files')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Steam account details' }))
+  expect(openURL).toHaveBeenCalledWith('https://store.steampowered.com/account/')
+  fireEvent.change(screen.getByLabelText('Steam ID'), { target: { value: settings.steamIdOverride } })
+  expect(guide.isConnected).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(guide.isConnected).toBe(false))
+  expect(api.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ statsDir }))
+})
+
+it('discards edited settings without changing the active configuration', async () => {
+  page()
+  const folder = await screen.findByLabelText<HTMLInputElement>('Stats directory')
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save' })
+  expect(save.disabled).toBe(true)
+  fireEvent.change(folder, { target: { value: '/another' } })
+  expect(save.disabled).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+  expect(folder.value).toBe(settings.statsDir)
+  expect(save.disabled).toBe(true)
+  expect(api.updateSettings).not.toHaveBeenCalled()
 })

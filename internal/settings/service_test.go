@@ -8,11 +8,12 @@ import (
 	"sync"
 	"testing"
 
+	"g00dApp/internal/constants"
 	"g00dApp/internal/models"
 )
 
 func populatedSettings() models.Settings {
-	return models.Settings{SteamIDOverride: "123", Theme: "light", FavoriteBenchmarks: []string{"one"}, ScenarioNotes: map[string]models.ScenarioNote{"a": {Notes: "before"}}}
+	return models.Settings{SteamIDOverride: "123", SessionGapMinutes: 31, FavoriteBenchmarks: []string{"one"}, ScenarioNotes: map[string]models.ScenarioNote{"a": {Notes: "before"}}}
 }
 
 // replaceSettings commits next whole, notes and favorites included.
@@ -81,11 +82,11 @@ func TestFailedSettingsSavePreservesMemoryAndFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := s.Get()
-	next.Theme = "new"
+	next.SessionGapMinutes = 45
 	if err := replaceSettings(s, next); err == nil {
 		t.Fatal("expected blocked destination")
 	}
-	if s.Get().Theme != "light" {
+	if s.Get().SessionGapMinutes != 31 {
 		t.Fatal("failed save changed memory")
 	}
 	saved, err := os.ReadFile(filepath.Join(backup, filepath.Base(path)))
@@ -111,7 +112,7 @@ func TestLoadPreservesMalformedFileAndDefaultsOmittedFields(t *testing.T) {
 	if string(got) != string(malformed) {
 		t.Fatal("load overwrote file")
 	}
-	os.WriteFile(path, []byte(`{"theme":"light"}`), 0600)
+	os.WriteFile(path, []byte(`{"sessionGapMinutes":31}`), 0600)
 	if err := s.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -156,13 +157,13 @@ func TestConcurrentNotesRetainIndependentUpdates(t *testing.T) {
 
 func TestResetSelections(t *testing.T) {
 	current := populatedSettings()
-	defaults := models.Settings{Theme: "dark"}
+	defaults := models.Settings{SessionGapMinutes: 20}
 	for mask := 0; mask < 8; mask++ {
 		selected := ResetSelection{Config: mask&1 != 0, Favorites: mask&2 != 0, ScenarioNotes: mask&4 != 0}
 		got := Reset(current, defaults, selected)
 		want := populatedSettings()
 		if selected.Config {
-			want.Theme = "dark"
+			want.SessionGapMinutes = 20
 			want.SteamIDOverride = ""
 		}
 		if selected.Favorites {
@@ -198,7 +199,7 @@ func TestSanitizeDefaultsAndExplicitUnlimitedCap(t *testing.T) {
 		t.Fatal("negative cap not restored")
 	}
 	input := populatedSettings()
-	if Sanitize(input).Theme != "light" {
+	if Sanitize(input).SessionGapMinutes != 31 {
 		t.Fatal("valid setting replaced")
 	}
 }
@@ -226,9 +227,9 @@ func TestLoadDotEnvSyntaxAndEnvironmentPrecedence(t *testing.T) {
 
 func TestWithConfigPreservesIndependentDataAndOwnsItsResult(t *testing.T) {
 	current := populatedSettings()
-	configuration := models.Settings{Theme: "new", FavoriteBenchmarks: []string{"stale"}, ScenarioNotes: map[string]models.ScenarioNote{"stale": {}}}
+	configuration := models.Settings{SessionGapMinutes: 45, FavoriteBenchmarks: []string{"stale"}, ScenarioNotes: map[string]models.ScenarioNote{"stale": {}}}
 	got := WithConfig(current, configuration)
-	if got.Theme != "new" || !reflect.DeepEqual(got.FavoriteBenchmarks, current.FavoriteBenchmarks) || !reflect.DeepEqual(got.ScenarioNotes, current.ScenarioNotes) {
+	if got.SessionGapMinutes != 45 || !reflect.DeepEqual(got.FavoriteBenchmarks, current.FavoriteBenchmarks) || !reflect.DeepEqual(got.ScenarioNotes, current.ScenarioNotes) {
 		t.Fatalf("configuration replaced independent data: %+v", got)
 	}
 	got.FavoriteBenchmarks[0] = "outside"
@@ -248,12 +249,12 @@ func TestStaleConfigurationSavePreservesNewNotesAndFavorites(t *testing.T) {
 	if err := s.SetFavoriteBenchmarks([]string{"new favorite"}); err != nil {
 		t.Fatal(err)
 	}
-	stale.Theme = "light"
+	stale.SessionGapMinutes = 31
 	if err := s.UpdateConfig(stale); err != nil {
 		t.Fatal(err)
 	}
 	got := s.Get()
-	if got.Theme != "light" || got.ScenarioNotes["Alpha"].Notes != "new note" || !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"new favorite"}) {
+	if got.SessionGapMinutes != 31 || got.ScenarioNotes["Alpha"].Notes != "new note" || !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"new favorite"}) {
 		t.Fatalf("stale configuration lost unrelated changes: %+v", got)
 	}
 	reloaded := NewService()
@@ -278,7 +279,7 @@ func TestTransactionalResetPreservesLatestUnselectedCollections(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := s.Get()
-	if got.Theme != Default().Theme || got.SteamIDOverride != "" || got.ScenarioNotes["latest"].Notes != "preserve" || !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"one"}) {
+	if got.SessionGapMinutes != Default().SessionGapMinutes || got.SteamIDOverride != "" || got.ScenarioNotes["latest"].Notes != "preserve" || !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"one"}) {
 		t.Fatalf("reset did not respect selected ownership: %+v", got)
 	}
 }
@@ -296,7 +297,7 @@ func TestScalarTransactionsRetainConcurrentIndependentEdits(t *testing.T) {
 	}()
 	go func() {
 		defer writers.Done()
-		if err := s.SetAutostartEnabled(true); err != nil {
+		if err := s.UpdateConfig(models.Settings{SessionGapMinutes: 34}); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -308,7 +309,25 @@ func TestScalarTransactionsRetainConcurrentIndependentEdits(t *testing.T) {
 	}()
 	writers.Wait()
 	got := s.Get()
-	if !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"selected"}) || !got.AutostartEnabled || got.ScenarioNotes["latest"].Notes != "retain" {
+	if !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"selected"}) || got.SessionGapMinutes != 34 || got.ScenarioNotes["latest"].Notes != "retain" {
 		t.Fatalf("scalar transaction lost another edit: %+v", got)
+	}
+}
+
+func TestStatsDirectorySeparators(t *testing.T) {
+	const defaultPath = `C:\Program Files (x86)\Steam\steamapps\common\FPSAimTrainer\FPSAimTrainer\stats`
+	if constants.DefaultWindowsKovaaksStatsDir != defaultPath {
+		t.Fatalf("invalid Windows default: %q", constants.DefaultWindowsKovaaksStatsDir)
+	}
+	for input, want := range map[string]string{
+		strings.ReplaceAll(defaultPath, `\`, `\\`): defaultPath,
+		`D:\\Steam Library\\stats`:                 `D:\Steam Library\stats`,
+		`\\server\share\stats`:                     `\\server\share\stats`,
+		`\\?\C:\stats`:                             `\\?\C:\stats`,
+		`/home/user/a\\b/stats`:                    `/home/user/a\\b/stats`,
+	} {
+		if got := Sanitize(models.Settings{StatsDir: input}).StatsDir; got != want {
+			t.Errorf("stats directory %q became %q, want %q", input, got, want)
+		}
 	}
 }

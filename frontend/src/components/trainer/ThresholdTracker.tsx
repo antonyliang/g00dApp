@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Check, GripVertical, Settings2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useUIState } from '../../hooks/useUIState'
@@ -253,6 +254,9 @@ export function ThresholdTracker({
             <p className="text-sm text-secondary mt-2 max-w-lg">
               Choose “Add scenarios” to set your score targets and sensitivity goals, or open a saved menu from “My menus”.
             </p>
+            <Link className="mt-3 inline-block text-sm font-semibold text-accent-light hover:underline" to="/training-insights">
+              Find scenarios from your history in Training Insights ↗
+            </Link>
           </div>
         )}
       </div>

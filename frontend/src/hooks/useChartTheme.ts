@@ -1,5 +1,4 @@
-import { useSyncExternalStore } from 'react'
-import { THEME_CHANGED_EVENT, colorWithAlpha, getCssVar } from '../lib/theme'
+import { colorWithAlpha, getCssVar } from '../lib/theme'
 
 export type ChartTheme = {
   textPrimary: string
@@ -39,13 +38,12 @@ const FALLBACK: ChartTheme = {
   contrast: '#ffffff'
 }
 
-let cachedTheme: ChartTheme = FALLBACK
+let cachedTheme: ChartTheme | undefined
 
-function isSameTheme(a: ChartTheme, b: ChartTheme): boolean {
-  return (Object.keys(FALLBACK) as (keyof ChartTheme)[]).every(key => a[key] === b[key])
-}
-
-function resolve(): ChartTheme {
+/** Read the fixed palette after the app stylesheet has loaded. */
+export function useChartTheme(): ChartTheme {
+  if (typeof document === 'undefined') return FALLBACK
+  if (cachedTheme) return cachedTheme
   const textPrimary = getCssVar('--text-primary', FALLBACK.textPrimary)
   const textSecondary = getCssVar('--text-secondary', FALLBACK.textSecondary)
   const grid = getCssVar('--chart-grid', FALLBACK.grid)
@@ -59,7 +57,7 @@ function resolve(): ChartTheme {
   const neutral = getCssVar('--chart-neutral', FALLBACK.neutral)
   const contrast = getCssVar('--chart-contrast', FALLBACK.contrast)
 
-  const next: ChartTheme = {
+  cachedTheme = {
     textPrimary,
     textSecondary,
     grid,
@@ -78,20 +76,5 @@ function resolve(): ChartTheme {
     contrast,
   }
 
-  if (isSameTheme(next, cachedTheme)) return cachedTheme
-  cachedTheme = next
   return cachedTheme
-}
-
-function subscribe(cb: () => void) {
-  window.addEventListener(THEME_CHANGED_EVENT, cb)
-  return () => window.removeEventListener(THEME_CHANGED_EVENT, cb)
-}
-
-/**
- * Resolve chart theme colors from CSS variables with live updates when the
- * theme changes. Tests that render to static markup use the fallback snapshot.
- */
-export function useChartTheme(): ChartTheme {
-  return useSyncExternalStore(subscribe, resolve, () => FALLBACK)
 }

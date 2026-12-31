@@ -18,7 +18,7 @@ const ten = [...nine, ...baseline('Focus')]
 
 describe('Aim Rating', () => {
   it('waits for ten valid baselines, excluding unfinished days and unreadable records', () => {
-    expect(aimRating([], '2026-01-06')).toEqual({ qualified: 0, days: [], progress: [] })
+    expect(aimRating([], '2026-01-06')).toEqual({ qualified: 0, days: [], provisional: [], provisionalQualified: 0, progress: [] })
     const runs = [
       ...nine, ...plays('Focus', '2026-01-01', 100, 43), ...plays('✦ FOCUS', '2026-01-02', 110, 45),
       ...plays('Focus', '2026-01-03', NaN), ...plays('Future', '2026-01-08', 200),
@@ -93,6 +93,10 @@ describe('Aim Rating', () => {
       ...plays('Focus Hard', '2026-03-06', 64, 20), ...plays('Focus', '2026-03-06', 256)]
     const { changes } = aimRating(runs, '2026-03-07').days.at(-1)!
     const [returning, active] = ['Focus Hard', 'Focus'].map(name => changes.find(c => c.name === name)!)
+    expect(returning.family).toBe('focus')
+    expect(active.family).toBe('focus')
+    expect(returning.familyPoints).toBeCloseTo(1000 * Math.log2(returning.after / returning.before) / 3)
+    expect(active.familyPoints).toBeCloseTo(2000 * Math.log2(active.after / active.before) / 3)
     expect(returning.points).toBeCloseTo(100 * Math.log2(returning.after / returning.before) / 3)
     expect(active.points).toBeCloseTo(200 * Math.log2(active.after / active.before) / 3)
   })
@@ -105,7 +109,7 @@ describe('Aim Rating', () => {
     const history = aimRating([...runs].reverse(), '2026-01-09')
     expect(history.qualified).toBe(10)
     expect(history.days[0]).toEqual({ date: '2026-01-06', rating: 1000, changes: [] })
-    expect(history.days[1].changes).toEqual([{ name: 'Focus', mode: 'raw', before: 128, after: 128, points: 0 }])
+    expect(history.days[1].changes).toEqual([{ name: 'Focus', family: 'focus', mode: 'raw', before: 128, after: 128, familyPoints: 0, points: 0 }])
     expect(history.days[2]).toEqual({ date: '2026-01-08', rating: 1000, changes: [] })
   })
 
@@ -180,4 +184,72 @@ describe('Aim Rating', () => {
     expect(days.at(-1)!.changes[0].before).toEqual(days.at(-3)!.changes[0].after)
     expect(days.every(day => Number.isFinite(day.rating))).toBe(true)
   })
+})
+
+describe('Provisional Aim Rating', () => {
+  const early = ['A', 'B', 'C'].flatMap(name => [
+    ...plays(name, '2026-01-01', 1, 5),
+    ...plays(name, '2026-01-02', 100),
+  ])
+
+  it('requires three families, eight effective runs and two completed training days per variant', () => {
+    const burst = ['A', 'B', 'C'].flatMap(name => plays(name, '2026-01-01', 100, 60))
+    expect(aimRating(burst, '2026-01-05').provisionalQualified).toBe(0)
+    expect(aimRating(early, '2026-01-02').provisional).toEqual([])
+    expect(aimRating(early.slice(0, -1), '2026-01-03').provisionalQualified).toBe(2)
+    const history = aimRating(early, '2026-01-03')
+    expect(history.provisional).toEqual([{ date: '2026-01-02', rating: 1000, changes: [] }])
+    expect(history.days).toEqual([])
+    expect(history.qualified).toBe(0)
+  })
+
+  it('shortens warmup for a familiar family while counting its variants only once', () => {
+    const runs = [...early.filter(r => r.name !== 'C'), ...plays('A Hard', '2026-01-02', 1, 3),
+      ...plays('A Hard', '2026-01-03', 100), ...plays('A Hard', '2026-01-04', 200)]
+    expect(aimRating(runs, '2026-01-04').provisionalQualified).toBe(2)
+    const { provisional } = aimRating([...runs, ...early.filter(r => r.name === 'C')], '2026-01-05')
+    expect(provisional.at(-1)?.changes[0]).toMatchObject({ name: 'A Hard', before: 100 })
+  })
+
+  it('grows the window and weights opening evidence, capping a burst at eight effective runs', () => {
+    const runs = [...early, ...plays('A', '2026-01-03', 100, 60),
+      ...plays('A', '2026-01-04', 200), ...plays('B', '2026-01-04', 200)]
+    const [a, b] = aimRating(runs, '2026-01-05').provisional.at(-1)!.changes
+    expect(a.after).toBeLessThan(b.after)
+    const olderWeight = 2 ** (-2 / 30)
+    expect(b.after).toBeCloseTo((100 * olderWeight + 200) / (olderWeight + 1))
+    expect(a.points).toBeCloseTo(500 * Math.log2(a.after / 100))
+    expect(b.points).toBeCloseTo(250 * Math.log2(b.after / 100))
+  })
+
+  it('uses the available gauntlet evidence without switching units mid-series', () => {
+    const timed = early.map(run => run.name === 'A' ? { ...run, score: 800, seconds: 200 } : run)
+    const { provisional } = aimRating([...timed, ...plays('A', '2026-01-03', 900, 40)], '2026-01-04')
+    expect(provisional[1].changes[0]).toMatchObject({ mode: 'decay', before: 200 })
+    expect(provisional[1].rating).toBeGreaterThan(1000)
+  })
+
+  it('preserves early gains through the calibration close and keeps strict history independent', () => {
+    const runs = ten.map(run => run.name === 'Focus' && run.date >= '2026-01-04' ? { ...run, score: 256 } : run)
+    const live = aimRating(runs, '2026-01-06').provisional
+    const { provisional, days } = aimRating(runs, '2026-01-09')
+    expect(provisional[0].rating).toBeLessThan(1000)
+    expect(provisional.at(-1)).toMatchObject({ date: '2026-01-06', rating: 1000 })
+    expect(days[0]).toEqual({ date: '2026-01-06', rating: 1000, changes: [] })
+    expect(days.at(-1)?.rating).toBe(1000)
+    expect(provisional.at(-2)!.rating - provisional[0].rating).toBeCloseTo(live.at(-1)!.rating - 1000)
+    expect(provisional.at(-1)!.changes.reduce((sum, change) => sum + change.points, 0))
+      .toBeCloseTo(1000 - provisional.at(-2)!.rating)
+  })
+})
+
+it('replays both calibration tracks with manual grouping and standalone overrides', () => {
+  const grouped = aimRating(ten, '2026-01-07', undefined, { focus: 'peer 0' })
+  expect(grouped.provisionalQualified).toBe(9)
+  expect(grouped.qualified).toBe(9)
+  expect(grouped.days).toEqual([])
+  const split = aimRating([...nine, ...baseline('Peer 0 Easy')], '2026-01-07', undefined, { 'peer 0': null })
+  expect(split.provisionalQualified).toBe(10)
+  expect(split.qualified).toBe(10)
+  expect(split.days[0].rating).toBe(1000)
 })

@@ -3,41 +3,30 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"g00dApp/internal/autostart"
 	"g00dApp/internal/benchmarks"
 	"g00dApp/internal/cache"
 	"g00dApp/internal/constants"
 	"g00dApp/internal/effects"
 	"g00dApp/internal/models"
-	"g00dApp/internal/process"
 	appsettings "g00dApp/internal/settings"
 	"g00dApp/internal/tracking"
 )
 
-// autostartService registers the app to start on login.
-type autostartService interface {
-	Enable(args string) error
-	Disable() error
-}
-
 // App struct
 type App struct {
-	ctx           context.Context
-	trackingSvc   *tracking.Service
-	settingsSvc   *appsettings.Service
-	benchmarkSvc  *benchmarks.Service
-	cacheSvc      *cache.Service
-	autostartSvc  autostartService
-	watcherCancel context.CancelFunc
-	isQuitting    atomic.Bool
-	installing    atomic.Bool
+	ctx          context.Context
+	trackingSvc  *tracking.Service
+	settingsSvc  *appsettings.Service
+	benchmarkSvc *benchmarks.Service
+	cacheSvc     *cache.Service
+	isQuitting   atomic.Bool
+	installing   atomic.Bool
 }
 
 // NewApp creates a new App application struct
@@ -64,15 +53,6 @@ func (a *App) startup(ctx context.Context) {
 	a.benchmarkSvc = benchmarks.NewService(a.settingsSvc, a.cacheSvc)
 	a.trackingSvc = tracking.NewService(a.ctx, effects.Wails(a.ctx), a.settingsSvc, a.benchmarkSvc, a.cacheSvc)
 
-	// Initialize Autostart Service
-	a.autostartSvc = autostart.NewService()
-
-	// Initialize Process Watcher if enabled
-	if settings.AutostartEnabled {
-		a.startProcessWatcher()
-	}
-
-	// Auto-start watcher
 	a.trackingSvc.StartWatcher()
 
 	// Sync the public catalog independently of Steam and player progress.
@@ -243,13 +223,7 @@ func (a *App) SetFavoriteBenchmarks(ids []string) error {
 // ResetSettings resets settings to application defaults and applies them immediately.
 func (a *App) ResetSettings(resetConfig, resetFavorites, resetScenarioNotes bool) error {
 	selection := appsettings.ResetSelection{Config: resetConfig, Favorites: resetFavorites, ScenarioNotes: resetScenarioNotes}
-	if err := a.trackingSvc.ResetSettings(appsettings.Default(), selection); err != nil {
-		return err
-	}
-	if !resetConfig {
-		return nil
-	}
-	return a.applyAutostart(a.settingsSvc.Get().AutostartEnabled)
+	return a.trackingSvc.ResetSettings(appsettings.Default(), selection)
 }
 
 // SaveScenarioNote persists a user note, sensitivity, and custom target formula for a scenario.
@@ -266,77 +240,7 @@ func (a *App) ClearCache() error {
 	return nil
 }
 
-// --- Autostart & Monitoring ---
-
-func (a *App) SetAutostart(enabled bool) error {
-	if err := a.settingsSvc.SetAutostartEnabled(enabled); err != nil {
-		return err
-	}
-	return a.applyAutostart(enabled)
-}
-
-// applyAutostart matches the login registration and the process watcher to the setting.
-func (a *App) applyAutostart(enabled bool) error {
-	if enabled {
-		if err := a.autostartSvc.Enable("--monitor"); err != nil {
-			return fmt.Errorf("failed to enable autostart: %w", err)
-		}
-		a.startProcessWatcher()
-	} else {
-		if err := a.autostartSvc.Disable(); err != nil {
-			return fmt.Errorf("failed to disable autostart: %w", err)
-		}
-		a.stopProcessWatcher()
-	}
-	return nil
-}
-
-func (a *App) startProcessWatcher() {
-	if a.watcherCancel != nil {
-		return // Already running
-	}
-	ctx, cancel := context.WithCancel(a.ctx)
-	a.watcherCancel = cancel
-
-	watcher := process.NewWatcher(constants.KovaaksProcessName, func() {
-		runtime.WindowShow(a.ctx)
-		if runtime.Environment(a.ctx).Platform == "windows" {
-			// Briefly set always on top to grab focus, then disable
-			runtime.WindowSetAlwaysOnTop(a.ctx, true)
-			go func() {
-				time.Sleep(500 * time.Millisecond)
-				runtime.WindowSetAlwaysOnTop(a.ctx, false)
-			}()
-		}
-	}, nil)
-	go watcher.Start(ctx)
-}
-
-func (a *App) stopProcessWatcher() {
-	if a.watcherCancel != nil {
-		a.watcherCancel()
-		a.watcherCancel = nil
-	}
-}
-
-// QuitApp sets the quitting flag and exits.
-func (a *App) QuitApp() {
-	a.isQuitting.Store(true)
-	runtime.Quit(a.ctx)
-}
-
 // showWindow brings the window to front. Unexported, so Wails does not bind it.
 func (a *App) showWindow() {
 	runtime.WindowShow(a.ctx)
-}
-
-func (a *App) shouldRunInBackground() bool {
-	if a.isQuitting.Load() {
-		return false
-	}
-	return a.settingsSvc.Get().AutostartEnabled
-}
-
-func (a *App) hideWindow() {
-	runtime.WindowHide(a.ctx)
 }

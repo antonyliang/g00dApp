@@ -6,7 +6,7 @@ const (
 	ConfigDirName = "." + AppName
 
 	// Default Kovaak's stats directory on Windows
-	DefaultWindowsKovaaksStatsDir = `C:\\Program Files (x86)\\Steam\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\stats`
+	DefaultWindowsKovaaksStatsDir = `C:\Program Files (x86)\Steam\steamapps\common\FPSAimTrainer\FPSAimTrainer\stats`
 
 	// Environment variable that overrides the default stats directory (useful in dev containers)
 	EnvStatsDirVar = "G00DAPP_STATS_DIR"

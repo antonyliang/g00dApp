@@ -134,7 +134,7 @@ func TestUnrelatedSettingsDoNotRestartTheWatcher(t *testing.T) {
 	h := newHarness(t, statsDir(t, runName("Alpha", 0)))
 	h.StartWatcher()
 	h.update(t, func(s *models.Settings) {
-		s.Theme = "light"
+		s.SessionGapMinutes = 31
 	})
 	if got := h.events.count(constants.EventWatcherStarted); got != 1 {
 		t.Fatalf("watcher started %d times", got)
@@ -177,7 +177,7 @@ func TestProgressIsDroppedOnlyWithItsSteamID(t *testing.T) {
 		}, true},
 		{"other settings", func(t *testing.T, h harness) {
 			next := statsDir(t)
-			h.update(t, func(s *models.Settings) { s.Theme, s.StatsDir, s.MaxExistingOnStart = "light", next, 3 })
+			h.update(t, func(s *models.Settings) { s.SessionGapMinutes, s.StatsDir, s.MaxExistingOnStart = 31, next, 3 })
 		}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

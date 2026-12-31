@@ -33,8 +33,7 @@ ChartJS.register(
   ArcElement,
   {
     id: 'appTypeface',
-    // Canvas text does not inherit CSS. Resolve the current Settings choice
-    // when a chart opens, including after switching fonts on another page.
+    // Canvas text does not inherit CSS. Match the app typeface.
     beforeInit(chart) {
       const family = chart.canvas.ownerDocument?.defaultView?.getComputedStyle(chart.canvas).fontFamily
       if (family) ChartJS.defaults.font.family = family

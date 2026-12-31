@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { DEFAULT_MODIFIERS, discoverModifiers, scenarioFamilyKey } from './scenarioModifiers'
+import { DEFAULT_MODIFIERS, discoverModifiers, resolvedFamilyKey, scenarioFamilyKey } from './scenarioModifiers'
 
 it.each([
   ['✦ BeanTS 73.5% Speed', 'beants'],
@@ -33,4 +33,18 @@ it('finds a matching base after removing known modifiers and ignores repeated pl
 it('avoids suggesting mechanics, scenario identities, editions, numbered tokens and unmatched words', () => {
   expect(discoverModifiers(['Controlsphere', 'Controlsphere Click', 'Controlsphere Far', 'Pasu Viscose',
     'Pasu', 'Pasu V2', 'Pasu 30s', 'VT Pasu S5', 'VT Popcorn S5', 'BeanTS 25%', 'BeanTS XXSmall', 'BeanTS', 'X Odd'])).toEqual([])
+})
+
+it('pins only the chosen variant to an exact family despite modifier changes', () => {
+  const overrides = { 'focus hard': 'aim giant' }
+  expect(resolvedFamilyKey('✦ Focus  HARD', [...DEFAULT_MODIFIERS, 'giant'], overrides)).toBe('aim giant')
+  expect(resolvedFamilyKey('Focus Easy', DEFAULT_MODIFIERS, overrides)).toBe('focus')
+  expect(resolvedFamilyKey('Constructor', DEFAULT_MODIFIERS, overrides)).toBe('constructor')
+})
+
+it('isolates a base scenario from its automatic family and other standalone variants', () => {
+  const overrides = { focus: null, 'focus easy': null }
+  const families = ['Focus', 'Focus Hard', 'Focus Easy'].map(name => resolvedFamilyKey(name, DEFAULT_MODIFIERS, overrides))
+  expect(new Set(families).size).toBe(3)
+  expect(resolvedFamilyKey('FOCUS', [], overrides)).toBe(families[0])
 })

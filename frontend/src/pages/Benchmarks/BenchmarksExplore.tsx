@@ -1,5 +1,5 @@
 import { Search, Star } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { BenchmarkCard } from '../../components/benchmarks/BenchmarkCard';
 import { Input } from '../../components/shared/Input';
 import { usePageState } from '../../hooks/usePageState';
@@ -42,7 +42,8 @@ function useBenchmarkList(items: BenchmarkListItem[], favorites: string[]) {
   }
 }
 
-export function BenchmarksExplore({ items, favorites, loading, pinned = [], onTogglePin, onToggleFav, onOpen }: {
+export function BenchmarksExplore({ navigation, items, favorites, loading, pinned = [], onTogglePin, onToggleFav, onOpen }: {
+  navigation?: ReactNode;
   items: BenchmarkListItem[];
   favorites: string[];
   pinned?: string[];
@@ -64,9 +65,9 @@ export function BenchmarksExplore({ items, favorites, loading, pinned = [], onTo
   }
 
   return (
-    <div className="space-y-4 h-full p-4 overflow-auto">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-2xl font-semibold tracking-tight">Explore benchmarks</div>
+    <div className="space-y-2 h-full px-4 pb-4 overflow-auto">
+      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-surface py-3">
+        {navigation || <h1 className="text-2xl font-semibold tracking-tight">Explore benchmarks</h1>}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             value={query}

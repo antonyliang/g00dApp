@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { menuPlan } from './menu'
+import { menuAdditions, menuPlan } from './menu'
 import { addGoal, addTracked, recalibrateGoals, seedMissingTargets, updateGoal } from './tracker'
 
 it('recomputes PB goals on reuse and preserves edited scores without carrying over progress', () => {
@@ -15,4 +15,11 @@ it('recomputes PB goals on reuse and preserves edited scores without carrying ov
   expect(restarted[0].goals[0].cm360).toBe(20)
   expect(restarted[0].countsFrom).toBeUndefined()
   expect(seeded[0].goals[1].threshold).toBe(85)
+})
+
+it('skips aliases, duplicates and empty names without replacing existing goals', () => {
+  const current = addTracked([], 'Air', 0.85)
+  const additions = menuAdditions(current, ['✦ AIR', '  BeanTS ', 'beants', '   '], 0.93)
+  expect(additions).toMatchObject([{ name: 'BeanTS', goals: [{ seedRatio: 0.93, achieved: null }] }])
+  expect(current).toMatchObject([{ name: 'Air', goals: [{ seedRatio: 0.85 }] }])
 })

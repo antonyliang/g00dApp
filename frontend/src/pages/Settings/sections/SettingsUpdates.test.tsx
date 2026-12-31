@@ -11,9 +11,7 @@ const api = vi.hoisted(() => ({
 }))
 const open = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/internal', () => api)
-vi.mock('../../../lib/theme', () => ({ setTheme: vi.fn(), setFont: vi.fn() }))
 vi.mock('../../../../wailsjs/runtime', () => ({ BrowserOpenURL: open }))
-vi.mock('./SettingsAppearance', () => ({ SettingsAppearance: () => null }))
 vi.mock('./SettingsBenchmarkCatalog', () => ({ SettingsBenchmarkCatalog: () => null }))
 
 const release = { version: '2.3.4', available: true, notes: 'A new chart' }
@@ -63,7 +61,7 @@ it('offers a manual fallback and allows retrying after either check or installat
 
 it('protects unsaved Settings and only installs the displayed version after explicit action', async () => {
   api.getSettings.mockResolvedValue({
-    steamIdOverride: '76561198000000000', statsDir: '/stats', sessionGapMinutes: 30, theme: 'dark', font: 'montserrat',
+    steamIdOverride: '76561198000000000', statsDir: '/stats', sessionGapMinutes: 30,
   })
   render(<StoreProvider><SettingsPage /></StoreProvider>)
   const directory = await screen.findByLabelText('Stats directory')

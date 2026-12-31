@@ -37,15 +37,11 @@ export function InstallUpdate(arg1:string):Promise<void>;
 
 export function LaunchScenario(arg1:string):Promise<void>;
 
-export function QuitApp():Promise<void>;
-
 export function ResetBenchmarkCatalog():Promise<void>;
 
 export function ResetSettings(arg1:boolean,arg2:boolean,arg3:boolean):Promise<void>;
 
 export function SaveScenarioNote(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
-
-export function SetAutostart(arg1:boolean):Promise<void>;
 
 export function SetFavoriteBenchmarks(arg1:Array<string>):Promise<void>;
 

@@ -1,17 +1,16 @@
+import { Database, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react';
 import { ResetSettingsModal } from '../../components/settings/ResetSettingsModal';
 import { Button } from '../../components/shared/Button';
 import { ConfirmModal } from '../../components/shared/ConfirmModal';
 import { Loading } from '../../components/shared/Loading';
 import { useStore } from '../../hooks/useStore';
-import { clearCache, getSettings, quitApp, resetSettings, updateSettings } from '../../lib/internal';
+import { clearCache, getSettings, resetSettings, updateSettings } from '../../lib/internal';
 import { validSteamId } from '../../lib/steamId';
-import { setFont, setTheme } from '../../lib/theme';
 import type { Settings } from '../../types/ipc';
 import { SettingsAdvanced } from './sections/SettingsAdvanced';
 import { SettingsBenchmarkCatalog } from './sections/SettingsBenchmarkCatalog';
 import { SettingsScenarioModifiers } from './sections/SettingsScenarioModifiers';
-import { SettingsAppearance } from './sections/SettingsAppearance';
 import { SettingsGeneral } from './sections/SettingsGeneral';
 import { SettingsUpdates } from './sections/SettingsUpdates';
 
@@ -24,9 +23,8 @@ export function SettingsPage() {
   const [savedSettings, setSavedSettings] = useState<Settings | null>(null)
   const [draft, setDraft] = useState<Partial<Settings>>({})
   const settings = savedSettings && { ...savedSettings, ...draft }
-  // Autostart is applied immediately. Other changes would be lost on restart.
   const unsaved = Object.entries(draft).some(([key, value]) =>
-    key !== 'autostartEnabled' && value !== (savedSettings?.[key as keyof Settings] ?? ''))
+    value !== (savedSettings?.[key as keyof Settings] ?? ''))
   const [saving, setSaving] = useState(false)
   const [isResetOpen, setIsResetOpen] = useState(false)
   const [isClearCacheOpen, setIsClearCacheOpen] = useState(false)
@@ -58,8 +56,6 @@ export function SettingsPage() {
     try {
       await updateSettings({ ...settings, steamIdOverride: settings.steamIdOverride?.trim() })
       const saved = await getSettings()
-      setTheme(saved.theme)
-      setFont(saved.font)
       setSavedSettings(saved)
       setDraft({})
       setSteamIdReady(validSteamId(saved.steamIdOverride))
@@ -80,9 +76,6 @@ export function SettingsPage() {
       setSavedSettings(s)
       setDraft({})
       setSteamIdReady(validSteamId(s.steamIdOverride))
-
-      setTheme(s.theme)
-      setFont(s.font)
       setSessionGap(s.sessionGapMinutes)
     } catch (e) {
       setError(String(e))
@@ -107,25 +100,41 @@ export function SettingsPage() {
   ) : <Loading />
 
   return (
-    <div className="space-y-4 h-full overflow-auto p-4">
-      <div className="text-lg font-medium">Settings</div>
-      {error && <div role="alert" className="text-sm text-secondary">{error}</div>}
-      <div className="space-y-6 max-w-5xl">
-        <SettingsGeneral settings={settings} updateField={updateField} />
-        <SettingsAppearance settings={settings} updateField={updateField} />
-        <SettingsBenchmarkCatalog />
-        <SettingsScenarioModifiers key={savedSettings?.statsDir} unsavedFolder={settings.statsDir !== savedSettings?.statsDir} />
-        <SettingsAdvanced settings={settings} updateField={updateField} />
+    <div className="h-full overflow-y-auto px-4 text-sm sm:px-8">
+      <div className="mx-auto max-w-4xl space-y-4 pb-10">
+        <header className="sticky top-0 z-10 space-y-2 border-b border-primary bg-surface py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-semibold">Settings</h1>
+            <div className="flex items-center gap-2">
+              {unsaved && (
+                <Button variant="ghost" onClick={() => { setDraft({}); setError(null) }} disabled={saving}>
+                  Discard changes
+                </Button>
+              )}
+              <Button variant="accent" size="md" onClick={save} disabled={!unsaved || saving || !validSteamId(settings.steamIdOverride)}>
+                <Save size={15} /> {saving ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
+          </div>
+          {error && <div role="alert" className="break-words text-danger">{error}</div>}
+        </header>
+        <SettingsGeneral setup={!validSteamId(savedSettings?.steamIdOverride)} settings={settings} updateField={updateField} />
+        <SettingsAdvanced settings={settings} updateField={updateField}>
+          <SettingsBenchmarkCatalog />
+          <SettingsScenarioModifiers key={savedSettings?.statsDir} unsavedFolder={settings.statsDir !== savedSettings?.statsDir} />
+        </SettingsAdvanced>
         <SettingsUpdates unsaved={unsaved} saving={saving} />
-
-        <section className="sticky bottom-0 bg-surface py-2">
-          <div className="flex items-center gap-2">
-            <Button variant="accent" size="md" onClick={save} disabled={saving || !validSteamId(settings.steamIdOverride)}>{saving ? 'Saving...' : 'Save'}</Button>
-            <Button variant="secondary" size="md" onClick={() => setIsResetOpen(true)} disabled={saving}>Reset to defaults</Button>
-            <Button variant="secondary" size="md" onClick={() => setIsClearCacheOpen(true)} disabled={saving || clearingCache}>{clearingCache ? 'Clearing...' : 'Clear Cache'}</Button>
-            {settings.autostartEnabled && (
-              <Button variant="danger" size="md" onClick={() => quitApp()}>Quit App</Button>
-            )}
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary bg-surface-2 px-5 py-4">
+          <h2 className="flex items-center gap-3 font-semibold">
+            <Database size={18} className="text-accent-light" /> Local data
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setIsClearCacheOpen(true)} disabled={saving || clearingCache}>
+              <Trash2 size={14} /> {clearingCache ? 'Clearing...' : 'Clear Cache'}
+            </Button>
+            <Button onClick={() => setIsResetOpen(true)} disabled={saving} className="text-danger">
+              <RotateCcw size={14} /> Reset to defaults
+            </Button>
           </div>
         </section>
       </div>

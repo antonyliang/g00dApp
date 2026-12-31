@@ -1,4 +1,4 @@
-import { Download, ExternalLink, RefreshCw } from 'lucide-react'
+import { ArrowUpCircle, Download, ExternalLink, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import product from '../../../../../product.json'
 import { BrowserOpenURL } from '../../../../wailsjs/runtime'
@@ -40,11 +40,14 @@ export function SettingsUpdates({ unsaved, saving }: Props) {
   }
 
   return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-semibold text-secondary uppercase tracking-wider">App updates</h3>
-      <div className="space-y-3 p-3 rounded border border-primary bg-surface-2 text-sm">
+    <section className="rounded-xl border border-primary bg-surface-2 px-5 py-4 text-sm">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="w-48">{product.name} v{product.version}</span>
+          <ArrowUpCircle size={18} className="text-accent-light" />
+          <div>
+            <h2 className="font-semibold">App updates</h2>
+            <span className="text-xs text-secondary">{product.name} v{product.version}</span>
+          </div>
           <div role="status" className="flex-1 text-secondary">
             {state.phase === 'current' && 'You’re up to date.'}
             {state.phase === 'available' && <span className="font-medium text-success">Version {state.release.version} is available.</span>}

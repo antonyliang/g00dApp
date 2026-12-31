@@ -45,18 +45,18 @@ func TestConfigurationFormDoesNotOverwriteDedicatedDataSaves(t *testing.T) {
 	if err := svc.SetFavoriteBenchmarks([]string{"new favorite"}); err != nil {
 		t.Fatal(err)
 	}
-	stale.Theme = "light"
+	stale.SessionGapMinutes = 31
 	if err := s.UpdateSettings(stale); err != nil {
 		t.Fatal(err)
 	}
 	got := svc.Get()
-	if got.Theme != "light" || got.ScenarioNotes["Alpha"].Notes != "new note" || !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"new favorite"}) {
+	if got.SessionGapMinutes != 31 || got.ScenarioNotes["Alpha"].Notes != "new note" || !reflect.DeepEqual(got.FavoriteBenchmarks, []string{"new favorite"}) {
 		t.Fatalf("form overwrote dedicated data: %+v", got)
 	}
 	if err := s.ResetSettings(settings.Default(), settings.ResetSelection{Config: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.Get(); got.Theme != settings.Default().Theme || got.ScenarioNotes["Alpha"].Notes != "new note" {
+	if got := svc.Get(); got.SessionGapMinutes != settings.Default().SessionGapMinutes || got.ScenarioNotes["Alpha"].Notes != "new note" {
 		t.Fatalf("reset lost unselected data: %+v", got)
 	}
 }

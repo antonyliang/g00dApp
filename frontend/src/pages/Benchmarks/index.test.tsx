@@ -34,6 +34,16 @@ it('switches pinned benchmarks independently of favorites, retains filters, and 
   expect(screen.queryByText('missing')).toBeNull()
   click('Pin Tracking')
   expect(JSON.parse(localStorage.getItem('benchmarks:pinned')!)).toEqual(['missing', 'VT-Clicking', 'VT-Tracking'])
+  const clickingPin = screen.getByRole('button', { name: 'Clicking' })
+  const trackingPin = screen.getByRole('button', { name: 'Tracking' })
+  const dataTransfer = { setData: vi.fn(), effectAllowed: '' }
+  fireEvent.dragStart(trackingPin, { dataTransfer })
+  fireEvent.dragOver(clickingPin, { dataTransfer })
+  fireEvent.drop(clickingPin, { dataTransfer })
+  expect(JSON.parse(localStorage.getItem('benchmarks:pinned')!)).toEqual(['missing', 'VT-Tracking', 'VT-Clicking'])
+  fireEvent.keyDown(trackingPin, { key: 'ArrowRight', altKey: true })
+  expect(JSON.parse(localStorage.getItem('benchmarks:pinned')!)).toEqual(['missing', 'VT-Clicking', 'VT-Tracking'])
+  expect(screen.getByRole('button', { name: 'Explore' }).getAttribute('aria-current')).toBe('page')
   fireEvent.change(screen.getByPlaceholderText('Search...'), { target: { value: 'track' } })
   click('All')
 

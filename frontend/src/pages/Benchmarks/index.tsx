@@ -1,4 +1,4 @@
-import { LayoutGrid } from 'lucide-react'
+import { PinnedBenchmarks } from './PinnedBenchmarks'
 import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useBenchmarkData } from '../../hooks/useBenchmarkData'
@@ -35,11 +35,6 @@ export function BenchmarksPage() {
   // Catalog syncs can temporarily remove a benchmark. Keep its saved pin.
   const visiblePins = pinned.filter(id => byId[id])
 
-  const activePin = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    activePin.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [selected, pinned, byId])
-
   const handleOpen = (id: string) => {
     if (id === selected) return
     const params = new URLSearchParams(sp)
@@ -54,64 +49,44 @@ export function BenchmarksPage() {
     setSp(params)
   }
 
+  const navigation = visiblePins.length > 0 && <PinnedBenchmarks ids={visiblePins} byId={byId}
+    selected={selected} onOpen={handleOpen} onExplore={handleBack}
+    onMove={(from, to) => setPinned(ids => {
+      const source = ids.indexOf(from)
+      const target = ids.indexOf(to)
+      if (source < 0 || target < 0) return ids
+      const next = [...ids]
+      next.splice(source, 1)
+      next.splice(target, 0, from)
+      return next
+    })} />
+
   return (
-    <div className="h-full flex flex-col min-w-0">
-      {visiblePins.length > 0 && (
-        <nav aria-label="Pinned benchmarks" className="flex shrink-0 items-stretch gap-2 px-4 border-b border-primary text-sm">
-          <button
-            type="button"
-            aria-current={!selected ? 'page' : undefined}
-            className="flex items-center gap-2 py-2 pr-3 text-secondary hover:text-primary aria-[current=page]:text-accent"
-            onClick={handleBack}
-          >
-            <LayoutGrid size={15} /> Explore
-          </button>
-          <div className="flex gap-1 overflow-x-auto">
-            {visiblePins.map(id => {
-              const title = byId[id].benchmarkName
-              return (
-                <button
-                  key={id}
-                  ref={id === selected ? activePin : undefined}
-                  type="button"
-                  title={title}
-                  aria-current={selected === id ? 'page' : undefined}
-                  className={`px-3 py-2 border-b-2 truncate max-w-60 shrink-0 ${selected === id
-                    ? 'border-accent text-accent bg-surface-2'
-                    : 'border-transparent text-secondary hover:text-primary hover:bg-surface-2'}`}
-                  onClick={() => handleOpen(id)}
-                >
-                  {title}
-                </button>
-              )
-            })}
-          </div>
-        </nav>
+    <div className="h-full min-w-0">
+      {selected ? (
+        <BenchmarksDetail
+          key={selected}
+          id={selected}
+          bench={byId[selected]}
+          favorites={favorites}
+          onToggleFav={toggleFavorite}
+          navigation={navigation}
+          pinned={pinned.includes(selected)}
+          onTogglePin={togglePin}
+          onBack={handleBack}
+        />
+      ) : (
+        <BenchmarksExplore
+          items={items}
+          favorites={favorites}
+          loading={loading}
+          onToggleFav={toggleFavorite}
+          navigation={navigation}
+          pinned={pinned}
+          onTogglePin={togglePin}
+          onOpen={handleOpen}
+        />
       )}
-      <div className="flex-1 min-h-0">
-        {selected ? (
-          <BenchmarksDetail
-            key={selected}
-            id={selected}
-            bench={byId[selected]}
-            favorites={favorites}
-            onToggleFav={toggleFavorite}
-            pinned={pinned.includes(selected)}
-            onTogglePin={togglePin}
-            onBack={handleBack}
-          />
-        ) : (
-          <BenchmarksExplore
-            items={items}
-            favorites={favorites}
-            loading={loading}
-            onToggleFav={toggleFavorite}
-            pinned={pinned}
-            onTogglePin={togglePin}
-            onOpen={handleOpen}
-          />
-        )}
-      </div>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { Camera, ChevronLeft, Star } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PinBenchmark } from '../../components/benchmarks/PinBenchmark'
 import { ShareBenchmarkProgress } from '../../components/benchmarks/ShareBenchmarkProgress';
 import { SegmentedControl } from '../../components/shared/SegmentedControl';
@@ -14,6 +14,7 @@ import { AnalysisTab } from './tabs/Analysis';
 import { OverviewTab } from './tabs/Overview';
 
 type BenchmarksDetailProps = {
+  navigation?: ReactNode
   id: string
   bench?: Benchmark
   pinned?: boolean
@@ -63,7 +64,7 @@ function useBenchmarkShare() {
   return { renderShare, setRenderShare, shareRef }
 }
 
-export function BenchmarksDetail({ id, bench, favorites, pinned = false, onTogglePin, onToggleFav, onBack }: BenchmarksDetailProps) {
+export function BenchmarksDetail({ navigation, id, bench, favorites, pinned = false, onTogglePin, onToggleFav, onBack }: BenchmarksDetailProps) {
   const [tab, setTab] = useUIState<'overview' | 'analysis'>(`benchmark:${id}:tab`, 'overview')
   const { progress, loading, error, difficultyIndex, setDifficultyIndex } = useOpenedBenchmarkProgress({ id, bench: bench ?? null })
   const { renderShare, setRenderShare, shareRef } = useBenchmarkShare()
@@ -74,7 +75,41 @@ export function BenchmarksDetail({ id, bench, favorites, pinned = false, onToggl
   )
 
   return (
-    <div className="space-y-3 p-4 h-full overflow-auto">
+    <div className="space-y-2 px-4 pb-4 h-full overflow-auto">
+      <header className="sticky top-0 z-20 flex min-w-0 items-center gap-3 bg-surface pt-3 pb-1">
+        {navigation || <>
+          <button type="button" onClick={onBack} className="rounded p-1 hover:bg-surface-3" aria-label="Back" title="Explore benchmarks">
+            <ChevronLeft size={18} />
+          </button>
+          <h1 className="truncate text-xl font-semibold">{bench?.benchmarkName ?? id}</h1>
+        </>}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <button
+            onClick={() => { if (bench && progress) setRenderShare(true) }}
+            disabled={!bench || !progress}
+            className="p-1 rounded hover:bg-surface-3 text-primary disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-label="Copy share image"
+            title="Copy share image to clipboard"
+          >
+            <Camera size={18} />
+          </button>
+          <button
+            onClick={() => onToggleFav(id)}
+            className={`p-1 rounded hover:bg-surface-3 transition-colors ${favorites.includes(id) ? 'text-accent' : 'text-primary hover:text-accent'}`}
+            aria-label={favorites.includes(id) ? 'Unfavorite' : 'Favorite'}
+            title={favorites.includes(id) ? 'Unfavorite' : 'Favorite'}
+          >
+            <Star
+              size={20}
+              strokeWidth={1.5}
+              fill={favorites.includes(id) ? 'currentColor' : 'none'}
+            />
+          </button>
+          {bench && onTogglePin && (
+            <PinBenchmark name={bench.benchmarkName} pinned={pinned} onToggle={() => onTogglePin(id)} />
+          )}
+        </div>
+      </header>
       <Tabs
         tabs={[
           { id: 'overview', label: 'Overview', content: <OverviewTab bench={bench} difficultyIndex={difficultyIndex} loading={loading} error={error} progress={progress} standing={standing} /> },
@@ -82,45 +117,6 @@ export function BenchmarksDetail({ id, bench, favorites, pinned = false, onToggl
         ]}
         active={tab}
         onChange={setTab}
-        leftSlot={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onBack}
-              className="p-1 rounded hover:bg-surface-3 text-primary"
-              aria-label="Back"
-              title="Back"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <div className="text-lg font-medium flex items-center gap-2">
-              <h1>{bench?.benchmarkName ?? id}</h1>
-              <button
-                onClick={() => { if (bench && progress) setRenderShare(true) }}
-                disabled={!bench || !progress}
-                className="p-1 rounded hover:bg-surface-3 text-primary mb-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                aria-label="Copy share image"
-                title="Copy share image to clipboard"
-              >
-                <Camera size={18} />
-              </button>
-              <button
-                onClick={() => onToggleFav(id)}
-                className={`p-1 rounded hover:bg-surface-3 mb-1 transition-colors ${favorites.includes(id) ? 'text-accent' : 'text-primary hover:text-accent'}`}
-                aria-label={favorites.includes(id) ? 'Unfavorite' : 'Favorite'}
-                title={favorites.includes(id) ? 'Unfavorite' : 'Favorite'}
-              >
-                <Star
-                  size={20}
-                  strokeWidth={1.5}
-                  fill={favorites.includes(id) ? 'currentColor' : 'none'}
-                />
-              </button>
-              {bench && onTogglePin && (
-                <PinBenchmark name={bench.benchmarkName} pinned={pinned} onToggle={() => onTogglePin(id)} />
-              )}
-            </div>
-          </div>
-        }
         rightSlot={bench?.difficulties?.length ? (
           <div className="flex items-center gap-2">
             <span className="text-xs text-secondary">Difficulty</span>

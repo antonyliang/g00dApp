@@ -1,11 +1,11 @@
-import { lazy, useEffect } from 'react'
+import { lazy } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppErrorBoundary } from './components/layout/AppErrorBoundary'
 import { AppLayout } from './components/layout/AppLayout'
 import { ReviewLayout } from './components/layout/ReviewLayout'
 import { StoreProvider } from './hooks/useStore'
-import { applyFont, applyTheme, getSavedFont, getSavedTheme } from './lib/theme'
 
+const TrainingInsightsPage = lazy(() => import('./pages/TrainingInsights').then(m => ({ default: m.TrainingInsightsPage })))
 const AimRatingPage = lazy(() => import('./pages/AimRating').then(m => ({ default: m.AimRatingPage })))
 const BenchmarksPage = lazy(() => import('./pages/Benchmarks').then(m => ({ default: m.BenchmarksPage })))
 const ScenariosPage = lazy(() => import('./pages/Scenarios').then(m => ({ default: m.ScenariosPage })))
@@ -16,12 +16,6 @@ const TrainerPage = lazy(() => import('./pages/Trainer').then(m => ({ default: m
 
 export default function App() {
   const location = useLocation()
-  // Simple theme bootstrap: read localStorage and set class on <html>.
-  useEffect(() => {
-    applyTheme(getSavedTheme())
-    applyFont(getSavedFont())
-  }, [])
-
   return (
     <StoreProvider>
       <AppErrorBoundary>
@@ -32,6 +26,7 @@ export default function App() {
               <Route path="sessions" element={<SessionsPage />} />
               <Route path="scenarios" element={<ScenariosPage />} />
               <Route path="aim-rating" element={<AimRatingPage />} />
+              <Route path="training-insights" element={<TrainingInsightsPage />} />
               <Route path="stats" element={<StatsPage />} />
             </Route>
             <Route path="benchmarks" element={<BenchmarksPage />} />

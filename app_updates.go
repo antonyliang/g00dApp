@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"g00dApp/internal/updater"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // CheckForUpdate only reads release metadata. Installing always requires
@@ -26,6 +28,7 @@ func (a *App) InstallUpdate(version string) error {
 		a.installing.Store(false)
 		return err
 	}
-	a.QuitApp()
+	a.isQuitting.Store(true)
+	runtime.Quit(a.ctx)
 	return nil
 }

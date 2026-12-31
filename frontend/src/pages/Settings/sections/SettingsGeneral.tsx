@@ -1,38 +1,34 @@
-import { Dropdown } from '../../../components/shared/Dropdown';
-import { validSteamId } from '../../../lib/steamId';
-import { setAutostart } from '../../../lib/internal';
-import type { Settings } from '../../../types/ipc';
-import { Field } from './Field';
+import { Clock3, ExternalLink, FolderOpen, UserRound } from 'lucide-react'
+import { BrowserOpenURL } from '../../../../wailsjs/runtime'
+import { validSteamId } from '../../../lib/steamId'
+import type { Settings } from '../../../types/ipc'
+import { Field } from './Field'
 
 type Props = {
+  setup: boolean
   settings: Settings
   updateField: <K extends keyof Settings>(key: K, value: Settings[K]) => void
 }
 
-export function SettingsGeneral({ settings, updateField }: Props) {
-  const invalidId = !validSteamId(settings.steamIdOverride)
-  const handleAutostartChange = async (enabled: boolean) => {
-    try {
-      await setAutostart(enabled)
-      updateField('autostartEnabled', enabled)
-    } catch (e) {
-      console.error('SetAutostart error:', e)
-      alert('Failed to update autostart: ' + (e as Error)?.message)
-    }
-  }
+const input = 'w-full min-w-0 rounded-lg border bg-surface px-3 py-2 text-sm transition-colors hover:border-secondary focus:border-accent'
 
+export function SettingsGeneral({ setup, settings, updateField }: Props) {
+  const invalidId = !validSteamId(settings.steamIdOverride)
+  const showIdError = invalidId && !!settings.steamIdOverride
   return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-semibold text-secondary uppercase tracking-wider">General</h3>
-      <div className="space-y-3 p-3 rounded border border-primary bg-surface-2">
-        <Field label="Stats directory">
-          <input
-            value={settings.statsDir}
-            onChange={e => updateField('statsDir', e.target.value)}
-            className="w-full px-2 py-1 rounded bg-surface-3 border border-primary"
-          />
-        </Field>
-        <Field label="Steam ID override">
+    <section aria-label="Training data" className="grid gap-5 rounded-xl border border-primary bg-surface-2 p-5 sm:grid-cols-2">
+      {setup && <div className="space-y-2 border-b border-primary pb-4 sm:col-span-2">
+        <h2 className="text-lg font-semibold">Set up your training history</h2>
+        <p className="text-secondary">
+          Paste your 17-digit ID from{' '}
+          <button type="button" className="inline-flex items-center gap-1 text-accent-light hover:underline"
+            onClick={() => BrowserOpenURL('https://store.steampowered.com/account/')}>
+            Steam account details <ExternalLink size={13} />
+          </button>. Check your stats folder, then select <strong className="text-primary">Save</strong> to unlock the app.
+        </p>
+      </div>}
+      <div className="space-y-2">
+        <Field label="Steam ID" icon={UserRound}>
           <input
             required
             autoFocus={invalidId}
@@ -43,23 +39,15 @@ export function SettingsGeneral({ settings, updateField }: Props) {
             value={settings.steamIdOverride ?? ''}
             onChange={e => updateField('steamIdOverride', e.target.value)}
             placeholder="17-digit SteamID64"
-            className={`w-full px-2 py-1 rounded bg-surface-3 border ${invalidId ? 'border-danger ring-1 ring-danger' : 'border-primary'}`}
+            className={input + (showIdError ? ' border-danger' : ' border-primary')}
           />
         </Field>
-        <p id="steam-id-help" className={`text-xs ml-[12.75rem] ${invalidId ? 'text-danger' : 'text-secondary'}`}>
-          {invalidId ? 'Enter your 17-digit Steam ID and save to unlock the app.' : 'Used to load your KovaaK’s benchmark progress.'}
+        <p id="steam-id-help" className={showIdError ? 'text-xs text-danger' : 'text-xs text-secondary'}>
+          {showIdError ? 'Use all 17 digits of your Steam ID.' : 'Used to load your KovaaK’s benchmark progress.'}
         </p>
-        <Field label="Autostart with Kovaak's">
-          <div className="flex flex-col gap-1">
-            <Dropdown
-              value={settings.autostartEnabled ? 'on' : 'off'}
-              onChange={(v: string) => handleAutostartChange(v === 'on')}
-              options={[{ label: 'On', value: 'on' }, { label: 'Off', value: 'off' }]}
-              size="md"
-            />
-          </div>
-        </Field>
-        <Field label="Session gap (minutes)">
+      </div>
+      <div className="space-y-2">
+        <Field label="Session gap (minutes)" icon={Clock3}>
           <input
             type="number"
             min={1}
@@ -67,11 +55,26 @@ export function SettingsGeneral({ settings, updateField }: Props) {
             value={Number.isNaN(settings.sessionGapMinutes) ? '' : settings.sessionGapMinutes}
             onChange={e => updateField('sessionGapMinutes', e.target.valueAsNumber)}
             aria-describedby="session-gap-description"
-            className="w-24 px-2 py-1 rounded bg-surface-3 border border-primary"
+            className={input + ' border-primary'}
           />
         </Field>
         <p id="session-gap-description" className="text-xs text-secondary">
-          A session ends after this much inactivity following the last completed run.
+          A break this long starts a new session on your next run.
+        </p>
+      </div>
+      <div className="min-w-0 space-y-2 sm:col-span-2">
+        <Field label="Stats directory" icon={FolderOpen}>
+          <input
+            value={settings.statsDir}
+            onChange={e => updateField('statsDir', e.target.value)}
+            aria-describedby="stats-directory-help"
+            spellCheck={false}
+            className={input + ' border-primary'}
+          />
+        </Field>
+        <p id="stats-directory-help" className="text-xs leading-relaxed text-secondary">
+          In your Steam library, right-click KovaaK’s and choose <strong>Manage → Browse local files</strong>.
+          Open <strong>FPSAimTrainer\stats</strong> and paste the full path to that folder here. It contains your run CSV files.
         </p>
       </div>
     </section>
