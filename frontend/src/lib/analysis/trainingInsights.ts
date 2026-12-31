@@ -15,6 +15,7 @@ export type TrainingInsight = {
   variants: string[]
   reason: string
   evidence: string
+  variantEvidence?: ReadonlyMap<string, string>
   confidence: 'medium' | 'high'
   priority: number
 }
@@ -27,6 +28,15 @@ const priority: Record<InsightCategory, number> = {
 
 type Variant = RatingHistory['progress'][number]
 type Session = { day: number; runs: number; typical: number; gap: number }
+
+function recoveryEvidence(recovery: NonNullable<Variant['recovery']>): string {
+  const { confidence, runs, idleDays } = recovery
+  const percent = Math.min(99, Math.round(100 * confidence))
+  const context = idleDays > RATING_GRACE_DAYS
+    ? `${idleDays} idle days · ${percent}% confidence`
+    : `${percent}% confidence after returning`
+  return `${context}\nAim for ${runs} ${runs === 1 ? 'play' : 'plays'} to restore full confidence`
+}
 
 function sessionsFor(runs: RatingRun[]): Session[] {
   const votes = runs.slice(0, RATING_WINDOW)
@@ -130,14 +140,16 @@ export function trainingInsights(
     const variants = members.map(v => v.name)
     // Keep one actionable suggestion per family and category, preferring
     // stronger evidence and then the more recently practiced variant.
-    const suggest = (category: InsightCategory, name: string, high: boolean, reason: string, evidence: string, strength = 0) => {
+    const suggest = (category: InsightCategory, name: string, high: boolean, reason: string, evidence: string, strength = 0, variantEvidence?: TrainingInsight['variantEvidence']) => {
       const id = JSON.stringify([family, category])
       const existing = results.get(id)
       // Within an evidence tier, surface the clearer signal first.
       const score = priority[category] + (high ? 5 : 0) + Math.min(4, strength)
       if (existing && existing.priority >= score) return
       results.set(id, {
-        id, family, category, name, variants, reason, evidence,
+        id, family, category, name, reason, evidence, variantEvidence,
+        // A sibling without its own baseline cannot recover confidence.
+        variants: variantEvidence ? [...variantEvidence.keys()] : variants,
         priority: score, confidence: high ? 'high' : 'medium',
       })
     }
@@ -152,15 +164,10 @@ export function trainingInsights(
     // A recent return can leave it below full confidence even within the grace period.
     const strongest = established.sort((a, b) => (b.recovery?.confidence ?? 0) - (a.recovery?.confidence ?? 0))[0]
     if (strongest?.recovery?.runs) {
-      const { confidence, runs, idleDays } = strongest.recovery
-      const percent = Math.min(99, Math.round(100 * confidence))
-      const context = idleDays > RATING_GRACE_DAYS
-        ? `${idleDays} idle days · ${percent}% confidence.`
-        : `${percent}% confidence after returning.`
+      const evidence = new Map(established.flatMap(v => v.recovery ? [[v.name, recoveryEvidence(v.recovery)] as const] : []))
       suggest('recalibrate', strongest.name, true,
-        'Check your current level after a break. Earlier results carry less weight.',
-        `${context} Aim for ${runs} ${runs === 1 ? 'play' : 'plays'} total today on ${strongest.name} to restore full confidence tomorrow.`,
-        4 * (1 - confidence))
+        'Check your current level after a break. Spread the plays across days if you like. Each variant builds confidence separately.',
+        evidence.get(strongest.name)!, 4 * (1 - strongest.recovery.confidence), evidence)
     }
     for (const { name, samples, sessions, last, active, trend } of profiles) {
       if (!established.length && samples >= RATING_WINDOW - 8 && samples < RATING_WINDOW && last >= end - 14) {

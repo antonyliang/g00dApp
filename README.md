@@ -54,12 +54,12 @@ Under **Settings → Advanced → Aim Rating**, use **Build dictionary** to revi
 
 ## Choose what to practice
 
-Open **Review → Training Insights**. **Recommended** mixes up to six families. Balanced menus prioritize recent training signals and include at most one recalibration per two other suggestions, rounded up. If only recalibrations qualify, you’ll see one. **All** shows every current suggestion. Choose **Recalibrate neglected skills** in the menu builder for a longer review session. Each card shows the evidence. Hover over its category icon or focus the category label to see the practice advice. Choose **Inspect** to check your history before acting. Suggestions prioritize practice needs and evidence, with no reward for projected rating gains.
+Open **Review → Training Insights**. **Recommended** mixes up to six families. Balanced menus prioritize recent training signals and include at most one recalibration per two other suggestions, rounded up. If only recalibrations qualify, you’ll see one. **All** shows every current suggestion. Choose **Recalibrate neglected skills** in the menu builder for a longer review session. Each card shows the evidence. Badges beside the scenario show your highest earned scenario rank in each starred benchmark. Hover over a badge to see the difficulty. Changing the practice variant updates its badges. Hover over its category icon or focus the category label to see the practice advice. Choose **Inspect** to check your history before acting. Suggestions prioritize practice needs and evidence, with no reward for projected rating gains.
 
 | Insight | What to try |
 | --- | --- |
 | Recent regression | Review technique after several training days below your usual range. |
-| Recalibrate | Use the suggested play count to restore confidence after a break. The target includes plays already made today. |
+| Recalibrate | Spread the suggested plays across sessions. Today’s plays count toward the estimate. |
 | Plateau | Try a different technique cue when frequent practice has produced little change. |
 | Momentum | Repeat a recent improvement to see whether it holds. |
 | Consistency | Work on reproducing your stronger runs more often. |
@@ -67,7 +67,7 @@ Open **Review → Training Insights**. **Recommended** mixes up to six families.
 | Training imbalance | Check whether a smaller share of practice was intentional. |
 | Transfer validation | Test a related variant to see whether a gain carries over. |
 
-**Recalibration example.** At 50% confidence, the suggested scenario needs 10 plays to return to full confidence. Each play restores five percentage points, even past the eight-run daily cap on score weighting. If you play four times today, the next day’s recommendation drops to six.
+**Recalibration example.** At 50% confidence, the suggested scenario needs 5 plays to return to full confidence. Each play restores ten percentage points, even past the eight-run daily cap on score weighting. If you play four times today, the next day’s recommendation drops to one. You can spread those plays over multiple days. Confidence starts fading again after 28 idle days. The family uses the highest confidence among established variants. Plays on different variants do not add together. Recalibrate only offers variants that have established their own baseline.
 
 A trend needs six completed training days with at least three usable runs each, including a day in the last week. If four weeks of history are too sparse, the comparison can reach back six weeks when three days fall within the last three weeks. Consistency can appear after four days with at least six runs each. Other insights have their own criteria. A suggestion is a reason to investigate. It cannot tell you why your performance changed.
 

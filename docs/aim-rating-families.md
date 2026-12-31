@@ -35,7 +35,7 @@ Use **Undo** to reverse the last edit or **Cancel** to discard all pending chang
 
 At the start of each day a family's weight equals its highest variant confidence. Split this weight proportionally among all established variants, including inactive ones. Each variant compares its estimate with its own previous estimate. Unplayed variants contribute zero change.
 
-After 28 idle days, confidence halves every 30 days. Each return run restores five percentage points up to full confidence for subsequent days. Time away alone cannot move the rating. The timing of gains matters because family weights and the number of qualified families change over time.
+After 28 idle days, confidence halves every 30 days. Each return run restores ten percentage points up to full confidence for subsequent days. Time away alone cannot move the rating. The timing of gains matters because family weights and the number of qualified families change over time.
 
 ## Family contributions
 

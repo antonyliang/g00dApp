@@ -2,6 +2,8 @@ import { useId, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, ListPlus, Play, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/shared/Button'
+import { useFavoriteBenchmarkBadges } from '../../hooks/useFavoriteBenchmarkBadges'
+import { rankTextColor } from '../../lib/benchmarks/ui'
 import { useNow } from '../../hooks/useNow'
 import { useRatingRuns } from '../../hooks/useRatingRuns'
 import { useScenarioLaunch } from '../../hooks/useScenarioLaunch'
@@ -19,6 +21,7 @@ type Filter = 'top' | 'all' | 'hidden' | InsightCategory
 
 export function TrainingInsightsPage() {
   const { runs, error } = useRatingRuns()
+  const badges = useFavoriteBenchmarkBadges(runs)
   const { modifiers, overrides } = useScenarioModifiers()
   const now = useNow()
   const today = localDateKey(now)
@@ -127,6 +130,8 @@ export function TrainingInsightsPage() {
         {rows.map(item => {
           const { id, variants } = item
           const name = variants.includes(choices[id]) ? choices[id] : item.name
+          const ranks = badges.get(normalizeScenarioKey(name))
+          const evidence = item.variantEvidence?.get(name) ?? item.evidence
           const present = menu.present.has(normalizeScenarioKey(name))
           const checked = selected.includes(id)
           return <article key={id} className={'flex flex-col gap-3 rounded-xl border bg-surface-2 p-4 ' + (checked ? 'border-[var(--shell-accent)]' : 'border-primary')}>
@@ -137,8 +142,20 @@ export function TrainingInsightsPage() {
                 onChange={e => setSelected(e.target.checked ? [...selected, id] : selected.filter(key => key !== id))} />}
             </div>
             <div className="flex-1">
-              <h3 className="break-words text-lg font-semibold">{item.name}</h3>
-              <p className="mt-1 leading-relaxed text-secondary">{item.evidence}</p>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <h3 className="min-w-0 break-words text-lg font-semibold">{name}</h3>
+                {ranks && <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-1.5">
+                  {ranks.map(({ id, label, title, rank }) => (
+                    <span key={id} title={title} className="max-w-full break-words rounded-md border border-primary bg-surface-3 px-2 py-0.5 text-xs text-secondary">
+                      {label} <strong className="font-semibold" style={{ color: rankTextColor(rank?.color) }}>{rank?.name ?? 'Unranked'}</strong>
+                    </span>
+                  ))}
+                </div>}
+              </div>
+              <p className="mt-1 whitespace-pre-line leading-relaxed text-secondary">
+                {name !== item.name && !item.variantEvidence && <span className="block">Evidence for {item.name}</span>}
+                {evidence}
+              </p>
             </div>
             {filter === 'hidden' ? <div className="flex items-center justify-between">
               <span className="text-xs text-secondary">{hidden[id] === null ? 'Dismissed' : 'Snoozed until ' + new Date(hidden[id]!).toLocaleDateString()}</span>
@@ -173,7 +190,7 @@ export function TrainingInsightsPage() {
       <details className="px-1 text-xs leading-relaxed text-secondary">
         <summary className="w-fit cursor-pointer">How recommendations work</summary>
         <p className="mt-2">Recommended mixes up to six families across different training needs. Trends compare daily medians in two groups of three to five training days and account for normal variation. Shorter gauntlet times count as improvement. These suggestions don’t predict rating gains.</p>
-        <p>Recalibrate shows a total for today, including plays you’ve already made on the suggested scenario. Each play restores five percentage points of confidence after midnight, even past the eight-run cap on score weighting.</p>
+        <p>Recalibration can span multiple days. Each play restores ten percentage points of confidence after midnight. Today’s plays count toward the estimate. Confidence starts fading again after 28 idle days. Each variant recovers separately, and the family uses the highest confidence among its established variants.</p>
         <p>Use All to compare signals for the same family. Inspect opens the selected scenario’s history. Snooze or dismiss a suggestion to hide it for that family. Restore it under Hidden while the signal is still present.</p>
       </details>
     </div>

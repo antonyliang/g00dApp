@@ -103,9 +103,9 @@ describe('Aim Rating', () => {
 
   it('reports tomorrow’s recovery after each completed day without counting live runs', () => {
     const half = [...baseline('Focus'), ...plays('Focus', '2026-03-06', 128, 4)]
-    expect(aimRating(half, '2026-03-06').progress[0].recovery).toEqual({ confidence: 0.5, runs: 10, idleDays: 58 })
-    expect(aimRating(half, '2026-03-07').progress[0].recovery).toEqual({ confidence: 0.7, runs: 6, idleDays: 0 })
-    const complete = [...half, ...plays('Focus', '2026-03-07', 128, 6)]
+    expect(aimRating(half, '2026-03-06').progress[0].recovery).toEqual({ confidence: 0.5, runs: 5, idleDays: 58 })
+    expect(aimRating(half, '2026-03-07').progress[0].recovery).toEqual({ confidence: 0.9, runs: 1, idleDays: 0 })
+    const complete = [...half, ...plays('Focus', '2026-03-07', 128, 1)]
     expect(aimRating(complete, '2026-03-08').progress[0].recovery).toEqual({ confidence: 1, runs: 0, idleDays: 0 })
   })
 
@@ -181,7 +181,7 @@ describe('Aim Rating', () => {
     expect(first.after).toBeCloseTo((64 * 6 + 128 * oldWeight) / (6 + oldWeight))
     const confidence = 2 ** (-31 / 30)
     expect(first.points).toBeCloseTo(1000 * Math.log2(first.after / 128) * confidence / (9 + confidence))
-    expect(second.points).toBeCloseTo(1000 * Math.log2(second.after / first.after) * (confidence + 0.4) / (9.4 + confidence))
+    expect(second.points).toBeCloseTo(100 * Math.log2(second.after / first.after))
     expect(third.points).toBeCloseTo(100 * Math.log2(third.after / second.after))
   })
 

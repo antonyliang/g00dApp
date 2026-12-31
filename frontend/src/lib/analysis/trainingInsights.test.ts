@@ -77,22 +77,41 @@ describe('training evidence', () => {
   it('requires a qualified family and waits through the confidence grace period', () => {
     const stale = block('Tracking', Array(10).fill(100), 29)
     expect(trainingInsights(stale, today)).toMatchObject([{
-      category: 'recalibrate', name: 'Tracking', evidence: expect.stringContaining('1 play total today'),
+      category: 'recalibrate', name: 'Tracking', evidence: expect.stringContaining('Aim for 1 play to restore full confidence'),
     }])
     expect(trainingInsights(block('Tracking', Array(10).fill(100), 28), today)).toEqual([])
     expect(trainingInsights(block('Tracking', Array(8).fill(100), 40), today)).toEqual([])
   })
 
-  it('gives a total for today, includes plays past the daily cap and remembers partial recovery', () => {
+  it('keeps long names and deadlines out of recovery guidance', () => {
+    const [row] = trainingInsights(block('B180 Voltaic Easy 92%', Array(10).fill(100), 266), today)
+    expect(row.evidence).toBe('266 idle days · 0% confidence\nAim for 10 plays to restore full confidence')
+  })
+
+  it('counts plays across days, including those past the daily cap', () => {
     const stale = block('Tracking', Array(10).fill(100), 58)
     const live = block('Tracking', [100], -1, 4)
     const [row] = trainingInsights([...stale, ...live], today)
-    expect(row.evidence).toContain('10 plays total today on Tracking')
-    expect(row.evidence).toContain('58 idle days · 50% confidence.')
+    expect(row.evidence).toBe('58 idle days · 50% confidence\nAim for 5 plays to restore full confidence')
     const [next] = trainingInsights([...stale, ...live], dateOfDayNumber(end + 1))
-    expect(next.evidence).toContain('70% confidence after returning. Aim for 6 plays total today on Tracking')
+    expect(next.evidence).toContain('90% confidence after returning\nAim for 1 play to restore full confidence')
     const restored = block('Tracking', [100], -1, 10)
     expect(trainingInsights([...stale, ...restored], dateOfDayNumber(end + 1))).toEqual([])
+  })
+
+  it('excludes a four-play sibling from recalibration even after 104 family plays', () => {
+    const runs = [...block('Tracking', Array(13).fill(100), 90), ...block('Tracking Easy', [100], 1, 4)]
+    const [row] = trainingInsights(runs, today)
+    expect(row).toMatchObject({ category: 'recalibrate', name: 'Tracking', variants: ['Tracking'] })
+    expect(row.variantEvidence?.has('Tracking Easy')).toBe(false)
+  })
+
+  it('restores full confidence with ten plays even after a long break', () => {
+    const stale = block('Tracking', Array(10).fill(100), 266)
+    const tomorrow = dateOfDayNumber(end + 1)
+    expect(trainingInsights([...stale, ...block('Tracking', [100], -1, 9)], tomorrow)[0].evidence)
+      .toContain('Aim for 1 play to restore full confidence')
+    expect(trainingInsights([...stale, ...block('Tracking', [100], -1, 10)], tomorrow)).toEqual([])
   })
 
   it('bases family recovery on its strongest established variant and rounds up a fractional target', () => {
@@ -100,7 +119,9 @@ describe('training evidence', () => {
     const stronger = block('Tracking Hard', Array(10).fill(100), 59)
     const [row] = trainingInsights([...old, ...stronger], today)
     expect(row.name).toBe('Tracking Hard')
-    expect(row.evidence).toContain('11 plays total today on Tracking Hard')
+    expect(row.evidence).toContain('Aim for 6 plays to restore full confidence')
+    expect(row.variantEvidence?.get('Tracking')).toContain('Aim for 8 plays')
+    expect(row.variants).toEqual(['Tracking Hard', 'Tracking'])
     const active = block('Tracking Easy', Array(10).fill(100), 10)
     expect(trainingInsights([...old, ...stronger, ...active], today).some(r => r.category === 'recalibrate')).toBe(false)
   })

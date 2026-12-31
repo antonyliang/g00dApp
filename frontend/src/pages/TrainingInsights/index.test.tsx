@@ -9,6 +9,10 @@ import { addTracked } from '../../lib/trainer/tracker'
 import type { Menu } from '../../lib/trainer/menu'
 import { TrainingInsightsPage } from './index'
 
+const benchmarks = vi.hoisted(() => ({ data: vi.fn(), load: vi.fn() }))
+vi.mock('../../hooks/useBenchmarkData', () => ({ useBenchmarkData: benchmarks.data }))
+vi.mock('../../lib/internal', () => ({ getAllBenchmarkProgresses: benchmarks.load }))
+
 const play = vi.hoisted(() => vi.fn())
 vi.mock('../../hooks/useRatingRuns', () => ({ useRatingRuns: vi.fn() }))
 vi.mock('../../hooks/useScenarioLaunch', () => ({ useScenarioLaunch: () => ({ play }) }))
@@ -40,6 +44,7 @@ function setup() {
 }
 
 beforeEach(() => {
+  benchmarks.data.mockReturnValue({ favorites: [], byId: {} })
   vi.mocked(useRatingRuns).mockReturnValue({ runs: [...runs,
     { name: 'Focus Easy', date: '2026-01-20 10:00:00', score: 100 },
     { name: 'Click', date: '2026-01-21 10:00:00', score: 100 },
@@ -147,15 +152,48 @@ it('leaves Hidden when its last snooze expires and stays on recommendations afte
   expect(screen.getByText('Recommended · 2').getAttribute('aria-pressed')).toBe('true')
 })
 
-it('shows the suggested daily play count on the recalibration card without expanding anything', () => {
+it('updates the recalibration estimate when selecting another variant', () => {
   // The last play on November 23 leaves 58 full idle days before January 21.
   const history = Array.from({ length: 80 }, (_, i) => ({
     name: 'Tracking', date: '2025-11-' + (14 + Math.floor(i / 8)) + ' 12:00:00', score: 100,
   }))
-  vi.mocked(useRatingRuns).mockReturnValue({ runs: history, error: null })
+  const older = history.map(run => ({ ...run, name: 'Tracking Hard', date: run.date.replace('2025-11', '2025-10') }))
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: [...history, ...older], error: null })
   setup()
   const card = within(screen.getByText('Tracking', { selector: 'h3' }).closest('article')!)
-  expect(card.getByText(/10 plays total today/).closest('details')).toBeNull()
+  expect(card.getByText(/Aim for 5 plays/).closest('details')).toBeNull()
+  fireEvent.change(card.getByRole('combobox'), { target: { value: 'Tracking Hard' } })
+  expect(card.getByText(/89 idle days · 24% confidence/).textContent).toContain('Aim for 8 plays')
   fireEvent.mouseEnter(card.getByText('Recalibrate'))
   expect(card.getByRole('tooltip').textContent).toContain('Check your current level after a break')
+})
+
+it('shows only starred benchmark badges for the selected scenario and tolerates partial data', async () => {
+  benchmarks.data.mockReturnValue({ favorites: ['vt', 'viscose'], byId: {
+    vt: { benchmarkName: 'Voltaic S5', abbreviation: 'VT', difficulties: [
+      { difficultyName: 'Intermediate', kovaaksBenchmarkId: 1 }, { difficultyName: 'Advanced', kovaaksBenchmarkId: 2 },
+    ] },
+    other: { benchmarkName: 'Other', difficulties: [{ kovaaksBenchmarkId: 3 }] },
+    viscose: { benchmarkName: 'Viscose Benchmarks S2', abbreviation: 'VS', difficulties: [{ difficultyName: 'Medium', kovaaksBenchmarkId: 4 }] },
+  } })
+  const progress = {
+    ranks: [{ name: 'Jade', color: '#1ab' }],
+    categories: [{ groups: [{ scenarios: [
+      { name: 'Focus', score: 120, thresholds: [0, 100] },
+      { name: 'Focus Easy', score: 50, thresholds: [0, 100] },
+    ] }] }],
+  }
+  benchmarks.load.mockResolvedValueOnce({
+    progresses: { 1: progress, 3: progress, 4: { ...progress, ranks: [{ name: 'Lavender' }] } },
+    failures: { 2: 'offline' },
+  })
+  setup()
+  const card = within(screen.getByText('Focus', { selector: 'h3' }).closest('article')!)
+  expect((await card.findByTitle('Voltaic S5 · Intermediate')).textContent).toBe('Voltaic S5 Jade')
+  expect(card.getByTitle('Viscose Benchmarks S2 · Medium').textContent).toBe('Viscose S2 Lavender')
+  expect(card.queryByTitle(/Other/)).toBeNull()
+  fireEvent.change(card.getByRole('combobox'), { target: { value: 'Focus Easy' } })
+  expect(card.getByTitle('Voltaic S5 · Intermediate').textContent).toBe('Voltaic S5 Unranked')
+  expect(card.getByRole('heading').textContent).toBe('Focus Easy')
+  expect(screen.getByText('Air', { selector: 'h3' }).parentElement?.textContent).toBe('Air')
 })

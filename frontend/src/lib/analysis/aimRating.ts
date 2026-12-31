@@ -14,7 +14,7 @@ const DAILY_CAP = 8
 const TRIM_FRACTION = 0.05
 const HALF_LIFE = 30
 export const RATING_GRACE_DAYS = 28
-const RECOVERY_RUNS = 20
+const RECOVERY_RUNS = 10
 const DAY_MS = 86_400_000
 
 /** Local filename time, YYYY-MM-DD HH:MM:SS. No sensitivity adjustment. */
@@ -133,7 +133,7 @@ function confidenceAtOpen(estimate: Estimate, day: number): number {
 function recoveryAtOpen(estimate: Estimate | undefined, day: number): RatingHistory['progress'][number]['recovery'] {
   if (!estimate) return null
   const confidence = confidenceAtOpen(estimate, day)
-  // Repeated additions of 1/20 can leave a tiny residual at whole-run boundaries.
+  // Repeated additions of 1/10 can leave a tiny residual at whole-run boundaries.
   const runs = Math.ceil(Math.max(0, (1 - confidence) * RECOVERY_RUNS - 1e-9))
   return { confidence, runs, idleDays: day - estimate.day - 1 }
 }

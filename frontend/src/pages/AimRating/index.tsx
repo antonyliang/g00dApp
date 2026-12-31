@@ -130,7 +130,7 @@ function RatingGuide() {
         <div>
           <h3 className="mb-1 font-semibold text-primary">How do families affect the total?</h3>
           <p>We compare each variant with its own prior performance. Variants like BeanTS and BeanTS Larger share one family’s influence in proportion to their confidence. The strongest confidence sets the family’s total weight. Adjust grouping under Settings → Advanced → Aim Rating.</p>
-          <p className="mt-2">We average proportional changes on a logarithmic scale. New baselines and unplayed scenarios contribute zero change. After 28 days away, their weight halves every 30 days. Each return run restores five percentage points for future updates, up to full weight. Time off alone never changes your rating.</p>
+          <p className="mt-2">We average proportional changes on a logarithmic scale. New baselines and unplayed scenarios contribute zero change. After 28 days away, their weight halves every 30 days. Each return run restores ten percentage points for future updates, up to full weight. Time off alone never changes your rating.</p>
         </div>
       </div>
     </details>
