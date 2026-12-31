@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -36,7 +37,8 @@ type App struct {
 	autostartSvc   autostartService
 	processWatcher *process.Watcher
 	watcherCancel  context.CancelFunc
-	isQuitting     bool
+	isQuitting     atomic.Bool
+	installing     atomic.Bool
 }
 
 // NewApp creates a new App application struct
@@ -362,7 +364,7 @@ func (a *App) stopProcessWatcher() {
 
 // QuitApp sets the quitting flag and exits.
 func (a *App) QuitApp() {
-	a.isQuitting = true
+	a.isQuitting.Store(true)
 	runtime.Quit(a.ctx)
 }
 
@@ -372,7 +374,7 @@ func (a *App) ShowWindow() {
 }
 
 func (a *App) shouldRunInBackground() bool {
-	if a.isQuitting {
+	if a.isQuitting.Load() {
 		return false
 	}
 	return a.settingsSvc.Get().AutostartEnabled

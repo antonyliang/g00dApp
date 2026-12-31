@@ -548,3 +548,24 @@ export namespace models {
 
 }
 
+export namespace updater {
+	
+	export class Release {
+	    version: string;
+	    available: boolean;
+	    notes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Release(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.available = source["available"];
+	        this.notes = source["notes"];
+	    }
+	}
+
+}
+

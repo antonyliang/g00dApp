@@ -10,12 +10,20 @@ A Windows desktop training companion for KovaaK’s. Track qualifying plays at d
 
 Configuration lives under `%USERPROFILE%\.g00dApp`. See [.env.example](.env.example) for optional overrides. Trainer and interface state use local WebView2 storage.
 
+## Updating the Windows app
+
+Open **Settings → App updates → Check for updates**. Save any settings edits, then choose **Update and restart**. The app downloads the latest stable Windows x64 executable from this repository, checks its size and SHA-256 digest against GitHub release metadata, and restarts from the same path. The app folder must be writable. The previous executable stays beside it with a `.previous` suffix for recovery.
+
+If your build lacks this button, download and extract a newer portable ZIP from [GitHub releases](https://github.com/antonyliang/g00dApp/releases/latest) once.
+
 ## Workspace
 
 - **Train** keeps your menu beside the selected scenario. Select a scenario to edit targets, sensitivity and play counts directly. The trash icon removes it from the active menu and leaves your score history intact. The chart shows your last 20 runs with a dotted line for each distinct goal score.
 - **Benchmarks** syncs the catalog from evxl.app in the background at startup. If sync fails, the last saved or built-in catalog stays available. Use **Settings → Benchmarks → Sync now** to retry. Click a scenario name to open **Review → Scenarios**. There, click **Play** beside its name to launch challenge mode in KovaaK’s. Right-click a scenario for training, notes and history.
 - Use the gear beside a benchmark name in **Train** to hide earlier ranks automatically or choose individual columns. Preferences are shared with **Benchmarks** for that difficulty. The menu groups all matching scenarios by benchmark and difficulty, with favorites first. Auto-hide considers every menu scenario in that difficulty, including ones you have yet to play.
-- **Review** groups Sessions, Scenarios and Statistics. Open a session to see what you played, or choose a scenario to compare performance across sensitivities. Collapse the search list to give the chart more space.
+- **Review** groups Sessions, Scenarios, Aim Rating and Statistics. Open a session to see what you played, or choose a scenario to compare performance across sensitivities. Collapse the search list to give the chart more space.
+- **Review → Aim Rating** tracks your personal progress. Your rating starts at 1,000 when ten scenario families qualify. Each variant maintains its own performance baseline. Related variants share the influence of one family. A gain of 40 points represents about 2.81% improvement on this scale.
+- **Settings → Aim Rating → Build dictionary** scans local scenario names for additional modifiers. Review the suggested matches and choose **Apply dictionary** to save your selections on this device. **Refresh dictionary** lets you add or remove terms later. Changing the dictionary recalculates your rating history without editing any scores.
 - The training bar on Train shows the first unfinished goal for the selected scenario. Progress continues to count while you browse other tabs.
 
 The first time you open a history, the app may read older CSVs missing from the recent-play cache. It saves those results under `%USERPROFILE%\.g00dApp\cache` and checks modification times on later launches. **Clear Cache** removes these summaries.

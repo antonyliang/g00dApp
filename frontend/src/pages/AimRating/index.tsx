@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { ArrowUpRight } from 'lucide-react'
 import { useNow } from '../../hooks/useNow'
 import { usePageState } from '../../hooks/usePageState'
+import { useScenarioModifiers } from '../../hooks/useScenarioModifiers'
 import { useRatingRuns } from '../../hooks/useRatingRuns'
-import { aimRating, RATING_START_SCENARIOS, RATING_WINDOW, type RatingHistory } from '../../lib/analysis/aimRating'
+import { aimRating, RATING_START_FAMILIES, RATING_WINDOW, type RatingHistory } from '../../lib/analysis/aimRating'
 import { localDateKey } from '../../lib/analysis/training'
 import { formatDate, formatNumber, pluralize } from '../../lib/utils'
 import { compareRating, signed, type Comparison, type Period } from './comparison'
 import { RatingChart } from './RatingChart'
-import { BenchmarkContext } from './BenchmarkContext'
 
 const periods = [7, 14, 28, 90, 'all'] as const
 const panel = 'rounded-xl border border-primary bg-surface-2'
@@ -18,7 +18,8 @@ const tone = (value: number) => value > 0 ? 'text-success' : value < 0 ? 'text-d
 export function AimRatingPage() {
   const { runs, error } = useRatingRuns()
   const today = localDateKey(useNow())
-  const history = useMemo(() => runs && aimRating(runs, today), [runs, today])
+  const { modifiers } = useScenarioModifiers()
+  const history = useMemo(() => runs && aimRating(runs, today, modifiers), [runs, today, modifiers])
   const [period, setPeriod] = usePageState<Period>('period', 14)
   if (error) return <p role="alert" className="p-6 text-center">Couldn’t read your rating history. Check the stats directory in Settings. {error}</p>
   if (!history) return <p role="status" className="p-6 text-center text-secondary">Reading your full training history…</p>
@@ -52,14 +53,13 @@ export function AimRatingPage() {
             <Interpretation result={comparison} />
           </div>
           <div className="flex flex-wrap justify-between gap-2 border-t border-primary px-5 py-3 text-xs text-secondary">
-            <span>Personal baseline of 1,000 on {formatDate(history.days[0].date)} · {history.qualified} qualified scenarios</span>
+            <span>Personal baseline of 1,000 on {formatDate(history.days[0].date)} · {history.qualified} qualified families</span>
             <span>Updates after midnight, local time</span>
           </div>
         </section>
       ) : <Calibration history={history} />}
-      <RatingGuide />
-      {comparison && <BenchmarkContext history={history} />}
       {comparison && <Contributions result={comparison} />}
+      <RatingGuide />
     </div>
   )
 }
@@ -89,8 +89,8 @@ function Interpretation({ result }: { result: Comparison }) {
 
 function RatingGuide() {
   return (
-    <details className={panel + ' px-5'}>
-      <summary className="cursor-pointer py-3 font-semibold hover:text-accent-light">How Aim Rating works</summary>
+    <details className="px-1 pb-3">
+      <summary className="w-fit cursor-pointer pb-3 text-xs font-medium text-secondary hover:text-accent-light">How Aim Rating works</summary>
       <div className="grid gap-5 pb-5 text-secondary leading-relaxed md:grid-cols-2">
         <div>
           <h3 className="mb-1 font-semibold text-primary">What does a 40-point gain mean?</h3>
@@ -98,15 +98,16 @@ function RatingGuide() {
         </div>
         <div>
           <h3 className="mb-1 font-semibold text-primary">Which runs count?</h3>
-          <p>Each scenario’s first 40 runs are for familiarization. We then sample up to eight runs evenly across each day. The next 40 samples establish its baseline. Your rating starts at 1,000 when ten scenarios qualify. New baselines earn no points. All sensitivities count together.</p>
+          <p>A new scenario takes 40 practice runs. Once its family has 40 plays on completed days, a variant needs only 24 practice runs. Each variant then establishes its own baseline over 40 effective runs. All sensitivities count together. Your rating starts at 1,000 when ten families qualify.</p>
         </div>
         <div>
           <h3 className="mb-1 font-semibold text-primary">How is performance measured?</h3>
-          <p>We drop the two highest and two lowest scores from the latest 40 samples, then average the rest. A run from 30 days ago carries half the weight of a fresh one. Higher scores are better. For timed gauntlets we compare speed, so a shorter completion time is better.</p>
+          <p>After practice, every run counts. Each scenario gets up to eight runs of weight per day, so 20 runs count as 0.4 each. We average the latest 40 effective runs after trimming the highest and lowest 5% by weight. A run from 30 days ago carries half the weight of a fresh one. Higher scores are better. For timed gauntlets we compare speed, so a shorter completion time is better.</p>
         </div>
         <div>
-          <h3 className="mb-1 font-semibold text-primary">How do scenarios affect the total?</h3>
-          <p>Each day we average proportional changes on a logarithmic scale, weighted by confidence across all qualified scenarios. A fully active scenario has the same weight whether you play it every week or every day. Unplayed scenarios contribute zero change. After 28 days away, their weight halves every 30 days. Each return run restores five percentage points for future updates, up to full weight. Time off alone never changes your rating.</p>
+          <h3 className="mb-1 font-semibold text-primary">How do families affect the total?</h3>
+          <p>We compare each variant with its own prior performance. Variants like BeanTS and BeanTS Larger share one family’s influence in proportion to their confidence. The strongest confidence sets the family’s total weight. Adjust grouping under Settings → Aim Rating.</p>
+          <p className="mt-2">We average proportional changes on a logarithmic scale. New baselines and unplayed scenarios contribute zero change. After 28 days away, their weight halves every 30 days. Each return run restores five percentage points for future updates, up to full weight. Time off alone never changes your rating.</p>
         </div>
       </div>
     </details>
@@ -114,17 +115,26 @@ function RatingGuide() {
 }
 
 function Calibration({ history }: { history: RatingHistory }) {
-  const pending = history.progress.filter(p => p.samples < RATING_WINDOW).slice(0, 10)
+  const seen = new Set(history.progress.filter(p => p.qualified).map(p => p.family))
+  const pending: RatingHistory['progress'] = []
+  for (const entry of history.progress) {
+    if (seen.has(entry.family)) continue
+    pending.push(entry)
+    seen.add(entry.family)
+    if (pending.length === 10) break
+  }
   return (
     <section className={panel + ' space-y-3 p-5'}>
       <h2 className="text-lg font-semibold">Aim Rating</h2>
-      <p className="text-2xl font-semibold">{history.qualified} of {RATING_START_SCENARIOS} scenarios qualified</p>
-      <p className="text-secondary">Your personal rating starts at 1,000. Each scenario needs 40 practice runs, then 40 baseline samples with up to eight per day. Today’s runs count after midnight.</p>
+      <p className="text-2xl font-semibold">{history.qualified} of {RATING_START_FAMILIES} families qualified</p>
+      <p className="text-secondary">Your personal rating starts at 1,000. One variant qualifies a family. Each scenario needs 40 practice runs, or 24 once its family is familiar, then 40 effective runs at up to eight per day. Today’s runs count after midnight.</p>
       {pending.length > 0 && <div>
         <h3 className="mb-2 font-semibold">Closest to qualifying</h3>
         {pending.map(p => <div key={p.name} className="flex flex-wrap justify-between gap-2 border-t border-primary py-2">
           <span>{p.name}</span>
-          <span className="text-secondary">{p.familiarization < RATING_WINDOW ? 'Familiarization · ' + p.familiarization : 'Baseline · ' + p.samples} / {RATING_WINDOW}</span>
+          <span className="text-secondary">{p.familiarization < p.familiarizationTarget
+            ? 'Familiarization · ' + p.familiarization + ' / ' + p.familiarizationTarget
+            : 'Baseline · ' + p.samples + ' / ' + RATING_WINDOW}</span>
         </div>)}
       </div>}
     </section>
@@ -139,17 +149,18 @@ function Contributions({ result }: { result: Comparison }) {
       <h2 className="text-lg font-semibold">Scenario contributions</h2>
       {!scenarios.length ? <p className="mt-2 text-secondary">No qualified scenarios updated in this period. A new baseline starts contributing on its next training day.</p> : <>
         <p className="mt-1 text-xs text-secondary">Start and end show estimated scores or gauntlet times. Performance compares those estimates. Points use each day’s weights, so the two can move in different directions.</p>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-right text-sm">
-            <thead className="text-xs text-secondary">
+        {/* One 2rem heading and up to ten 2.5rem rows. Reset the scroll on a period change. */}
+        <div key={result.first.date} className="mt-3 max-h-[27rem] overflow-auto" role="region" aria-label="Scenario contributions" tabIndex={0}>
+          <table className="w-full border-separate border-spacing-0 whitespace-nowrap text-right text-sm">
+            <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-secondary">
               <tr>{['Scenario', 'Start', 'End', 'Performance', 'Rating points'].map(label =>
-                <th key={label} className="whitespace-nowrap py-2 pl-4 font-medium first:pl-0 first:text-left">{label}</th>)}</tr>
+                <th key={label} className="h-8 pl-4 font-medium first:pl-0 first:text-left">{label}</th>)}</tr>
             </thead>
             <tbody>
               {scenarios.map(({name, before, after, mode, percent, points}) => (
-                <tr key={name} className="border-t border-primary hover:bg-hover">
-                  <th scope="row" className="py-2.5 text-left font-medium">
-                    <Link className="hover:text-accent-light hover:underline" to={'/scenarios?scenario=' + encodeURIComponent(name)}>
+                <tr key={name} className="h-10 hover:bg-hover [&>*]:border-t [&>*]:border-primary">
+                  <th scope="row" className="text-left font-medium">
+                    <Link title={name} className="block max-w-[max(15rem,38vw)] truncate hover:text-accent-light hover:underline" to={'/scenarios?scenario=' + encodeURIComponent(name)}>
                       {name} <ArrowUpRight aria-hidden size={14} className="inline text-secondary" />
                     </Link>
                   </th>

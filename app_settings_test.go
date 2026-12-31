@@ -165,7 +165,7 @@ func TestQuittingOverridesRunningInTheBackground(t *testing.T) {
 	if err := app.SetAutostart(true); err != nil {
 		t.Fatal(err)
 	}
-	app.isQuitting = true
+	app.isQuitting.Store(true)
 	if app.shouldRunInBackground() {
 		t.Fatal("the app would hide instead of quitting")
 	}

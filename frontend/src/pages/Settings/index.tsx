@@ -10,6 +10,7 @@ import { setFont, setTheme } from '../../lib/theme';
 import type { Settings } from '../../types/ipc';
 import { SettingsAdvanced } from './sections/SettingsAdvanced';
 import { SettingsBenchmarkCatalog } from './sections/SettingsBenchmarkCatalog';
+import { SettingsScenarioModifiers } from './sections/SettingsScenarioModifiers';
 import { SettingsAppearance } from './sections/SettingsAppearance';
 import { SettingsGeneral } from './sections/SettingsGeneral';
 import { SettingsUpdates } from './sections/SettingsUpdates';
@@ -20,7 +21,12 @@ export function SettingsPage() {
 
   const [error, setError] = useState<string | null>(null)
   const [loadRevision, setLoadRevision] = useState(0)
-  const [settings, setSettings] = useState<Settings | null>(null)
+  const [savedSettings, setSavedSettings] = useState<Settings | null>(null)
+  const [draft, setDraft] = useState<Partial<Settings>>({})
+  const settings = savedSettings && { ...savedSettings, ...draft }
+  // Autostart is applied immediately. Other changes would be lost on restart.
+  const unsaved = Object.entries(draft).some(([key, value]) =>
+    key !== 'autostartEnabled' && value !== (savedSettings?.[key as keyof Settings] ?? ''))
   const [saving, setSaving] = useState(false)
   const [isResetOpen, setIsResetOpen] = useState(false)
   const [isClearCacheOpen, setIsClearCacheOpen] = useState(false)
@@ -30,17 +36,14 @@ export function SettingsPage() {
     setError(null)
     getSettings().then(value => {
       if (cancelled) return
-      setSettings(value)
+      setSavedSettings(value)
       setSteamIdReady(validSteamId(value.steamIdOverride))
     }).catch(reason => { if (!cancelled) setError(String(reason)) })
     return () => { cancelled = true }
   }, [loadRevision, setSteamIdReady])
 
   const updateField = <K extends keyof Settings>(key: K, value: Settings[K]) => {
-    setSettings(prev => {
-      if (!prev) return null
-      return { ...prev, [key]: value }
-    })
+    setDraft(prev => ({ ...prev, [key]: value }))
   }
 
   const save = async () => {
@@ -56,7 +59,8 @@ export function SettingsPage() {
       const saved = await getSettings()
       setTheme(saved.theme)
       setFont(saved.font)
-      setSettings(saved)
+      setSavedSettings(saved)
+      setDraft({})
       setSteamIdReady(validSteamId(saved.steamIdOverride))
       setSessionGap(saved.sessionGapMinutes)
     } catch (e) {
@@ -72,7 +76,8 @@ export function SettingsPage() {
       await resetSettings(config, favorites, scenarioNotes)
       if (config) setSteamIdReady(false)
       const s = await getSettings()
-      setSettings(s)
+      setSavedSettings(s)
+      setDraft({})
       setSteamIdReady(validSteamId(s.steamIdOverride))
 
       setTheme(s.theme)
@@ -105,8 +110,9 @@ export function SettingsPage() {
         <SettingsGeneral settings={settings} updateField={updateField} />
         <SettingsAppearance settings={settings} updateField={updateField} />
         <SettingsBenchmarkCatalog />
+        <SettingsScenarioModifiers key={savedSettings?.statsDir} unsavedFolder={settings.statsDir !== savedSettings?.statsDir} />
         <SettingsAdvanced settings={settings} updateField={updateField} />
-        <SettingsUpdates />
+        <SettingsUpdates unsaved={unsaved} saving={saving} />
 
         <section className="sticky bottom-0 bg-surface py-2">
           <div className="flex items-center gap-2">

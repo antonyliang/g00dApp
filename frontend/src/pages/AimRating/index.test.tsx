@@ -33,7 +33,7 @@ it('explains baseline progress and omits the unfinished day', () => {
     { name: 'Tracking', date: '2026-01-21 11:00:00', score: 200 },
   ], error: null })
   openRating()
-  expect(screen.getByText('0 of 10 scenarios qualified')).toBeTruthy()
+  expect(screen.getByText('0 of 10 families qualified')).toBeTruthy()
   expect(screen.getByText('Familiarization · 1 / 40')).toBeTruthy()
   expect(screen.queryByText('1,000')).toBeNull()
 })
@@ -48,6 +48,8 @@ it('shows the meaning of a 40-point fortnight, changes periods and opens the con
   vi.mocked(useRatingRuns).mockReturnValue({ runs, error: null })
   openRating()
   expect(screen.getByRole('link', { name: 'Aim Rating' }).getAttribute('aria-current')).toBe('page')
+  expect(screen.getByText(/Personal baseline of 1,000 on/)).toBeTruthy()
+  expect(screen.queryByText(/Benchmark context|Closest benchmark medians/i)).toBeNull()
   expect(screen.getByText('+40 pts')).toBeTruthy()
   expect(screen.getByText('+2.81%')).toBeTruthy()
   expect(screen.getByText('1,028.11')).toBeTruthy()
@@ -58,4 +60,22 @@ it('shows the meaning of a 40-point fortnight, changes periods and opens the con
   fireEvent.click(screen.getByText('All time'))
   fireEvent.click(screen.getByRole('link', { name: 'Aim + A&B' }))
   expect(screen.getByRole('heading', { name: 'Aim + A&B' })).toBeTruthy()
+})
+
+
+it('uses the saved dictionary when counting families and excludes their other variants from pending families', () => {
+  const runs = Array.from({ length: 80 }, (_, i) => ({
+    name: 'Tracking', score: 100, date: '2026-01-0' + (i < 40 ? 1 : 2 + Math.floor((i - 40) / 8)) + ' 11:00:00',
+  }))
+  vi.mocked(useRatingRuns).mockReturnValue({ runs: [...runs,
+    { name: 'Tracking Giant', score: 110, date: '2026-01-19 11:00:00' },
+  ], error: null })
+  localStorage.setItem('aimRating:scenarioModifiers:v1', JSON.stringify({ extras: ['giant'], updatedAt: '2026-01-19' }))
+  try {
+    openRating()
+    expect(screen.getByText('1 of 10 families qualified')).toBeTruthy()
+    expect(screen.queryByText('Tracking Giant')).toBeNull()
+  } finally {
+    localStorage.clear()
+  }
 })

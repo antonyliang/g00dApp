@@ -1,5 +1,6 @@
 import { resolveTheme } from './theme'
 import {
+  CheckForUpdate as _CheckForUpdate,
   ClearCache as _ClearCache,
   GetAllBenchmarkProgresses as _GetAllBenchmarkProgresses,
   GetBenchmarkCatalogStatus as _GetBenchmarkCatalogStatus,
@@ -15,6 +16,7 @@ import {
   GetSettings as _GetSettings,
   GetTrainingStats as _GetTrainingStats,
   GetVersion as _GetVersion,
+  InstallUpdate as _InstallUpdate,
   QuitApp as _QuitApp,
   RefreshAllBenchmarkProgresses as _RefreshAllBenchmarkProgresses,
   ResetBenchmarkCatalog as _ResetBenchmarkCatalog,
@@ -103,6 +105,16 @@ export async function saveScenarioNote(scenario: string, notes: string, sens: st
 export async function getVersion(): Promise<string> {
   const v = await _GetVersion()
   return String(v || '')
+}
+
+export type AppRelease = { version: string; available: boolean; notes: string }
+
+export async function checkForUpdate(): Promise<AppRelease> {
+  return _CheckForUpdate()
+}
+
+export async function installUpdate(version: string): Promise<void> {
+  await _InstallUpdate(version)
 }
 
 export async function getBenchmarks(): Promise<Benchmark[]> {

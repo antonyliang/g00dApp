@@ -1,8 +1,10 @@
 import { detectScoring } from '../trainer/scoring'
 import { normalizeScenarioKey } from '../utils'
+import { DEFAULT_MODIFIERS, scenarioFamilyKey } from './scenarioModifiers'
 
-export const RATING_START_SCENARIOS = 10
+export const RATING_START_FAMILIES = 10
 export const RATING_WINDOW = 40
+const VARIANT_ADJUSTMENT = 24
 const DAILY_CAP = 8
 const TRIM = 2
 const HALF_LIFE = 30
@@ -21,52 +23,82 @@ export type RatingChange = {
   after: number
 }
 export type RatingDay = { date: string; rating: number; changes: RatingChange[] }
-export type ScenarioEstimate = {
-  date: string
-  score: number
-  mode: RatingChange['mode']
-}
 export type RatingHistory = {
   days: RatingDay[]
+  /** Distinct families with at least one established baseline. */
   qualified: number
-  progress: { name: string; familiarization: number; samples: number; estimate?: ScenarioEstimate }[]
+  progress: {
+    name: string
+    family: string
+    qualified: boolean
+    familiarization: number
+    familiarizationTarget: number
+    samples: number
+  }[]
 }
 
-type Sample = { day: number; score: number }
-type Scenario = { name: string; familiarization: number; gauntletVotes: number; samples: Sample[] }
-type Estimate = { day: number; value: number; confidence: number; mode: RatingChange['mode'] }
+type Sample = { day: number; score: number; weight: number }
+type Scenario = {
+  name: string
+  family: string
+  attempts: number
+  familiarization: number
+  gauntletVotes: number
+  effectiveRuns: number
+  samples: Sample[]
+}
+type Estimate = { day: number; value: number; confidence: number; family: string }
 
-function sampleDay(previous: Scenario, runs: RatingRun[], day: number): Scenario {
-  // Freeze scoring mode using the first 40 attempts. An ambiguous or missing
-  // duration doesn't count as evidence of gauntlet scoring.
-  const warmup = runs.slice(0, RATING_WINDOW - previous.familiarization)
-  const votes = warmup.filter(({ score, seconds }) =>
+function familiarizationTarget(scenario: Scenario, familyPlays: number): number {
+  // A family can shorten the remaining adjustment, never reclaim past warmup runs.
+  return familyPlays >= RATING_WINDOW ? Math.max(scenario.familiarization, VARIANT_ADJUSTMENT) : RATING_WINDOW
+}
+
+function sampleDay(previous: Scenario, runs: RatingRun[], day: number, familyPlays: number): Scenario {
+  // Determine scoring independently from the first 40 attempts on this exact
+  // variant, even if scoring evidence overlaps the start of its baseline.
+  const evidence = runs.slice(0, Math.max(0, RATING_WINDOW - previous.attempts))
+  const votes = evidence.filter(({ score, seconds }) =>
     detectScoring([{ score, seconds, ts: 0, cm360: null }]) === 'decay',
   ).length
 
-  const eligible = runs.slice(warmup.length)
-  // Sample the midpoint of each equal time-order bucket without looking at scores.
-  const selected = eligible.length <= DAILY_CAP ? eligible : Array.from(
-    { length: DAILY_CAP }, (_, i) => eligible[Math.floor((i + 0.5) * eligible.length / DAILY_CAP)],
-  )
+  const remaining = familiarizationTarget(previous, familyPlays) - previous.familiarization
+  const eligible = runs.slice(remaining)
+  const added = Math.min(eligible.length, DAILY_CAP)
+  const effectiveRuns = Math.min(RATING_WINDOW, previous.effectiveRuns + added)
+  // Evict by weight, splitting the oldest run if the boundary falls inside it.
+  let excess = previous.effectiveRuns + added - effectiveRuns
+  let first = 0
+  while (first < previous.samples.length && previous.samples[first].weight <= excess + 1e-9) {
+    excess -= previous.samples[first++].weight
+  }
+  const samples = previous.samples.slice(first)
+  if (excess > 1e-9) samples[0] = { ...samples[0], weight: samples[0].weight - excess }
+  for (const { score } of eligible) samples.push({ day, score, weight: added / eligible.length })
   return {
-    name: previous.name,
-    familiarization: previous.familiarization + warmup.length,
+    ...previous,
+    attempts: previous.attempts + runs.length,
+    familiarization: previous.familiarization + Math.min(remaining, runs.length),
     gauntletVotes: previous.gauntletVotes + votes,
-    samples: [...previous.samples, ...selected.map(({ score }) => ({ day, score }))].slice(-RATING_WINDOW),
+    effectiveRuns,
+    samples,
   }
 }
 
 function trimmedScore(samples: Sample[], day: number): number {
-  const kept = [...samples].sort((a, b) => a.score - b.score).slice(TRIM, -TRIM)
-  // Preserve exactly flat windows as weights change, avoiding phantom gains.
-  if (kept[0].score === kept[kept.length - 1].score) return kept[0].score
-  // Center scores so a constant window stays exactly flat as its weights change.
-  const center = kept[0].score
+  const sorted = [...samples].sort((a, b) => a.score - b.score)
+  let center = 0
   let total = 0
   let weights = 0
-  for (const sample of kept) {
-    const weight = 2 ** (-(day - sample.day) / HALF_LIFE)
+  let position = 0
+  // Intersect each run with the middle 90% by effective weight before aging it.
+  for (const sample of sorted) {
+    const start = position
+    position += sample.weight
+    const kept = Math.min(position, RATING_WINDOW - TRIM) - Math.max(start, TRIM)
+    if (kept <= 1e-9) continue
+    if (weights === 0) center = sample.score
+    const weight = kept * 2 ** (-(day - sample.day) / HALF_LIFE)
     total += weight * (sample.score - center)
     weights += weight
   }
@@ -97,10 +129,14 @@ function completedDays(runs: readonly RatingRun[], today: string): Map<number, M
 
 /** Replay completed local days. Use UTC only for arithmetic on date labels so
  * that daylight saving transitions don't add or remove a day. */
-export function aimRating(runs: readonly RatingRun[], today: string): RatingHistory {
+export function aimRating(
+  runs: readonly RatingRun[], today: string, modifiers: readonly string[] = DEFAULT_MODIFIERS,
+): RatingHistory {
   const byDay = completedDays(runs, today)
   const scenarios = new Map<string, Scenario>()
   const estimates = new Map<string, Estimate>()
+  const familyPlays = new Map<string, number>()
+  const qualified = new Set<string>()
   const days: RatingDay[] = []
   let rating = 1000
   const end = Date.parse(today) / DAY_MS
@@ -108,17 +144,25 @@ export function aimRating(runs: readonly RatingRun[], today: string): RatingHist
   for (let day = first; day < end; day++) {
     const groups = byDay.get(day)
     const changes: RatingChange[] = []
-    // The denominator includes every previously qualified scenario, even
-    // unplayed ones. New baselines and restored confidence only affect later days.
-    let totalWeight = 0
+    // Take the day's opening weights before any variant updates. Share each
+    // family's strongest confidence across all its established variants.
+    const weights = new Map<string, { max: number; sum: number }>()
     if (groups) {
-      for (const estimate of estimates.values()) totalWeight += confidenceAtOpen(estimate, day)
+      for (const estimate of estimates.values()) {
+        const weight = confidenceAtOpen(estimate, day)
+        const prior = weights.get(estimate.family) ?? { max: 0, sum: 0 }
+        weights.set(estimate.family, { max: Math.max(prior.max, weight), sum: prior.sum + weight })
+      }
     }
+    const totalWeight = Array.from(weights.values()).reduce((sum, family) => sum + family.max, 0)
     for (const [key, group] of groups ?? []) {
-      const prior = scenarios.get(key) ?? { name: group[0].name, familiarization: 0, gauntletVotes: 0, samples: [] }
-      const state = sampleDay(prior, group, day)
+      const prior = scenarios.get(key) ?? {
+        name: group[0].name, family: scenarioFamilyKey(key, modifiers), attempts: 0,
+        familiarization: 0, gauntletVotes: 0, effectiveRuns: 0, samples: [],
+      }
+      const state = sampleDay(prior, group, day, familyPlays.get(prior.family) ?? 0)
       scenarios.set(key, state)
-      if (state.samples.length < RATING_WINDOW) continue
+      if (state.effectiveRuns < RATING_WINDOW) continue
 
       const mode = state.gauntletVotes > RATING_WINDOW / 2 ? 'decay' : 'raw'
       const score = trimmedScore(state.samples, day)
@@ -128,30 +172,33 @@ export function aimRating(runs: readonly RatingRun[], today: string): RatingHist
       if (!(after > 0 && Number.isFinite(after))) continue
       const old = estimates.get(key)
       const weight = old ? confidenceAtOpen(old, day) : 1
-      if (old && days.length && totalWeight > 0) {
+      const family = weights.get(state.family)
+      if (old && days.length && family && family.sum > 0 && totalWeight > 0) {
         const before = old.value
         const ratio = mode === 'decay' ? before / after : after / before
-        const points = 1000 * Math.log2(ratio) * weight / totalWeight
+        const points = 1000 * Math.log2(ratio) * (weight / family.sum) * (family.max / totalWeight)
         changes.push({ name: state.name, mode, before, after, points })
         rating += points
       }
-      estimates.set(key, { day, mode, value: after, confidence: Math.min(1, weight + group.length / RECOVERY_RUNS) })
+      estimates.set(key, { family: state.family, day, value: after, confidence: Math.min(1, weight + group.length / RECOVERY_RUNS) })
+      qualified.add(state.family)
     }
-    if (estimates.size >= RATING_START_SCENARIOS) {
+    // Today's plays only help related variants from tomorrow onwards.
+    for (const [key, group] of groups ?? []) {
+      const { family } = scenarios.get(key)!
+      familyPlays.set(family, (familyPlays.get(family) ?? 0) + group.length)
+    }
+    if (qualified.size >= RATING_START_FAMILIES) {
       days.push({ date: new Date(day * DAY_MS).toISOString().slice(0, 10), rating, changes })
     }
   }
-  // Share the last valid window with the optional benchmark comparison. This
-  // includes scenarios whose baseline is set but which have no later changes.
-  const progress = Array.from(scenarios, ([key, { name, familiarization, samples }]) => {
-    const last = estimates.get(key)
-    const entry = { name, familiarization, samples: samples.length }
-    if (!last) return entry
-    return { ...entry, estimate: {
-      date: new Date(last.day * DAY_MS).toISOString().slice(0, 10),
-      score: last.mode === 'decay' ? 1000 - last.value : last.value,
-      mode: last.mode,
-    } }
-  }).sort((a, b) => b.samples - a.samples || b.familiarization - a.familiarization)
-  return { days, qualified: estimates.size, progress }
+  const progress = Array.from(scenarios, ([key, scenario]) => ({
+    name: scenario.name,
+    family: scenario.family,
+    qualified: estimates.has(key),
+    familiarization: scenario.familiarization,
+    familiarizationTarget: familiarizationTarget(scenario, familyPlays.get(scenario.family) ?? 0),
+    samples: scenario.effectiveRuns,
+  })).sort((a, b) => b.samples - a.samples || b.familiarization - a.familiarization)
+  return { days, qualified: qualified.size, progress }
 }

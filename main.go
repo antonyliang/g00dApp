@@ -5,6 +5,7 @@ import (
 	"embed"
 	"flag"
 	"g00dApp/internal/constants"
+	"g00dApp/internal/updater"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/logger"
@@ -18,7 +19,11 @@ var assets embed.FS
 
 func main() {
 	monitor := flag.Bool("monitor", false, "Start in monitor mode (hidden)")
+	afterUpdate := flag.Bool("after-update", false, "Wait for the previous app instance to exit")
 	flag.Parse()
+	if *afterUpdate {
+		updater.WaitForParent()
+	}
 
 	// Create an instance of the app structure
 	app := NewApp()
@@ -42,6 +47,9 @@ func main() {
 			},
 		},
 		OnBeforeClose: func(ctx context.Context) (prevent bool) {
+			if app.installing.Load() && !app.isQuitting.Load() {
+				return true
+			}
 			if app.shouldRunInBackground() {
 				app.hideWindow()
 				return true
